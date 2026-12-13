@@ -1,7 +1,7 @@
 import { DRIVING_CAMERAS, carBodyFrame, cockpitCamera } from './camera.mjs';
-import { MarkedAudio, APPROVED_AUDIO } from './marked-audio.mjs?v=lang18';
-import { i18n } from './i18n.mjs?v=lang18';
-import { touchControls } from './touch-controls.mjs?v=lang18';
+import { MarkedAudio, APPROVED_AUDIO } from './marked-audio.mjs?v=art19';
+import { i18n } from './i18n.mjs?v=art19';
+import { touchControls } from './touch-controls.mjs?v=art19';
 
 export default function startGame(__embeddedAssets) {
 i18n.init();
@@ -2881,13 +2881,15 @@ document.getElementById('backToDifficulty').addEventListener('click',()=>{
  document.getElementById('teamScreen').classList.add('hidden');
  document.getElementById('trackScreen').classList.remove('hidden');
 });
-document.getElementById('grandPrixMode').addEventListener('click',()=>{
- const card=document.getElementById('grandPrixMode');
- const tag=card.querySelector('.mode-tag');
- if(tag)tag.textContent='COMING SOON';
- card.style.borderColor='#8aa0aa';
- document.querySelector('.mode-footer').textContent='GRAND PRIX IS RESERVED FOR A FUTURE UPDATE · PRACTICE IS AVAILABLE NOW';
-});
+const menuActions = ['practiceMode', 'grandPrixMode', 'menuSettings'].map(id => document.getElementById(id));
+for (const button of menuActions) {
+ button.addEventListener('click', () => {
+  for (const item of menuActions) item.setAttribute('aria-pressed', String(item === button));
+  document.querySelector('#modeScreen .mode-footer').textContent = button.id === 'grandPrixMode'
+   ? 'GRAND PRIX IS RESERVED FOR A FUTURE UPDATE · PRACTICE IS AVAILABLE NOW' : '';
+  if (button.id === 'menuSettings') settingsToggle.click();
+ });
+}
 })();
 
 }

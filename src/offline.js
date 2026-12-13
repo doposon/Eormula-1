@@ -18,14 +18,23 @@ export function enableOfflineDownload(assets) {
       }));
       const statement = "import { DRIVING_CAMERAS, carBodyFrame, cockpitCamera } from './camera.mjs';";
       if (!game.includes(statement)) throw new Error('Unsupported game version');
-      const source = game.replace(statement, '').replace("import { MarkedAudio, APPROVED_AUDIO } from './marked-audio.mjs?v=lang18';", '').replace("import { i18n } from './i18n.mjs?v=lang18';", '').replace("import { touchControls } from './touch-controls.mjs?v=lang18';", '').replace('export default function startGame', 'function startGame');
+      const source = game.replace(statement, '').replace("import { MarkedAudio, APPROVED_AUDIO } from './marked-audio.mjs?v=art19';", '').replace("import { i18n } from './i18n.mjs?v=art19';", '').replace("import { touchControls } from './touch-controls.mjs?v=art19';", '').replace('export default function startGame', 'function startGame');
       // Blob parts avoid creating a second giant concatenated source string.
       const parts = [];
       const script = "(()=>{\n'use strict';\n"+camera.replaceAll('export ', '')+'\n'+markedAudio.replaceAll('export ', '')+'\n'+languageModule.replaceAll('export ', '')+'\n'+touchModule.replaceAll('export ', '')+'\n'+source+'\nstartGame({engineAudio:'+JSON.stringify(window.__engineSourceBase64||null)+'});\n})();';
-      let html = template.replace('href="src/ui.css?v=lang18"','href="src/ui.css"').replace(/<div id="studioSplash"[^>]*>[\s\S]*?<\/div>/, '').replace('<link rel="stylesheet" href="src/styles.css">', '<style>'+styles+'</style>')
+      let html = template.replace('href="src/ui.css?v=art19"','href="src/ui.css"').replace(/<div id="studioSplash"[^>]*>[\s\S]*?<\/div>/, '').replace('<link rel="stylesheet" href="src/styles.css">', '<style>'+styles+'</style>')
         .replace('<link rel="stylesheet" href="src/ui.css">', '<style>'+ui+'</style>')
         .replace('id="downloadOffline"', 'id="downloadOffline" hidden');
-      const marker = '<script type="module" src="src/main.js?v=lang18"></script>';
+      const artwork = await fetch(new URL('assets/main-menu.png', root));
+      if (!artwork.ok) throw new Error('Could not load menu artwork');
+      const artworkURL = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        artwork.blob().then(blob => reader.readAsDataURL(blob), reject);
+      });
+      html = html.replace('src="assets/main-menu.png"', 'src="' + artworkURL + '"');
+      const marker = '<script type="module" src="src/main.js?v=art19"></script>';
       if (!html.includes(marker)) throw new Error('Unsupported page version');
       const [before, after] = html.split(marker);
       parts.push(before, '<script>\n');

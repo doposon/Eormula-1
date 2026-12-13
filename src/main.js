@@ -1,7 +1,7 @@
-import { createLoadingScreen } from './loading-screen.js?v=lang18';
-import startGame from './game.js?v=lang18';
-import { enableOfflineDownload } from './offline.js?v=lang18';
-import { i18n } from './i18n.mjs?v=lang18';
+import { createLoadingScreen } from './loading-screen.js?v=art19';
+import startGame from './game.js?v=art19';
+import { enableOfflineDownload } from './offline.js?v=art19';
+import { i18n } from './i18n.mjs?v=art19';
 
 // Apply the saved language before anything is drawn, so the loading screen is translated too.
 i18n.init();

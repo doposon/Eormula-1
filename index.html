@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Formula Racing 2.17.6 · Cockpit Camera</title>
 <link rel="stylesheet" href="src/styles.css">
-<link rel="stylesheet" href="src/ui.css?v=lang18"></head><body>
-<div id="studioSplash" style="position:fixed;inset:0;background:black;z-index:20000;display:grid;place-items:center"><img src="assets/loading/studio.png?v=lang18" alt="Studio" style="width:100%;height:100%;object-fit:contain"></div>
+<link rel="stylesheet" href="src/ui.css?v=art19"></head><body>
+<div id="studioSplash" style="position:fixed;inset:0;background:black;z-index:20000;display:grid;place-items:center"><img src="assets/loading/studio.png?v=art19" alt="Studio" style="width:100%;height:100%;object-fit:contain"></div>
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
 <div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline">DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button><div id="settingsPanel" class="settings-panel" hidden><div class="settings-head"><strong>GAME SETTINGS</strong><button id="settingsClose" aria-label="Close settings">✕</button></div><div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div><div class="settings-section">CAMERA VIEWS <small>V: Chase → Cockpit → Halo → Front wing → Rear</small></div><div class="camera-choice-grid"><button class="camera-choice" data-view="chase">CHASE</button><button class="camera-choice" data-view="cockpit">COCKPIT</button><button class="camera-choice" data-view="halo">HALO / T-CAM</button><button class="camera-choice" data-view="frontwing">FRONT WING</button><button class="camera-choice" data-view="rear">REAR VIEW</button></div><div class="settings-section">TRACK OVERVIEW <small>Orbit and overview are independent of V cycling</small></div><button class="camera-choice" data-view="orbit">ORBIT CAR</button><button id="fullTrackView" class="full-track-setting">FULL TRACK OVERVIEW</button><div class="settings-section">ADVANCED &amp; DEBUG</div><div class="settings-old-buttons"><button id="chaseView">CHASE CAM</button><button id="topView">ORBIT CAR</button><button id="resetView">RESET VIEW</button><button id="sunAngleButton" title="Change sunlight angle and real 3D projected shadows">SUN: AFTERNOON</button><button id="ferrariUvToggle" title="Cycles Ferrari texture orientation: normal, flip V, flip U, flip both">FERRARI UV: FLIP V</button><button id="renderQuality" title="Cycles render resolution only; physics and textures stay unchanged">RES: 100%</button><button id="resetCar">RESET GRID (R)</button></div></div></div></div>
@@ -23,27 +23,16 @@
   <div id="lapHistory" class="lap-history"><div class="lap-empty">No completed laps yet</div></div>
 </div>
 
-<div id="modeScreen" class="mode-screen" role="dialog" aria-modal="true" aria-labelledby="modeTitle">
-  <div class="mode-panel">
-    <div class="mode-eyebrow">FORMULA RACING · BUILD 2.14.4</div>
-    <h1 id="modeTitle">CHOOSE YOUR<br><span>RACE MODE</span></h1>
-    <p class="mode-intro">Same car and physics. Choose a circuit, then choose your practice opponent pace.</p>
-    <div class="mode-grid">
-      <button id="practiceMode" class="mode-card mode-active">
-        <span class="mode-index">01 / DRIVE</span><strong>PRACTICE</strong>
-        <span class="mode-desc">Free driving with the AI car. Choose Oval or Silverstone, then select Easy, Normal, Hard or Master.</span>
-        <span class="mode-action">ENTER PRACTICE <b>→</b></span>
-      </button>
-      <button id="grandPrixMode" class="mode-card mode-soon">
-        <span class="mode-index">02 / RACE WEEKEND</span><strong>GRAND PRIX</strong>
-        <span class="mode-tag">COMING SOON</span>
-        <span class="mode-desc">Grid start, race distance, results and more AI opponents.</span>
-        <span class="mode-action">MODE RESERVED <b>↗</b></span>
-      </button>
-    </div>
-    <div class="mode-footer">PRACTICE IS PLAYABLE NOW · GRAND PRIX IS A RESERVED PLACEHOLDER</div>
-    <div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
+<div id="modeScreen" class="mode-screen" role="dialog" aria-modal="true" aria-label="Formula Racing">
+  <div class="menu-art" data-no-i18n>
+    <img id="menuArtwork" src="assets/main-menu.png" width="1672" height="941" alt="Formula Racing">
+    <button type="button" id="menuEnglish" class="menu-hit" aria-label="English" data-lang="en" aria-pressed="true" style="--x:4.1268%;--y:6.3762%;--w:11.7823%;--h:6.9075%"></button>
+    <button type="button" id="menuChinese" class="menu-hit" aria-label="中文" data-lang="zh" aria-pressed="false" style="--x:15.8493%;--y:5.9511%;--w:12.8589%;--h:7.9702%"></button>
+    <button type="button" id="practiceMode" class="menu-hit" aria-label="Practice" aria-pressed="false" style="--x:7.6555%;--y:76.4081%;--w:27.7512%;--h:10.5207%"></button>
+    <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
+    <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
   </div>
+  <div class="mode-panel menu-tools"><span class="mode-footer" role="status"></span></div>
 </div>
 <div id="trackScreen" class="mode-screen hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
   <div class="mode-panel">
@@ -143,4 +132,4 @@
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="src/main.js?v=lang18"></script></body></html>
+<script type="module" src="src/main.js?v=art19"></script></body></html>
