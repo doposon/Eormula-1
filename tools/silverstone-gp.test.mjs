@@ -44,17 +44,19 @@ function section(from, to) {
 const context = {
   circuit:track, advanceSilverstoneCar, selectedTrack:'silverstone',
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
-  gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
+  tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
   clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
 };
 runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
+  section('function gpSetPace(', 'function gpCanDrive()') +
   section('function gpCanDrive()', 'function gpPrepareSession()') +
   section('function gpStepOpponent(', 'function gpDrawField(') +
   section('const SILVERSTONE_FINISH_GEOMETRY =', 'function updateSilverstoneTiming(') +
   `
   globalThis.begin = (silverstone, place) => {
     const field = createGrandPrixRoster('ferrari');
+    if (silverstone) gpSetPace(field,()=>.5);
     const player = field.splice(field.findIndex(car=>car.player),1)[0];
     field.splice(place,0,player);
     grandPrix = {field, player, phase:'race', raceLaps:3, silverstone, elapsed:0, lastHud:0};
@@ -84,6 +86,21 @@ context.WEATHER.sunny.grip = 1;
 
 const state = context.begin(track,21);
 const player = state.player;
+const lap = {history:[],best:null,bestAt:Infinity};
+const times = () => context.qflClassify(state.field,lap).filter(r=>!r.car.player).map(r=>r.best);
+const original = times();
+lap.best = 200000;
+lap.history = [200000,201000];
+assert.deepEqual(times(),original);
+assert.ok(Math.max(...original)<track.lapMs);
+console.log('AI qualifying ms', Math.min(...original),Math.max(...original));
+const leader = {progress:200,laps:0,finishAt:null,splits:[[100,2000],[200,4000]]};
+const second = {progress:140,laps:0,finishAt:null};
+assert.equal(context.gpInterval(second,leader,leader,length,4000),'+1.2');
+assert.equal(context.gpInterval(second,null,leader,length,4000),'Interval');
+assert.equal(context.gpInterval({...second,retired:true},leader,leader,length,4000),'Out');
+assert.equal(context.gpInterval({...second,progress:140-length},leader,leader,length,4000),'+1 Lap');
+assert.equal(context.gpInterval({...second,finishAt:6000},{...leader,finishAt:4000},leader,length,6000),'+2.0');
 const dt = .04;
 let s = player.progress;
 let minDistance = Infinity, worstGap = 0;
@@ -116,6 +133,7 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
 assert.ok(context.done);
 assert.ok(minDistance > 2, 'Two racing NPCs have overlapping centres');
 assert.equal(state.winner.laps,3);
+assert.ok(state.field.every(car => Number.isFinite(car.bestLap)));
 assert.ok(state.field.every(car=>car.finishAt !== null));
 console.log('PASS Oval, grid, GP landmarks and 22-car race', {
   seconds:state.elapsed/1000, minDistance, worstGap, playerLaps:player.laps

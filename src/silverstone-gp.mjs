@@ -112,7 +112,7 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     }
   }
   if (ahead && gap < 45 && (ahead.speed < target || gap < 8)) {
-    if (straight || ahead.speed < 1) {
+    if (straight || ahead.speed < target * .65) {
       const side = [-2.8, 0, 2.8].find(offset => Math.abs(offset - ahead.lane) > 2.4 &&
         traffic.every(other => Math.abs(other.lane - offset) > 2.2 ||
           (gapTo(other) > 16 && gapTo(other) < length - 12)));
@@ -129,7 +129,7 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     return (gap > 10 && gap < length - 10) || separation >= 2.25 ||
       separation >= Math.abs(other.lane - car.lane);
   })) car.lane = nextLane;
-  const speed = approach(car.speed, target, (target > car.speed ? 10 : 32) * dt);
+  const speed = approach(car.speed, target, (target > car.speed ? 12 : 36) * dt);
   car.speed = Math.min(speed, Math.max(0, (gap - 6.5) / dt));
   const distance = car.speed * dt;
   car.progress += distance;
