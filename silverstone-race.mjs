@@ -1,10 +1,16 @@
+import {makeSilverstoneCircuit, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=gp22';
+
 const status = document.createElement('div');
 status.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;z-index:999999;background:#061219;color:white;font:18px system-ui';
 document.body.append(status);
 const assets = Object.create(null);
 try {
+  const trackResponse = await fetch(new URL('./assets/silverstone-gp.json?v=gp22', import.meta.url));
+  if (!trackResponse.ok) throw new Error('Silverstone geometry: ' + trackResponse.status);
+  const trackGeometry = await trackResponse.json();
+  const circuit = makeSilverstoneCircuit(trackGeometry);
   let complete = 0;
-  const paths = ["assets/alpine_car_glb_deflate_b64.bin", "assets/asset-026.bin", "assets/asset-027.bin", "assets/asset-028.bin", "assets/astonmartin_car_glb_deflate_b64.bin", "assets/audi_car_glb_deflate_b64.bin", "assets/cadillac_car_glb_deflate_b64.bin", "assets/car_col_b64.bin", "assets/car_pos_b64.bin", "assets/engine-source.mp3", "assets/ferrari_car_glb_deflate_b64.bin", "assets/haas_car_glb_deflate_b64.bin", "assets/mercedes_car_glb_deflate_b64.bin", "assets/npc_car_glb_deflate_b64.bin", "assets/racingbulls_car_glb_deflate_b64.bin", "assets/shanghai_route_b64.bin", "assets/shanghai_track_deflate_b64.bin", "assets/silverstone_ground_b64.bin", "assets/silverstone_route_b64.bin", "assets/silverstone_source_glb_b64.bin", "assets/singapore_original_glb_b64.bin", "assets/spa_original_glb_b64.bin", "assets/spa_precise_terrain_b64.bin", "assets/spa_road_field_b64.bin", "assets/track_col_b64.bin", "assets/track_pos_b64.bin", "assets/user_car_glb_deflate_b64.bin", "assets/williams_car_glb_deflate_b64.bin"];
+  const paths = ["assets/alpine_car_glb_deflate_b64.bin", "assets/asset-026.bin", "assets/asset-027.bin", "assets/asset-028.bin", "assets/astonmartin_car_glb_deflate_b64.bin", "assets/audi_car_glb_deflate_b64.bin", "assets/cadillac_car_glb_deflate_b64.bin", "assets/car_col_b64.bin", "assets/car_pos_b64.bin", "assets/engine-source.mp3", "assets/ferrari_car_glb_deflate_b64.bin", "assets/haas_car_glb_deflate_b64.bin", "assets/mercedes_car_glb_deflate_b64.bin", "assets/npc_car_glb_deflate_b64.bin", "assets/racingbulls_car_glb_deflate_b64.bin", "assets/shanghai_route_b64.bin", "assets/shanghai_track_deflate_b64.bin", "assets/silverstone_ground_b64.bin", "assets/silverstone_source_glb_b64.bin", "assets/singapore_original_glb_b64.bin", "assets/spa_original_glb_b64.bin", "assets/spa_precise_terrain_b64.bin", "assets/spa_road_field_b64.bin", "assets/track_col_b64.bin", "assets/track_pos_b64.bin", "assets/user_car_glb_deflate_b64.bin", "assets/williams_car_glb_deflate_b64.bin"];
   status.textContent = 'Loading Silverstone… 0 / ' + paths.length;
   const queue = [...paths];
   await Promise.all(Array.from({length:4}, async () => {
@@ -13,7 +19,7 @@ try {
       const response=await fetch(new URL(path,import.meta.url));
       if(!response.ok) throw new Error(path+' ('+response.status+')');
       const blob=await response.blob();
-      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18428932, "assets/ferrari_car_glb_deflate_b64.bin": 8450323, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_route_b64.bin": 94256, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
+      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18428932, "assets/ferrari_car_glb_deflate_b64.bin": 8450323, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
       assets[path]=await new Promise((resolve,reject)=>{
         const reader=new FileReader();
         reader.onload=()=>resolve(reader.result.split(',')[1]);
@@ -361,6 +367,10 @@ const i18n = (() => {
     'SELECT OVAL': '选择椭圆赛道',
     'TRACK 02 / GRAND PRIX': '赛道 02 / 大奖赛',
     'SILVERSTONE GP': '银石大奖赛赛道',
+    'SILVERSTONE · GRAND PRIX': '银石 · 大奖赛',
+    '02 / QUALIFY & RACE': '02 / 排位和正赛',
+    'Qualify or press K to start from the back of the 22-car grid.': '参加排位，或按 K 从 22 辆车的末位发车。',
+    'Silverstone 2024 · Grand Prix circuit': '银石 2024 · 大奖赛赛道',
     'New 2024-model Silverstone visual replacement. Free-drive preview; AI path and lap timing require route calibration.': '全新的 2024 款银石赛道视觉替换模型。自由驾驶预览；AI 路线和计圈需要校准路线。',
     'SELECT SILVERSTONE PREVIEW': '选择银石预览版',
     'SELECT SILVERSTONE 2024': '选择银石 2024',
@@ -856,12 +866,11 @@ const QUICK_FLYING_LAP = Object.freeze({
  trafficCount: 6,
  trafficSpeedKmh: 72,
  ovalBaselineMs: 23_100,
- silverstoneBaselineMs: 87_000,
+ silverstoneBaselineMs: circuit.lapMs,
  silverstoneMinimumLapDistance: 4700,
  silverstoneFlyingDistanceRatio: .75,
  silverstoneMinimumCells: 20,
  silverstoneCellSize: 100,
- silverstoneSampleSpacing: 10,
  offTrackGraceMs: 800,
  aiJitterMs: 350,
  earlySkipLaps: 2,
@@ -914,7 +923,7 @@ function gpGridSlot(index) {
 }
 
 function gpResetDriver(car, index) {
- const grid = grandPrix.silverstone ? gpSilverstoneGrid(grandPrix,index) : gpGridSlot(index);
+ const grid = grandPrix.silverstone ? grandPrix.silverstone.grid[index] : gpGridSlot(index);
  Object.assign(car, grid, {targetLane:grid.lane, speed:0, spin:0, steer:0, lapStart:null, nextSector:1, laps:0, finishAt:null, retired:false});
 }
 
@@ -952,7 +961,7 @@ function gpTrackRaceLap(state, car, previous, progress, time, onTrack) {
 
 function qflResetAttempt(lap, pose) {
  Object.assign(lap,{phase:'OUT_LAP',lapStart:null,nextSector:1,legal:true,previousPose:pose,
-  outLapStarted:false,distance:0,cells:new Set(),trail:[],offTrackMs:0,invalidReason:null});
+  outLapStarted:false,distance:0,cells:new Set(),offTrackMs:0,invalidReason:null});
 }
 
 function qflObserveLap(lap, previousProgress, progress, pose, forward, onTrack, frameStart, frameMs) {
@@ -979,9 +988,6 @@ function qflObserveLap(lap, previousProgress, progress, pose, forward, onTrack, 
       dx*Math.cos(pose.heading)+dz*Math.sin(pose.heading)>move*.5) {
    lap.distance+=move;
    lap.cells.add(Math.floor(pose.x/QUICK_FLYING_LAP.silverstoneCellSize)+','+Math.floor(pose.z/QUICK_FLYING_LAP.silverstoneCellSize));
-   const last=lap.trail.at(-1);
-   if (!last || Math.hypot(pose.x-last.x,pose.z-last.z)>=QUICK_FLYING_LAP.silverstoneSampleSpacing)
-    lap.trail.push({x:pose.x,z:pose.z,heading:pose.heading});
   }
   if (!(before<0 && after>=0) || after-before<.005) return;
   fraction=-before/(after-before);
@@ -1006,14 +1012,10 @@ function qflObserveLap(lap, previousProgress, progress, pose, forward, onTrack, 
   : lap.nextSector === 4;
  if (lap.phase === 'OUT_LAP') {
   if (!lap.outLapStarted || !complete) {
-   Object.assign(lap,{outLapStarted:true,routeStartAt:at,nextSector:1,distance:0,cells:new Set(),trail:[{x:pose.x,z:pose.z,heading:pose.heading}],legal:true});
+   Object.assign(lap,{outLapStarted:true,nextSector:1,distance:0,cells:new Set(),legal:true});
    return;
   }
-  if (silverstone && lap.trail.length>1) {
-   lap.referenceDistance=lap.distance;
-   lap.trafficTrail=lap.trail.slice();
-   lap.routeSeconds=Math.max(1,(at-(lap.routeStartAt ?? at-180000))/1000);
-  }
+  if (silverstone) lap.referenceDistance=lap.distance;
  } else {
   if (lap.legal && complete) {
    const ms = Math.max(1,Math.floor(at - lap.lapStart));
@@ -1026,7 +1028,7 @@ function qflObserveLap(lap, previousProgress, progress, pose, forward, onTrack, 
   }
  }
  const firstCompletedOutLap=lap.phase==='OUT_LAP';
- Object.assign(lap,{phase:'FLYING_LAP',lapStart:at,nextSector:1,legal:true,distance:0,cells:new Set(),trail:[],offTrackMs:0,invalidReason:null});
+ Object.assign(lap,{phase:'FLYING_LAP',lapStart:at,nextSector:1,legal:true,distance:0,cells:new Set(),offTrackMs:0,invalidReason:null});
  return firstCompletedOutLap ? 'flying' : 'completed';
 }
 
@@ -1064,11 +1066,12 @@ function gpPrepareSession() {
  grandPrix.lastHud = -Infinity;
 }
 
-function gpPlacePlayer({x,z,heading}, speedKmh = 0) {
+function gpPlacePlayer({x,y,z,heading}, speedKmh = 0) {
  resetCar();
  carX = previousRidePX = x; carZ = previousRidePZ = z;
  carHeading = travelHeading = heading;
- playerRideY = rideTargetY(x,z);
+ playerRideY = y ?? rideTargetY(x,z);
+ if (selectedTrack === 'silverstone') updateRoadFeedback(0);
  // Convert road speed to this game's compressed world scale without changing its driving physics.
  carSpeed = speedKmh / MAX_DASH_SPEED * MAX_WORLD_SPEED;
  displayGear = speedKmh ? qflEngineAtSpeed(speedKmh).gear : 1;
@@ -1095,14 +1098,8 @@ function qflSetControls(visible) {
 
 function qflResetPlayer() {
  const {player,quickLap} = grandPrix;
- let spawn;
- if (selectedTrack==='silverstone') {
-  const g=SILVERSTONE_FINISH_GEOMETRY;
-  const setback=44.5+(QUICK_FLYING_LAP.spawnGridPosition-1)*3.25;
-  const lane=(QUICK_FLYING_LAP.spawnGridPosition-1)%2?2:-2;
-  const x=g.x-g.nx*setback+g.tx*lane,z=g.z-g.nz*setback+g.tz*lane;
-  spawn={progress:0,lane,pose:{x,z,heading:Math.atan2(g.nz,g.nx)}};
- } else spawn = gpGridSlot(QUICK_FLYING_LAP.spawnGridPosition - 1);
+ const slot = QUICK_FLYING_LAP.spawnGridPosition - 1;
+ const spawn = grandPrix.silverstone ? grandPrix.silverstone.grid[slot] : gpGridSlot(slot);
  Object.assign(player,spawn);
  gpPlacePlayer(spawn.pose,QUICK_FLYING_LAP.spawnSpeedKmh);
  qflResetAttempt(quickLap,spawn.pose);
@@ -1129,42 +1126,31 @@ function qflMakeTraffic(drivers) {
 }
 
 function qflStartSilverstoneTraffic(state) {
- const points=state.quickLap.trafficTrail;
- if (!points?.length || state.field.length) return;
- const route=[{...points[0],distance:0}];
- for (let i=1;i<points.length;i++) {
-  const previous=route.at(-1),point=points[i],distance=Math.hypot(point.x-previous.x,point.z-previous.z);
-  if (distance>0) route.push({...point,distance:previous.distance+distance});
- }
- const last=route.at(-1),closing=Math.hypot(last.x-route[0].x,last.z-route[0].z);
- if (closing>0) route.push({...route[0],distance:last.distance+closing});
- const length=route.at(-1).distance;
- if (route.length<2 || length<QUICK_FLYING_LAP.silverstoneMinimumLapDistance) return;
- state.trafficRoute=route;
- const opponents=state.drivers.filter(car=>!car.player);
- state.field=Array.from({length:QUICK_FLYING_LAP.trafficCount},(_,index)=>({
-  ...opponents[Math.floor(index*opponents.length/QUICK_FLYING_LAP.trafficCount)],
-  progress:(index+.42)*length/QUICK_FLYING_LAP.trafficCount,
-  speed:QUICK_FLYING_LAP.trafficSpeedKmh/MAX_DASH_SPEED*MAX_WORLD_SPEED*SILVERSTONE_MOTION_SCALE*(1+(index%3-1)*.1),
-  pose:route[0],spin:0,steer:0,retired:false,
- }));
+ if (state.field.length) return;
+ const opponents = state.drivers.filter(car => !car.player);
+ const {length, poseAt} = state.silverstone;
+ const count = QUICK_FLYING_LAP.trafficCount;
+ state.field = Array.from({length:count}, (_, index) => {
+  const progress = (index + .42) * length / count;
+  const speed = QUICK_FLYING_LAP.trafficSpeedKmh / MAX_DASH_SPEED * MAX_WORLD_SPEED *
+    SILVERSTONE_MOTION_SCALE * (1 + (index % 3 - 1) * .1);
+  return {...opponents[Math.floor(index * opponents.length / count)],
+    progress, speed, pose:poseAt(progress), spin:0, steer:0, retired:false};
+ });
 }
 
 function qflStepTraffic(car,dt) {
- // This traffic is rendered only: it has no collider, target selection or player response.
  if (selectedTrack==='silverstone') {
-  const route=grandPrix.trafficRoute,length=route.at(-1).distance;
-  car.progress=gpWrap(car.progress+car.speed*dt,length);
-  let lo=0,hi=route.length-1;
-  while(lo+1<hi){const middle=(lo+hi)>>1;if(route[middle].distance<=car.progress)lo=middle;else hi=middle;}
-  const a=route[lo],b=route[hi],t=(car.progress-a.distance)/(b.distance-a.distance);
-  car.pose={x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,heading:lerpAngle(a.heading,b.heading,t)};
+  const {length, poseAt} = grandPrix.silverstone;
+  car.progress = gpWrap(car.progress + car.speed * dt, length);
+  car.pose = poseAt(car.progress);
+  car.steer = Math.atan(3.13 * car.pose.curvature);
  } else {
   car.progress += car.speed * dt * (car.pose.curve ? R / (R - car.lane) : 1);
   car.pose = gpOvalPose(car.progress,car.lane);
+  car.steer = car.pose.curve ? .10 : 0;
  }
  car.spin = (car.spin + car.speed * dt / .3) % (2 * Math.PI);
- car.steer = car.pose.curve ? .10 : 0;
 }
 
 function gpStartQualifying() {
@@ -1178,101 +1164,7 @@ function gpStartQualifying() {
  gameStarted = true;
 }
 
-function gpSilverstoneRoute(points) {
- const gate = SILVERSTONE_FINISH_GEOMETRY;
- const first = points?.[0], last = points?.at(-1);
- if (!first || !last || Math.hypot(first.x-last.x, first.z-last.z) > 18) return null;
- const depth = (first.x-gate.x)*gate.nx+(first.z-gate.z)*gate.nz;
- const start = {x:first.x-depth*gate.nx,z:first.z-depth*gate.nz};
- const route = [{...start,distance:0}];
- for (const point of [...points,start]) {
-  const previous = route.at(-1);
-  const gap = Math.hypot(point.x-previous.x,point.z-previous.z);
-  if (gap > 40) return null;
-  if (gap > .05) route.push({x:point.x,z:point.z,distance:previous.distance+gap});
- }
- const length = route.at(-1).distance;
- if (length < QUICK_FLYING_LAP.silverstoneMinimumLapDistance) return null;
- return {route,length};
-}
-
-function gpSilverstonePose(state, progress, lane=0) {
- const {route,length} = state.silverstone;
- const s = gpWrap(progress,length);
- let lo = 0, hi = route.length-1;
- while (lo+1 < hi) {
-  const mid = (lo+hi)>>1;
-  if (route[mid].distance <= s) lo = mid;
-  else hi = mid;
- }
- const a = route[lo], b = route[hi], t = (s-a.distance)/(b.distance-a.distance);
- const x = a.x+(b.x-a.x)*t, z = a.z+(b.z-a.z)*t;
- const heading = Math.atan2(b.z-a.z,b.x-a.x);
- return {x:x-Math.sin(heading)*lane,z:z+Math.cos(heading)*lane,heading};
-}
-
-function gpSilverstoneGrid(state,index) {
- const gate = SILVERSTONE_FINISH_GEOMETRY;
- const start = state.silverstone.route[0];
- const progress = -5-index*7, lane = index%2 ? 1.75 : -1.75;
- return {progress,lane,pose:{
-  x:start.x+gate.nx*progress+gate.tx*lane,
-  z:start.z+gate.nz*progress+gate.tz*lane,
-  heading:Math.atan2(gate.nz,gate.nx)
- }};
-}
-
-function gpSilverstoneProgress(state, previous, x, z) {
- const {length} = state.silverstone;
- const gate = SILVERSTONE_FINISH_GEOMETRY;
- let best = previous, error = Infinity;
- for (let offset=-35; offset<=35; offset+=2) {
-  const s = previous+offset;
-  const p = s<0 ? {x:state.silverstone.route[0].x+gate.nx*s,z:state.silverstone.route[0].z+gate.nz*s} : gpSilverstonePose(state,s);
-  const d = (p.x-x)**2+(p.z-z)**2;
-  if (d < error) {error=d;best=s;}
- }
- return error < 225 ? best : previous;
-}
-
-function gpStepSilverstoneOpponent(car,state,dt) {
- const from = car.progress;
- const before = car.pose.heading;
- const {length} = state.silverstone;
- const headingAt = distance => gpSilverstonePose(state,Math.max(0,distance)).heading;
- const a = headingAt(from+9), b = headingAt(from+55);
- const turn = Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
- const wet = Math.sqrt(WEATHER[weatherKey].grip);
- const reference = length / (state.quickLap.best ? state.quickLap.best/1000 : state.quickLap.routeSeconds);
- let target = Math.min(reference*1.35, Math.sqrt(24*46/Math.max(turn,.08)))*wet*car.pace;
- if (car.finishAt !== null) target = 16;
- for (const other of state.field) {
-  if (other===car || other.retired || Math.abs(other.lane-car.lane)>1.9) continue;
-  const gap = gpWrap(other.progress-from,length);
-  if (gap < 24) target = Math.min(target,Math.max(0,other.speed+(gap-7)*1.35));
- }
- const nextLane = moveToward(car.lane,0,1.4*dt);
- const clear = state.field.every(other=>other===car || other.retired ||
-  Math.abs(other.lane-nextLane)>1.9 ||
-  Math.min(gpWrap(other.progress-from,length),gpWrap(from-other.progress,length))>9);
- if (clear && from > 5) car.lane = nextLane;
- car.speed = moveToward(car.speed,target,(target>car.speed?11:28)*dt);
- car.progress += car.speed*dt;
- const gate = SILVERSTONE_FINISH_GEOMETRY;
- const start = state.silverstone.route[0];
- const s = car.progress;
- const pose = s<0 ? {
-  x:start.x+s*gate.nx+car.lane*gate.tx,z:start.z+s*gate.nz+car.lane*gate.tz,
-  heading:Math.atan2(gate.nz,gate.nx)
- } : gpSilverstonePose(state,s,car.lane);
- car.pose=pose;
- car.spin=(car.spin+car.speed*dt/.3)%(2*Math.PI);
- car.steer=clamp(Math.atan2(Math.sin(pose.heading-before),Math.cos(pose.heading-before))*4,-.24,.24);
- if (s > from) return [car,from,s,state.elapsed,true];
-}
-
 function gpStartRace() {
- if (selectedTrack==='silverstone' && !grandPrix.silverstone) return;
  const state = grandPrix;
  state.phase = 'race';
  state.field = state.classified.map(row => row.car);
@@ -1280,6 +1172,7 @@ function gpStartRace() {
  state.field.forEach((car,index) => {car.active = true; car.tieOrder = index;});
  gpPrepareSession();
  state.field.forEach(gpResetDriver);
+ gpElement('grandPrixCircuit').textContent = state.silverstone ? 'SILVERSTONE · GRAND PRIX' : 'OVAL · GRAND PRIX';
  gpPlacePlayer(state.player.pose);
  chase();
  gpElement('grandPrixRacePanel').classList.remove('hidden');
@@ -1295,7 +1188,7 @@ function gpBeginWeekend(team) {
  const player = drivers.find(car => car.player);
  if (!player) throw new Error('Choose one of the 11 Grand Prix teams.');
  selectedPlayerTeam = team;
- grandPrix = {drivers, player, raceLaps:Number(gpElement('grandPrixRaceLaps').value) || 5};
+ grandPrix = {drivers, player, silverstone:selectedTrack==='silverstone' ? circuit : null, raceLaps:Number(gpElement('grandPrixRaceLaps').value) || 5};
  tyreWearEnabled = gpElement('tyreWearEnabled').checked;
  tyreCompound = gpElement('tyreCompound').value;
  practiceConfigured = true;
@@ -1349,17 +1242,6 @@ function qflGridLine({car,position,best}) {
 function qflSkip() {
  const state = grandPrix;
  if (state?.phase !== 'qualifying') return;
- if (selectedTrack==='silverstone') {
-  state.silverstone=gpSilverstoneRoute(state.quickLap.trafficTrail);
-  if (!state.silverstone) {
-   const hint=gpElement('quickLapBanner');
-   hint.textContent=document.documentElement.lang.startsWith('zh')
-    ? '请跑完一个完整的出场圈，然后再按 K 开始正赛。'
-    : 'Complete a full out lap, then press K to start the race.';
-   hint.hidden=false;
-   return;
-  }
- }
  state.phase = 'grid';
  state.classified = qflClassify(state.drivers,state.quickLap);
  qflSetControls(false);
@@ -1416,7 +1298,7 @@ function gpRenderRaceHud() {
 }
 
 function gpStepOpponent(car, state, dt) {
- if (state.silverstone) return gpStepSilverstoneOpponent(car,state,dt);
+ if (state.silverstone) return advanceSilverstoneCar(car, state, dt, WEATHER[weatherKey].grip);
  const from = car.progress;
  const aheadCurve = gpOvalPose(from + 12, car.lane).curve;
  const actualCurve = car.pose.curve;
@@ -1459,16 +1341,26 @@ function gpStep(dt, frameMs) {
   const silverstone=selectedTrack==='silverstone';
   const previousPose=player.pose;
   const length=state.silverstone?.length ?? TOTAL;
-  const current = silverstone ? (qualifying ? from : gpSilverstoneProgress(state,from,carX,carZ)) : ovalLapProgress(carX,carZ);
-  let delta = silverstone ? current-from : gpWrap(current - from + TOTAL / 2, TOTAL) - TOTAL / 2;
-  if (silverstone && !qualifying) {
-   const wrap=gpWrap(from+delta,length)<gpWrap(from,length);
-   if (delta>0 && wrap && !silverstoneFinishCrossed(previousPose,{x:carX,z:carZ})) {
-    delta=Math.max(0,length-gpWrap(from,length)-.01);
+  let delta = 0;
+  if (!silverstone) {
+   delta = gpWrap(ovalLapProgress(carX, carZ) - from + TOTAL / 2, TOTAL) - TOTAL / 2;
+  } else if (!qualifying) {
+   const sample = state.silverstone.project(carX, carZ, from);
+   if (sample.distance <= 18) {
+    delta = sample.progress - from;
+   } else {
+    // Recover after leaving the track without granting checkpoints for a teleport.
+    const nearest = state.silverstone.project(carX, carZ);
+    if (nearest.distance <= 9) {
+     player.progress = nearest.progress + Math.round((from-nearest.progress)/length)*length;
+     player.nextSector = 1;
+     player.lapStart = null;
+    }
    }
-   if (silverstoneFinishCrossed(previousPose,{x:carX,z:carZ}) && gpWrap(from,length)>length-40) {
-    delta=Math.max(delta,length-gpWrap(from,length)+.01);
-   }
+   const crossed = silverstoneFinishCrossed(previousPose, {x:carX,z:carZ});
+   const remaining = length - gpWrap(from,length);
+   if (crossed && remaining < 10 && carSpeed > 0) delta = Math.max(delta, remaining+.0001);
+   else if (delta >= remaining) delta = Math.max(0, remaining-.0001);
   }
   player.progress += delta;
   player.speed = Math.max(0, delta / dt);
@@ -1477,8 +1369,8 @@ function gpStep(dt, frameMs) {
    const centre = gpOvalPose(player.progress, 0);
    player.lane = (carZ - centre.z) * Math.cos(centre.heading) - (carX - centre.x) * Math.sin(centre.heading);
   } else if (!qualifying) {
-   const centre = player.progress<0 ? gpSilverstoneGrid(state,0).pose : gpSilverstonePose(state,player.progress);
-   player.lane = (carZ-centre.z)*Math.cos(centre.heading)-(carX-centre.x)*Math.sin(centre.heading)+(player.progress<0?-1.75:0);
+   const centre = state.silverstone.poseAt(player.progress);
+   player.lane = (carZ-centre.z)*Math.cos(centre.heading) - (carX-centre.x)*Math.sin(centre.heading);
   }
   const sin = Math.sin(carHeading), cos = Math.cos(carHeading);
   const onTrack = [-1.5, 1.5].some(x => [-.9, .9].some(z => {
@@ -1518,8 +1410,8 @@ function gpDrawField(viewProj) {
  activeCarSuspension = null;
  for (const car of grandPrix.field) {
   if (car.player || car.retired) continue;
-  const {x,z,heading} = car.pose;
-  const ground=selectedTrack==='silverstone'?modelGroundY(car.team,trackGroundY(x,z)):0;
+  const {x,y,z,heading} = car.pose;
+  const ground=selectedTrack==='silverstone'?modelGroundY(car.team,y ?? trackGroundY(x,z)):0;
   const p = carBodyFrame(car.team,x,ground,z,heading,{pitch:0,roll:0});
   if (car.team === 'mclaren') {drawGroupedCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,car.spin,car.steer);continue;}
   const asset = car.team === 'redbull' ? npcCarAsset : car.team === 'ferrari' ? ferrariCarAsset : car.team === 'mercedes' ? mercedesCarAsset : additionalTeamAssets[car.team];
@@ -2141,17 +2033,15 @@ const SHANGHAI_GRID_ORIGIN=Object.freeze({x:0,y:0,z:0});
 
 const SILVERSTONE_SOURCE_GLB_B64=assets["assets/silverstone_source_glb_b64.bin"];
 let silverstoneTrackBuffers=null;
-const SILVERSTONE_ROUTE_B64=assets["assets/silverstone_route_b64.bin"];
-const SILVERSTONE_ROUTE=decodeFloat32(SILVERSTONE_ROUTE_B64); // x, z, heading, absolute curvature from uploaded GLB asphalt centerline
-const SILVERSTONE_SAMPLE_COUNT=SILVERSTONE_ROUTE.length/4;
-const SILVERSTONE_LOOP_LENGTH=5890.962190297;
-const SILVERSTONE_PATH_STEP=0.999993582;
+const SILVERSTONE_SAMPLE_COUNT = circuit.center.length;
+const SILVERSTONE_LOOP_LENGTH = circuit.length;
+const SILVERSTONE_PATH_STEP = circuit.step;
 const SILVERSTONE_MOTION_SCALE=2.45; // scale displayed speed to the authored track's metre-like dimensions
 const SILVERSTONE_BRAKE_DISTANCE_SCALE=2.45;
 const SILVERSTONE_CORNER_RADIUS=360;
 
 // Silverstone preview height and road proximity derived from the uploaded asphalt mesh.
-// Separate from the historical Silverstone racing line, which is not aligned with this GLB.
+// Field and GP line are both derived from the 2024 asphalt mesh.
 const SILVERSTONE_GROUND_B64=assets["assets/silverstone_ground_b64.bin"];
 let silverstoneTerrainH=null,silverstoneTerrainD=null;
 async function loadSilverstoneTerrain(){
@@ -2660,6 +2550,13 @@ async function loadSilverstoneTrack(){
   const dv=new DataView(bytes.buffer);if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Invalid Silverstone GLB');
   const jsonLength=dv.getUint32(12,true),jsonText=new TextDecoder().decode(bytes.subarray(20,20+jsonLength));
   const doc=JSON.parse(jsonText);const binStart=20+jsonLength+8;
+  // The source GLB omits empties. Attach the 22 mesh-free grid nodes
+  // reconstructed from its starting boxes to the loaded glTF scene.
+  const scene = doc.scenes[doc.scene ?? 0];
+  for (const node of trackGeometry.nodes) {
+   scene.nodes.push(doc.nodes.length);
+   doc.nodes.push(node);
+  }
   const buffers=bytes.buffer.slice(binStart,binStart+dv.getUint32(20+jsonLength,true));
   const ext=gl.getExtension('OES_element_index_uint');
   const opaqueWhite=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,opaqueWhite);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -3339,24 +3236,15 @@ let npcWheelSpin=0, npcFrontWheelSteer=0;
 const NPC_ACCEL_KMH_PER_SEC=62, NPC_BRAKE_KMH_PER_SEC=145;
 let npcDistance=56.0, npcX=16, npcZ=NPC_LANE_OFFSET, npcHeading=0, npcSpeedKmh=235;
 function silverstonePoseAt(s,laneOffset=0){
- s=((s%SILVERSTONE_LOOP_LENGTH)+SILVERSTONE_LOOP_LENGTH)%SILVERSTONE_LOOP_LENGTH;
- const f=s/SILVERSTONE_PATH_STEP, i=Math.floor(f)%SILVERSTONE_SAMPLE_COUNT, j=(i+1)%SILVERSTONE_SAMPLE_COUNT, t=f-Math.floor(f);
- const o=i*4, q=j*4;
- const x=SILVERSTONE_ROUTE[o]+(SILVERSTONE_ROUTE[q]-SILVERSTONE_ROUTE[o])*t;
- const z=SILVERSTONE_ROUTE[o+1]+(SILVERSTONE_ROUTE[q+1]-SILVERSTONE_ROUTE[o+1])*t;
- const h0=SILVERSTONE_ROUTE[o+2],h1=SILVERSTONE_ROUTE[q+2];
- const dh=Math.atan2(Math.sin(h1-h0),Math.cos(h1-h0));
- const heading=h0+dh*t;
- const curvature=SILVERSTONE_ROUTE[o+3]+(SILVERSTONE_ROUTE[q+3]-SILVERSTONE_ROUTE[o+3])*t;
- const nx=-Math.sin(heading), nz=Math.cos(heading);
- return {x:x+nx*laneOffset,z:z+nz*laneOffset,heading,curvature,radius:curvature>1e-5?1/curvature:Infinity};
+ const pose = circuit.poseAt(s,laneOffset);
+ const curvature = Math.abs(pose.curvature);
+ return {...pose, curvature, radius:curvature>1e-5 ? 1/curvature : Infinity};
 }
 function silverstoneNearest(x,z){
- let best=Infinity,bi=0;
- // Coarse every-other-sample scan is enough for a stable surface indicator and stays cheap each frame.
- for(let i=0;i<SILVERSTONE_SAMPLE_COUNT;i+=2){const o=i*4,dx=x-SILVERSTONE_ROUTE[o],dz=z-SILVERSTONE_ROUTE[o+1],d=dx*dx+dz*dz;if(d<best){best=d;bi=i;}}
- const o=bi*4,curv=SILVERSTONE_ROUTE[o+3];
- return {distance:Math.sqrt(best),index:bi,radius:curv>1e-5?1/curv:Infinity};
+ const {distance,progress} = circuit.project(x,z);
+ const index = Math.round(progress/circuit.step) % SILVERSTONE_SAMPLE_COUNT;
+ const k = Math.abs(circuit.curvature[index]);
+ return {distance,index,radius:k>1e-5 ? 1/k : Infinity};
 }
 function shanghaiPoseAt(s,laneOffset=0){
  s=((s%SHANGHAI_LOOP_LENGTH)+SHANGHAI_LOOP_LENGTH)%SHANGHAI_LOOP_LENGTH;
@@ -4153,15 +4041,8 @@ function playerLapProgress(){
    if(last && now-lastLapCrossAt>4000 && singaporeFinishCrossed(last,current))finishRecordedPlayerLap(now);
  updatePracticeTimingDisplay(now);
  }
-// Silverstone 2024 has no authored FINISH empty. Define a provisional cross-track
-// plane on the visible pit straight, ahead of the verified player grid. Unlike the
-// obsolete Silverstone spline it uses the CURRENT original-model start geometry.
-const SILVERSTONE_FINISH_GEOMETRY=(()=>{
- const h=2.19+Math.PI,forward=73,left=-3.5;
- const sx=-423+Math.cos(h)*forward-Math.sin(h)*left;
- const sz=295+Math.sin(h)*forward+Math.cos(h)*left;
- return {x:sx+Math.cos(h)*42,z:sz+Math.sin(h)*42,nx:Math.cos(h),nz:Math.sin(h),tx:-Math.sin(h),tz:Math.cos(h),halfWidth:20};
-})();
+// Align timing and progress at the same point on the GP centre seam.
+const SILVERSTONE_FINISH_GEOMETRY = circuit.gate;
 let silverstonePreviousTimingPosition=null;
 function silverstoneFinishCrossed(start,end){
  const g=SILVERSTONE_FINISH_GEOMETRY;

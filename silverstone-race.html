@@ -314,7 +314,7 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
       </button>
       <button id="selectSilverstoneTrack" class="mode-card" disabled>
         <span class="mode-index">TRACK 02 / GRAND PRIX</span><strong>SILVERSTONE GP</strong>
-        <span class="mode-desc">New 2024-model Silverstone visual replacement. Free-drive preview; AI path and lap timing require route calibration.</span>
+        <span class="mode-desc">Silverstone 2024 · Grand Prix circuit</span>
         <span class="mode-action">SELECT SILVERSTONE PREVIEW <b>→</b></span>
       </button>
       <button id="selectShanghaiTrack" class="mode-card" disabled>
@@ -409,8 +409,8 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
         <span class="mode-action">CHOOSE TEAM <b>→</b></span>
       </button>
       <button id="grandPrixSilverstoneMode" class="mode-card" disabled>
-        <span class="mode-index">02 / QUALIFYING PREVIEW</span><strong>SILVERSTONE</strong>
-        <span class="mode-desc">Experimental flying-lap timing. Race grid and AI racing line are not yet calibrated for this track.</span>
+        <span class="mode-index">02 / QUALIFY &amp; RACE</span><strong>SILVERSTONE</strong>
+        <span class="mode-desc">Qualify or press K to start from the back of the 22-car grid.</span>
         <span class="mode-action">LOADING TRACK MODEL…</span>
       </button>
     </div>
@@ -429,7 +429,7 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
   <div id="quickLapStatus"></div>
 </div>
 <div id="grandPrixRacePanel" class="timing-panel hidden">
-  <div class="timing-heading"><span>OVAL · GRAND PRIX</span><span id="grandPrixRaceClock">00:00.000</span></div>
+  <div class="timing-heading"><span id="grandPrixCircuit">OVAL · GRAND PRIX</span><span id="grandPrixRaceClock">00:00.000</span></div>
   <div id="grandPrixRaceStatus"></div>
   <div id="grandPrixPlayerStatus" role="status"></div>
   <div id="grandPrixRaceStandings" class="lap-history"></div>
@@ -452,4 +452,4 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=gp22"></script></body></html>

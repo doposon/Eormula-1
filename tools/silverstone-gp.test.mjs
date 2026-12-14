@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {makeSilverstoneCircuit, advanceSilverstoneCar} from '../src/silverstone-gp.mjs';
+
+const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+const geometry = JSON.parse(read('assets/silverstone-gp.json'));
+const track = makeSilverstoneCircuit(geometry);
+const {length, grid, poseAt, project} = track;
+assert.ok(length > 5880 && length < 5900);
+assert.equal(new Set(grid.map(slot => slot.marker)).size, 22);
+for (const [index, slot] of grid.entries()) {
+  const {translation, name} = geometry.nodes[index];
+  assert.equal(name, slot.marker);
+  assert.equal(slot.pose.x, translation[0]);
+  assert.equal(slot.pose.y, translation[1]);
+  assert.equal(slot.pose.z, translation[2]);
+  const p = poseAt(slot.progress, slot.lane);
+  assert.ok(Math.hypot(p.x-slot.pose.x, p.z-slot.pose.z) < .001);
+  assert.ok(Math.abs(p.heading-slot.pose.heading) < .01);
+  if (index) assert.ok(Math.abs(grid[index-1].progress-slot.progress-8) < .25);
+}
+// Full GP layout, including the Loop, Brooklands, Copse and Club.
+for (const [s,x,z] of [[0,-356,201],[500,39,-12],[1000,348,-119],
+  [2000,-284,-505],[3000,360,-804],[4000,418,111],[5000,-132,809],[5500,-469,532]]) {
+  const p = poseAt(s);
+  assert.ok(Math.hypot(p.x-x,p.z-z) < 5);
+}
+let hint = -200;
+for (let s = hint; s < length+50; s += 2.5) {
+  const p = poseAt(s, 2.5);
+  hint = project(p.x,p.z,hint).progress;
+  assert.ok(Math.abs(hint-s) < .2);
+}
+
+// Use the actual race's lap checks, sorting, and player projection.
+const game = read('silverstone-race.mjs');
+function section(from, to) {
+  const start = game.indexOf(from);
+  const end = game.indexOf(to, start+1);
+  assert.ok(start >= 0 && end > start);
+  return game.slice(start,end);
+}
+const context = {
+  circuit:track, advanceSilverstoneCar, selectedTrack:'silverstone',
+  TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
+  gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
+  WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
+  clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
+};
+runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
+  section('function gpCanDrive()', 'function gpPrepareSession()') +
+  section('function gpStepOpponent(', 'function gpDrawField(') +
+  section('const SILVERSTONE_FINISH_GEOMETRY =', 'function updateSilverstoneTiming(') +
+  `
+  globalThis.begin = (silverstone, place) => {
+    const field = createGrandPrixRoster('ferrari');
+    const player = field.splice(field.findIndex(car=>car.player),1)[0];
+    field.splice(place,0,player);
+    grandPrix = {field, player, phase:'race', raceLaps:3, silverstone, elapsed:0, lastHud:0};
+    field.forEach(gpResetDriver);
+    return grandPrix;
+  };
+  `,context);
+const oval = context.begin(null,1);
+assert.equal(oval.field[0].progress,-3);
+assert.equal(oval.field[1].lane,2);
+for (const [a,b] of [[-2,1],[80,90],[160,170],[245,255],[326,335]]) {
+  context.gpTrackRaceLap(oval,oval.player,a,b,b,true);
+}
+assert.equal(oval.player.laps,1);
+
+// A pole sitter who does not start must not block either staggered row.
+const stalled = context.begin(track,0);
+context.carX = stalled.player.pose.x;
+context.carZ = stalled.player.pose.z;
+context.carHeading = stalled.player.pose.heading;
+context.carSpeed = 0;
+context.WEATHER.sunny.grip = .66;
+for (let i=0; i<900; i++) context.gpStep(.04,40);
+assert.ok(stalled.field.slice(1).every(car => car.progress > 200));
+assert.ok(stalled.player.progress < 0);
+context.WEATHER.sunny.grip = 1;
+
+const state = context.begin(track,21);
+const player = state.player;
+const dt = .04;
+let s = player.progress;
+let minDistance = Infinity, worstGap = 0;
+for (let tick=0; tick < 16000 && !context.done; tick++) {
+  const p = poseAt(s, player.lane);
+  s += Math.min(tick*dt*10, p.speedLimit*.92) * dt;
+  const next = poseAt(s, player.lane);
+  context.carX = next.x;
+  context.carZ = next.z;
+  context.carHeading = next.heading;
+  context.carSpeed = 10;
+  const prev = state.field.map(car=>car.pose);
+  context.gpStep(dt,dt*1000);
+  for (let i=0;i<state.field.length;i++) {
+    const car = state.field[i];
+    assert.ok(Math.abs(car.lane)<4.2);
+    const {x,z} = car.pose;
+    const jump = Math.hypot(x-prev[i].x,z-prev[i].z);
+    worstGap = Math.max(worstGap,jump);
+    assert.ok(jump<4.1);
+    if (car.player || car.finishAt !== null) continue;
+    for (let j=0;j<i;j++) {
+      const other = state.field[j];
+      if (!other.player && other.finishAt === null) {
+        minDistance = Math.min(minDistance,Math.hypot(x-other.pose.x,z-other.pose.z));
+      }
+    }
+  }
+}
+assert.ok(context.done);
+assert.ok(minDistance > 2, 'Two racing NPCs have overlapping centres');
+assert.equal(state.winner.laps,3);
+assert.ok(state.field.every(car=>car.finishAt !== null));
+console.log('PASS Oval, grid, GP landmarks and 22-car race', {
+  seconds:state.elapsed/1000, minDistance, worstGap, playerLaps:player.laps
+});
