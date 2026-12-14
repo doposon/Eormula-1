@@ -129,7 +129,7 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     return (gap > 10 && gap < length - 10) || separation >= 2.25 ||
       separation >= Math.abs(other.lane - car.lane);
   })) car.lane = nextLane;
-  const speed = approach(car.speed, target, (target > car.speed ? 12 : 36) * dt);
+  const speed = approach(car.speed, target, (target > car.speed ? 22 : 56) * dt);
   car.speed = Math.min(speed, Math.max(0, (gap - 6.5) / dt));
   const distance = car.speed * dt;
   car.progress += distance;

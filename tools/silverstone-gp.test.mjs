@@ -46,7 +46,7 @@ const context = {
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
   tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
-  clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
+  venueContactAt:()=>0,orbitCar(){}, clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
 };
 runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
   section('function gpSetPace(', 'function gpCanDrive()') +
@@ -120,7 +120,7 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
     const {x,z} = car.pose;
     const jump = Math.hypot(x-prev[i].x,z-prev[i].z);
     worstGap = Math.max(worstGap,jump);
-    assert.ok(jump<4.1);
+    assert.ok(jump<4.8);
     if (car.player || car.finishAt !== null) continue;
     for (let j=0;j<i;j++) {
       const other = state.field[j];
@@ -135,6 +135,27 @@ assert.ok(minDistance > 2, 'Two racing NPCs have overlapping centres');
 assert.equal(state.winner.laps,3);
 assert.ok(state.field.every(car => Number.isFinite(car.bestLap)));
 assert.ok(state.field.every(car=>car.finishAt !== null));
+console.log('NPC best lap range', Math.min(...state.field.filter(c=>!c.player).map(c=>c.bestLap)),Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap)));
 console.log('PASS Oval, grid, GP landmarks and 22-car race', {
   seconds:state.elapsed/1000, minDistance, worstGap, playerLaps:player.laps
 });
+
+for (const phase of ['qualifying','race']) {
+  const weekend={phase,elapsed:0,quickLap:{legal:true},player:{}};
+  for(let i=0;i<4;i++){
+    context.gpTrackLimits(weekend,false);
+    context.gpTrackLimits(weekend,true);
+    context.gpTrackLimits(weekend,true);
+    assert.equal(weekend.limitsCount,i+1);
+    if(i<3)assert.equal(weekend.quickLap.legal,true);
+  }
+  if(phase==='race')assert.equal(weekend.player.penaltyMs,5000);
+  else assert.equal(weekend.quickLap.legal,false);
+}
+assert.equal(context.gpOutsideLimits((x,z)=>z<=-.6,0,0,0),true);
+assert.equal(context.gpOutsideLimits((x,z)=>z<=-.4,0,0,0),false);
+assert.equal(context.gpOutsideLimits((x,z)=>Math.abs(z)<.75,0,0,0),true);
+const punished={laps:3,finishAt:100000,penaltyMs:5000};
+const following={laps:3,finishAt:103000};
+assert.equal(context.gpRaceOrder([punished,following])[0],following);
+assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=82000);

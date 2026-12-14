@@ -308,7 +308,10 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
  body.touch-mode #grandPrixRacePanel #grandPrixEndRun,body.touch-mode #grandPrixPlayerStatus:not(:empty){right:155px}
 }
 </style>
-</head><body>
+<style>
+#gpNotice,#gpReturn{position:fixed;left:50%;transform:translateX(-50%);z-index:25;background:#121522ed;color:white;font:bold clamp(11px,2vw,22px) Arial;padding:.55em 1em;border-bottom:3px solid #e62836;text-align:center}
+#gpNotice{top:3vh;pointer-events:none}#gpNotice:empty{display:none}#gpReturn{bottom:16vh;cursor:pointer}
+</style></head><body><div id="gpNotice" role="status"></div><button hidden id="gpReturn">MAIN MENU</button>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
@@ -500,4 +503,4 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=tower1"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=rules2"></script></body></html>
