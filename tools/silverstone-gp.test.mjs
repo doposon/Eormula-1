@@ -158,7 +158,7 @@ assert.equal(context.gpOutsideLimits((x,z)=>Math.abs(z)<.75,0,0,0),true);
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
 assert.equal(context.gpRaceOrder([punished,following])[0],following);
-assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=87000);
+assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=88000);
 
 const warmup={phase:'qualifying',quickLap:{phase:'OUT_LAP',legal:true}};
 for(let exit=0;exit<5;exit++){
@@ -237,3 +237,22 @@ for(let i=0;i<105;i++) {
 }
 assert.ok(duel.follower.lane>2);
 console.log('PASS racing line, matched speed and switchback');
+
+// Village is a heavy braking zone after the straight. Test it in clear
+// air so a slowdown from the traffic controller cannot satisfy this check.
+for (const [grip, compound] of [[1,'M'],[.66,'W']]) {
+  const car = {...grid[0], speed:0, pace:1.28, compound, slot:0, spin:0, finishAt:null};
+  const session = {phase:'race', elapsed:0, silverstone:track, field:[car]};
+  const markers = [620, 660, 700, 740];
+  const speeds = [];
+  for (let tick = 0; car.progress < markers.at(-1) && tick < 2500; tick++) {
+    session.elapsed += 20;
+    prepareSilverstoneTraffic(session);
+    advanceSilverstoneCar(car,session,.02,grip);
+    if (car.progress >= markers[speeds.length]) speeds.push(car.speed);
+  }
+  assert.equal(speeds.length, markers.length);
+  assert.ok(speeds[0] - speeds[1] > 7, 'AI should brake well before the apex');
+  assert.ok(speeds.slice(1).every((speed,i)=>speed < speeds[i]));
+  console.log('Village approach', compound, speeds.map(speed=>Math.round(speed*3.6)));
+}

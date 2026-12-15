@@ -127,6 +127,12 @@ export function makeSilverstoneCircuit({center, nodes}) {
   const line = planLine(center,tangents,step,curvature);
   const limits = line.speed;
 
+  function speedLimitAt(progress) {
+    const sample = wrap(progress, length) / step;
+    const index = Math.floor(sample);
+    return limits[index] + (limits[(index + 1) % count] - limits[index]) * (sample - index);
+  }
+
   function poseAt(progress, lane = 0) {
     const sample = wrap(progress, length) / step;
     const i = Math.floor(sample) % count, j = (i + 1) % count;
@@ -174,7 +180,7 @@ export function makeSilverstoneCircuit({center, nodes}) {
   const nx = Math.cos(tangents[0]), nz = Math.sin(tangents[0]);
   const gate = {x:center[0][0], z:center[0][1], nx, nz, tx:-nz, tz:nx, halfWidth:9};
   const lapMs = Math.round(limits.reduce((sum, v) => sum + step / v, 0) * 1000);
-  return {line, length, step, center, tangents, curvature, grid, gate, poseAt, project, lapMs};
+  return {line, speedLimitAt, length, step, center, tangents, curvature, grid, gate, poseAt, project, lapMs};
 }
 
 // Snapshot once per simulation step so a car's apparent gap never depends
@@ -253,15 +259,32 @@ function choosePass(car,nearby,track) {
   car.passing=Math.abs(goal-preferred)>.7;
 }
 
+// A tight corner must be reachable at its target speed using a normal
+// brake application. Keep the frame-by-frame limit independent of traffic
+// so a pass or a change of line cannot bypass the braking zone.
+function cornerApproachSpeed(car, track, grip, tyreGrip) {
+  const brakeDeceleration = 26 * grip * tyreGrip;
+  const reactionDistance = car.speed * .12;
+  const lookAhead = Math.min(240, car.speed ** 2 / (2 * brakeDeceleration) + reactionDistance);
+  const slotPace = car.pace * Math.sqrt(grip);
+  let limit = track.speedLimitAt(car.progress) * slotPace;
+  for (let distance = 4; distance <= lookAhead; distance += 4) {
+    const cornerSpeed = track.speedLimitAt(car.progress + distance) * slotPace;
+    const brakingDistance = Math.max(0, distance - reactionDistance);
+    limit = Math.min(limit, Math.sqrt(cornerSpeed ** 2 + 2 * brakeDeceleration * brakingDistance));
+  }
+  return limit;
+}
+
 export function advanceSilverstoneCar(car, state, dt, grip) {
   const track=state.silverstone;
   const {length,poseAt,line}=track;
   const from=car.progress;
   const here=poseAt(from);
   const nearby=nearbyCars(car,state);
-  const wet=Math.sqrt(grip);
+  const tyreGrip=({S:1.08,H:.94,I:.82,W:.68})[car.compound]??1;
   const launch=state.phase==='race' && state.elapsed<750;
-  const free=car.finishAt===null ? here.speedLimit*car.pace*wet : 16;
+  const free=car.finishAt===null ? cornerApproachSpeed(car,track,grip,tyreGrip) : 16;
   car.commit=Math.max(0,(car.commit??0)-dt);
   car.think=(car.think??0)-dt;
   if (!launch && car.think<=0) {
@@ -306,7 +329,6 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     // speed by lifting; reserve heavy braking for an imminent collision.
     acceleration=Math.min(acceleration,-closing*closing/(2*space)-.72*closing);
   }
-  const tyreGrip=({S:1.08,H:.94,I:.82,W:.68})[car.compound]??1;
   const powered=fullThrottleSpeed(car.speed,dt,grip*tyreGrip);
   const target=Math.min(free,powered,followSpeed,car.speed+acceleration*dt);
   car.speed=Math.max(0,car.speed-56*dt,target);

@@ -1,4 +1,4 @@
-import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=raceline1';
+import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
 
@@ -1071,7 +1071,7 @@ function gpSetPace(drivers, random = Math.random) {
   if (car.player) continue;
   const offset = GP_TEAM_TIME_OFFSETS[car.team] + (car.slot*107)%301 - 150;
   const targetSeconds = 83.7 + offset/520 + (random()-.5)*.45;
-  car.basePace = 1.264 - offset/30000;
+  car.basePace = 1.280 - offset/30000;
   car.pace = car.basePace + .012;
   car.qualifyingMs = Math.round(targetSeconds*1000/wet);
  }
