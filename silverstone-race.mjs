@@ -1,4 +1,4 @@
-import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=throttle1';
+import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=raceline1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
 
@@ -1071,7 +1071,7 @@ function gpSetPace(drivers, random = Math.random) {
   if (car.player) continue;
   const offset = GP_TEAM_TIME_OFFSETS[car.team] + (car.slot*107)%301 - 150;
   const targetSeconds = 83.7 + offset/520 + (random()-.5)*.45;
-  car.basePace = 1.38 - offset/21000;
+  car.basePace = 1.264 - offset/30000;
   car.pace = car.basePace + .012;
   car.qualifyingMs = Math.round(targetSeconds*1000/wet);
  }
@@ -1146,7 +1146,7 @@ function qflResetPlayer() {
  const {player,quickLap} = grandPrix;
  const slot = QUICK_FLYING_LAP.spawnGridPosition - 1;
  const spawn = grandPrix.silverstone ? grandPrix.silverstone.grid[slot] : gpGridSlot(slot);
- Object.assign(player,spawn);
+ Object.assign(player,spawn,{speed:0,lateral:0});
  gpPlacePlayer(spawn.pose,QUICK_FLYING_LAP.spawnSpeedKmh);
  qflResetAttempt(quickLap,spawn.pose);
  grandPrix.notice='';grandPrix.outside=false;
@@ -1177,9 +1177,10 @@ function qflStartSilverstoneTraffic(state) {
  const {length, poseAt} = state.silverstone;
  state.field = opponents.map((car,index) => {
   const progress = (index + .5) * length / opponents.length;
-  const pose = poseAt(progress);
+  const lane = state.silverstone.line.at(progress);
+  const pose = poseAt(progress,lane);
   return {...car, progress, pose, speed:Math.min(silverstoneGroundSpeed(340),pose.speedLimit*car.pace*Math.sqrt(WEATHER[weatherKey].grip)),
-    lane:0, finishAt:null, spin:0, steer:0, retired:false};
+    lane, targetLane:lane, finishAt:null, spin:0, steer:0, retired:false};
  });
 }
 
@@ -1480,7 +1481,7 @@ function gpStep(dt, frameMs) {
   let delta = 0;
   if (!silverstone) {
    delta = gpWrap(ovalLapProgress(carX, carZ) - from + TOTAL / 2, TOTAL) - TOTAL / 2;
-  } else if (!qualifying) {
+  } else {
    const sample = state.silverstone.project(carX, carZ, from);
    if (sample.distance <= 18) {
     delta = sample.progress - from;
@@ -1498,15 +1499,19 @@ function gpStep(dt, frameMs) {
    if (crossed && remaining < 10 && carSpeed > 0) delta = Math.max(delta, remaining+.0001);
    else if (delta >= remaining) delta = Math.max(0, remaining-.0001);
   }
+  player.frameStartProgress = player.progress;
   player.progress += delta;
   player.speed = Math.max(0, delta / dt);
   player.pose = {x:carX, z:carZ, heading:carHeading};
   if (!silverstone) {
    const centre = gpOvalPose(player.progress, 0);
    player.lane = (carZ - centre.z) * Math.cos(centre.heading) - (carX - centre.x) * Math.sin(centre.heading);
-  } else if (!qualifying) {
+  } else {
    const centre = state.silverstone.poseAt(player.progress);
+   const oldLane=player.lane;
+   player.frameStartLane=oldLane;
    player.lane = (carZ-centre.z)*Math.cos(centre.heading) - (carX-centre.x)*Math.sin(centre.heading);
+   player.lateral=Math.max(-10,Math.min(10,(player.lane-oldLane)/dt));
   }
   const contains=silverstone ? (x,z)=>venueContactAt('silverstone','road',x,z)!==null :
    (x,z)=>trackDistance(x,z)<=ROAD/2;
@@ -1523,6 +1528,7 @@ function gpStep(dt, frameMs) {
    observations.push([player, from, player.progress, state.elapsed - dt * 1000 * (1 - fraction), onTrack]);
   }
  }
+ if (state.silverstone) prepareSilverstoneTraffic(state);
  if (qualifying) {
   for (const car of state.field) qflStepTraffic(car,dt);
   qflRenderHud();

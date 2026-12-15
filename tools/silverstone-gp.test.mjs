@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {engineAcceleration,fullThrottleSpeed,silverstoneGroundSpeed,makeSilverstoneCircuit, advanceSilverstoneCar} from '../src/silverstone-gp.mjs';
+import {engineAcceleration,fullThrottleSpeed,silverstoneGroundSpeed,makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from '../src/silverstone-gp.mjs';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const geometry = JSON.parse(read('assets/silverstone-gp.json'));
@@ -42,7 +42,7 @@ function section(from, to) {
   return game.slice(start,end);
 }
 const context = {
-  circuit:track, advanceSilverstoneCar, selectedTrack:'silverstone',
+  circuit:track, prepareSilverstoneTraffic, advanceSilverstoneCar, selectedTrack:'silverstone',
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
   tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
@@ -199,3 +199,41 @@ for(const grip of [.82,1,1.08]){
   }
 }
 assert.ok(Math.min(...state.field.filter(car=>!car.player).map(car=>car.bestLap))>=83000);
+
+// The optimized circuit should use both sides of the road and improve
+// on the centre line under the same acceleration and braking assumptions.
+assert.ok(track.line.seconds < track.line.baseline);
+assert.ok(Math.max(...track.line.offset)>2 && Math.min(...track.line.offset)<-2);
+assert.ok(Math.abs(track.line.at(-1)-track.line.at(length-1))<1e-6);
+
+function pair(progress,speed,gap,otherSpeed,lane) {
+  const follower={...grid[1],progress,lane:0,targetLane:0,pose:poseAt(progress),
+    speed,slot:1,spin:0,pace:1.25,finishAt:null};
+  const blocker={progress:progress+gap,lane,speed:otherSpeed};
+  const traffic={phase:'race',elapsed:8000,silverstone:track,field:[blocker,follower]};
+  function step() {
+    const lastLane=follower.lane;
+    prepareSilverstoneTraffic(traffic);
+    advanceSilverstoneCar(follower,traffic,.02,1);
+    assert.ok(Math.abs(lastLane-follower.lane)<=6.8*.02+1e-6);
+    blocker.progress+=otherSpeed*.02;
+    traffic.elapsed+=20;
+  }
+  return {step,blocker,follower};
+}
+const matched=pair(0,55,9,55,0);
+matched.step();
+assert.ok(matched.follower.speed>=55);
+
+// A slower rival covers the inside, then runs wide on exit.
+const duel=pair(233,30,11,27,1.6);
+for(let i=0;i<105;i++) {
+  duel.step();
+  if(i===16) {
+    assert.equal(duel.follower.switchback.side,1);
+    assert.ok(duel.follower.lane<-.8);
+  }
+  if(i>15)duel.blocker.lane=Math.max(-3.3,duel.blocker.lane-.13);
+}
+assert.ok(duel.follower.lane>2);
+console.log('PASS racing line, matched speed and switchback');
