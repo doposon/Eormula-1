@@ -1,14 +1,15 @@
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=4';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const specs=[
- ['fixture','场景',{grid:'发车格',corner:'首弯'}],['camera','机位',{chase:'追尾',cockpit:'驾驶舱',halo:'T-Cam',broadcast:'赛道旁转播',orbit:'环绕',frontwing:'前翼',rear:'后视'}],
+ ['fixture','场景',{grid:'发车格',corner:'首弯'}],['camera','机位',{chase:'追尾',cockpit:'驾驶舱',halo:'T-Cam',broadcast:'赛道旁转播',orbit:'环绕 · Orbit Car',frontwing:'前翼',rear:'后视'}],
  ['weather','天气',{sunny:'晴',cloudy:'多云',light:'微雨',medium:'中雨',heavy:'大雨'}],['sun','太阳',['正午','下午','傍晚']],['scale','分辨率',{'.5':'50%','.75':'75%','1':'100%'}]
 ];
 let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=3';
+  frame.src='./silverstone-race.html?graphicsLab=4';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -40,6 +41,10 @@ window.addEventListener('resize',()=>{
 });
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
+ const orbit=m.options.camera==='orbit';
+ viewport.classList.toggle('orbit',orbit);
+ $('orbitTip').hidden=!orbit;
+ if(!orbit){pointers.clear();pending=null;}
  $('status').textContent='帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
 }
 function control(key,title,el,read){
@@ -58,11 +63,11 @@ for(const [key,name] of [['lighting','增强光影'],['reflections','环境反�
  const el=document.createElement('input');el.type='checkbox';el.checked=true;control(key,name,el,x=>x.checked);
 }
 let request;
-function pause(){playing=false;cancelAnimationFrame(request);$('play').textContent='播放';intervals=[];lastTime=null;}
+function pause(){if(pending)show(applyOrbit());playing=false;cancelAnimationFrame(request);$('play').textContent='播放';intervals=[];lastTime=null;}
 function animate(now){
  if(!playing)return;
  if(lastTime!=null){intervals.push(now-lastTime);if(intervals.length>30)intervals.shift();}
- lastTime=now;show(api.step());request=requestAnimationFrame(animate);
+ lastTime=now;show(pending?applyOrbit(true):api.step());request=requestAnimationFrame(animate);
 }
 $('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';request=requestAnimationFrame(animate);};
 $('step').onclick=()=>{pause();show(api.step());};
@@ -72,3 +77,62 @@ $('mix').oninput=()=>{$('overlay').hidden=false;$('overlay').style.clipPath='ins
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}
 $('png').onclick=()=>download(api.capture().png,'silverstone-frame.png');
 $('json').onclick=()=>download('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({current:api.metrics(),baseline:baseline?.metrics},null,2)),'silverstone-frame.json');
+
+// Handle gestures in the outer page. The render iframe and A/B overlay
+// intentionally ignore input. Merge movement into the next playback frame.
+const viewport=frame.parentElement,pointers=new Map();
+let pending=null,orbitRequest;
+function applyOrbit(advance=false){
+ const patch=pending;
+ pending=null;
+ return api.configure(patch,advance);
+}
+function orbitInput(dx,dy,scale){
+ const opts=api.metrics().options;
+ if(opts.camera!=='orbit')return;
+ const current=pending||opts;
+ const yaw=current.orbitYaw-dx*2*Math.PI/viewport.clientWidth;
+ const clamp=(key,x)=>Math.max(ranges[key][0],Math.min(ranges[key][1],x));
+ pending={
+  orbitYaw:Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+  orbitPitch:clamp('orbitPitch',current.orbitPitch+dy*2/viewport.clientHeight),
+  orbitDistance:clamp('orbitDistance',current.orbitDistance*scale)
+ };
+ if(!orbitRequest)orbitRequest=requestAnimationFrame(()=>{
+  orbitRequest=null;
+  if(pending&&!playing)show(applyOrbit());
+ });
+}
+function resetOrbit(){
+ if(!api||api.metrics().options.camera!=='orbit')return;
+ pending=null;
+ show(api.configure(orbitHome));
+}
+$('home').onclick=resetOrbit;
+viewport.addEventListener('dblclick',resetOrbit);
+viewport.addEventListener('pointerdown',e=>{
+ if(!viewport.classList.contains('orbit')||e.button!==0||pointers.size>=2)return;
+ viewport.setPointerCapture(e.pointerId);
+ pointers.set(e.pointerId,e);
+});
+function spread(){
+ const [a,b]=pointers.values();
+ return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+}
+viewport.addEventListener('pointermove',e=>{
+ const prev=pointers.get(e.pointerId);
+ if(!prev)return;
+ const before=pointers.size===2?spread():0;
+ pointers.set(e.pointerId,e);
+ if(before)orbitInput(0,0,before/spread());
+ else orbitInput(e.clientX-prev.clientX,e.clientY-prev.clientY,1);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+ viewport.addEventListener(type,e=>pointers.delete(e.pointerId));
+}
+viewport.addEventListener('wheel',e=>{
+ if(!viewport.classList.contains('orbit'))return;
+ e.preventDefault();
+ const unit=e.deltaMode===1?16:e.deltaMode===2?viewport.clientHeight:1;
+ orbitInput(0,0,Math.exp(e.deltaY*unit*.0014));
+},{passive:false});

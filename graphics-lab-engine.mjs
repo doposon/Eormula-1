@@ -1,4 +1,6 @@
-const defaults = {lighting:true,lod:true,reflections:true,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:true,shadow:true,rain:true};
+export const orbitHome={orbitYaw:-.72,orbitPitch:.66,orbitDistance:15};
+export const ranges={speed:[0,340],orbitYaw:[-Math.PI,Math.PI],orbitPitch:[.025,1.54],orbitDistance:[2.9,55]};
+const defaults = {...orbitHome,lighting:true,lod:true,reflections:true,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:true,shadow:true,rain:true};
 const choices = {fixture:['grid','corner'],camera:['chase','cockpit','halo','frontwing','rear','orbit','broadcast'],weather:['sunny','cloudy','light','medium','heavy'],sun:[0,1,2],scale:[.5,.75,1]};
 export function installLab(gl,canvas,lens,paint){
   let options={...defaults},tick=0,calls=0,triangles=0,last={};
@@ -24,12 +26,16 @@ export function installLab(gl,canvas,lens,paint){
     tick=frame;
     return renderOnce();
   }
-  function configure(patch){
+  function configure(patch,advance=false){
     for(const [key,value] of Object.entries(patch)){
-      const valid=choices[key]?.includes(value)??(key==='speed'?Number.isFinite(value)&&value>=0&&value<=340:typeof defaults[key]==='boolean'&&typeof value==='boolean');
+      const range=ranges[key];
+      const valid=choices[key]?.includes(value)??(range
+        ? Number.isFinite(value)&&value>=range[0]&&value<=range[1]
+        : typeof defaults[key]==='boolean'&&typeof value==='boolean');
       if(!valid)throw Error('Invalid setting: '+key);
     }
     options={...options,...patch};
+    if(advance)return seek(tick+1);
     return renderOnce();
   }
   function capture(){

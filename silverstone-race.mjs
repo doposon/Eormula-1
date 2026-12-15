@@ -1565,7 +1565,7 @@ function gpStep(dt, frameMs) {
  }
 }
 
-let labOptions, labLight, drawContacts;
+let labOptions, labLight, drawContacts, labMirror, drawMirror;
 let distantCars = new Map();
 function gpDrawField(viewProj) {
  if (!grandPrix || replayView) return;
@@ -2777,6 +2777,10 @@ const silverstoneFs=`precision highp float;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
 uniform sampler2D uGrain;
+uniform sampler2D uMirror;
+uniform float uMirrorActive;
+uniform vec4 uRoadPlane;
+uniform mat4 uVP;
 ${lightFunctions}
 varying vec2 vUV;varying float vLit;varying float vRoadUp;
 uniform sampler2D uTex;uniform vec4 uColor;uniform float uCutoff;uniform float uUseTex;uniform float uSurfaceClass;
@@ -2813,7 +2817,27 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    vec3 ray=reflect(-view,normal);
    float grazing=pow(1.-clamp(dot(view,normal),0.,1.),4.);
    float reflection=(.012+.062*grazing+water*(.13+.61*grazing))*uLighting.z;
-   vec3 env=reflectedWorld(ray,2.8-2.*water,uWeather.x);
+   // The paint probe belongs to another viewpoint. Asphalt reflects only
+   // the sky gradient and local geometry projected by this frame's camera.
+   float vertical=smoothstep(-.025,.65,max(0.,ray.y));
+   vec3 clear=mix(mix(vec3(.78,.86,.94),vec3(1.,.69,.45),uEvening),
+                  mix(vec3(.085,.35,.67),vec3(.26,.34,.57),uEvening),pow(vertical,.54));
+   vec3 storm=mix(vec3(.66,.72,.77),vec3(.22,.29,.38),vertical)*(1.-wet*.27);
+   vec3 env=mix(clear,storm,uWeather.x);
+   if(uMirrorActive>.5){
+    vec4 clip=uVP*vec4(p,1.);
+    vec2 coord=.5+.5*clip.xy/clip.w;
+    float slopeError=abs(dot(vec4(p,1.),uRoadPlane));
+    float fade=(1.-smoothstep(.075,.48,slopeError))*(1.-smoothstep(25.,75.,length(uLightEye-p)));
+    vec2 grain=texture2D(uGrain,uv*.031).gb;
+    vec2 ripple=(grain+grit.gb-1.)*vec2(.004,.016)*water;
+    vec2 sampleUV=coord+ripple;
+    vec2 blur=vec2(.001,.0035)*(1.7-water);
+    vec4 local=texture2D(uMirror,sampleUV)*.5
+              +(texture2D(uMirror,sampleUV+blur)+texture2D(uMirror,sampleUV-blur))*.25;
+    env=env*(1.-local.a*fade)+local.rgb*fade;
+   }
+   reflection*=.84-.16*smoothstep(30.,110.,length(uLightEye-p));
    vec3 diffuse=base*base*incident*(1.-.69*wet);
    float spec=pow(max(dot(ray,uLightDir),0.),10.+water*80.);
    rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.43));
@@ -2890,6 +2914,7 @@ async function loadSilverstoneTrack(){
    const attrs=prim.attributes,p=silverstoneAccessor(doc,buffers,attrs.POSITION,false),uv=attrs.TEXCOORD_0!==undefined?silverstoneAccessor(doc,buffers,attrs.TEXCOORD_0,false):null;
    const normal=attrs.NORMAL!==undefined?silverstoneAccessor(doc,buffers,attrs.NORMAL,false):null;
    const indices=silverstoneAccessor(doc,buffers,prim.indices,true);
+   labMirror?.collect(prim.material,p.array,indices.array);
    if(prim.material===55)addVenueContact('silverstone','road',p.array,indices.array,1,true);
    if([44,56].includes(prim.material))addVenueContact('silverstone','kerb',p.array,indices.array,1,true);
    if(indices.componentType===5125&&!ext)throw new Error('Browser requires OES_element_index_uint to draw original Silverstone geometry');
@@ -4055,6 +4080,10 @@ function draw(now,dt){
    const cp=Math.cos(pitch),sp=Math.sin(pitch);
    const target=(cameraMode==='track')?(selectedTrack==='spa'?[0,15,-420]:(selectedTrack==='singapore'?[0,45,0]:(selectedTrack==='silverstone'?[0,.12,0]:(selectedTrack==='shanghai'?[70,.12,-300]:[0,.12,27])))):[carX,((['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ))+.65,carZ];
    eye=[target[0]+distance*cp*Math.sin(yaw),target[1]+distance*sp,target[2]+distance*cp*Math.cos(yaw)];
+   if(labOptions?.camera==='orbit'){
+     nearPlane=distance<5?.09:.35;
+     eye[1]=Math.max(eye[1],trackGroundY(eye[0],eye[2])+.24);
+   }
    center=target;
  }
  if(labMode && window.labBroadcast){
@@ -4065,6 +4094,10 @@ function draw(now,dt){
  const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650),mvp=multiply(proj,view);
  activeCarCameraPosition=eye;
  if(labLight)labLight(labOptions,sunDirection,eye,Math.hypot(carX+395,carZ-247)<245);
+ if(drawMirror){
+   const wet=labOptions.lighting && labOptions.reflections && WEATHER[weatherKey].rain>0;
+   drawMirror(mvp,eye,carX,carZ,wet?venueContactAt('silverstone','road',carX,carZ,playerRideY,true):null);
+ }
  renderAtmosphericSky(eye,center,aspect,fovDegrees,cameraUp);
  renderSunDisc(mvp,eye,h);gl.useProgram(prog);
  gl.uniformMatrix4fv(locMvp,false,mvp);
@@ -4700,7 +4733,10 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
+  const {makeMirror}=await import('./lab-mirror.mjs');
+  labMirror=makeMirror(gl,shader);
   await loadSilverstoneTrack();
+  drawMirror=labMirror.upload(silverstoneProg);
   if(!gl.getExtension('OES_element_index_uint'))throw new Error('WebGL 缺少 32 位索引支持。请尝试启用硬件加速并重启浏览器。');
   coreModelLoadPromise=(async()=>{
    for(const [team,load] of [['McLaren',loadCustomCar],['Red Bull',loadNpcCar],['Ferrari',loadFerrariCar],['Mercedes',loadMercedesCar]]){
@@ -4715,7 +4751,7 @@ if(labMode){
    await ensureTeamModelReady(team);
   }
   window.labProgress='正在加载光照和远车模型…';
-  const lighting=await import('./lab-lighting.mjs');
+  const lighting=await import('./lab-lighting.mjs?v=4');
   distantCars=await lighting.loadDistanceModels(gl,[
    userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
    ferrariCarAsset,npcCarAsset
@@ -4726,7 +4762,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=4');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
@@ -4751,6 +4787,9 @@ if(labMode){
    if(weatherKey!==options.weather)setWeather(options.weather);
    if(sunPresetIndex!==options.sun)selectSunPreset(options.sun);
    setCameraView(options.camera==='broadcast'?'orbit':options.camera);
+   if(options.camera==='orbit'){
+    yaw=options.orbitYaw;pitch=options.orbitPitch;distance=options.orbitDistance;
+   }
    renderResolutionScale=options.scale;
    gpDrawField=options.field?renderPasses.field:skip;
    renderRealCarShadows=options.shadow?(options.lighting?fieldShadows:renderPasses.shadow):skip;

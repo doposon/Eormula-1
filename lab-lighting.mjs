@@ -135,37 +135,41 @@ export function contactRenderer(gl, shader, heightAt) {
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
     attribute vec3 aWorld;
     attribute vec4 aFootprint;
+    varying highp vec3 shadowWorld;
     uniform mat4 uVP;
     varying vec4 footprint;
     void main(){
       gl_Position=uVP*vec4(aWorld,1.);
-      footprint=aFootprint;
+      footprint=aFootprint;shadowWorld=aWorld;
     }`));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
     precision mediump float;
     varying vec4 footprint;
     uniform float uDirect;
-    float box(vec2 p,vec2 radius,float feather){
-      vec2 d=abs(p)-radius;
-      return 1.-smoothstep(-feather,feather,max(d.x,d.y));
-    }
-    float tires(vec2 p,float edge){
-      return box(abs(p+vec2(.12,0.))-vec2(1.49,.73),vec2(.32,.18),edge);
+    varying highp vec3 shadowWorld;
+    uniform highp vec3 uSun;
+    uniform highp sampler2D uMap;
+    // Sweep each soft ellipse along the projection of its support, so a
+    // low sun never detaches the wing or wheel from its contact patch.
+    float sweep(vec2 p,vec2 end,vec2 radius){
+      p/=radius;end/=radius;
+      vec2 d=p-end*clamp(dot(p,end)/max(dot(end,end),.001),0.,1.);
+      return 1.-smoothstep(.10,1.,dot(d,d));
     }
     void main(){
-      vec2 p=footprint.xy;
-      vec2 shift=footprint.zw;
-      float contact=box(p,vec2(1.64,.60),.42)*.79;
-      contact=max(contact,box(p+vec2(1.52,0.),vec2(.32,.79),.32)*.61);
-      contact=max(contact,tires(p,.19)*.9);
-      vec2 q=p-shift*.48;
-      float width=mix(.57,.18,smoothstep(.45,1.68,q.x));
-      float silhouette=box(q,vec2(1.74,width),.16);
-      silhouette=max(silhouette,box(p-shift*.71+vec2(.52,0.),vec2(.99,.26),.17));
-      silhouette=max(silhouette,tires(p-shift*.31,.11));
-      silhouette=max(silhouette,box(p-shift*.86+vec2(1.96,0.),vec2(.23,.67),.18));
-      silhouette=max(silhouette,box(p-shift*.15-vec2(2.,0.),vec2(.22,.85),.1));
-      gl_FragColor=vec4(.018,.027,.046,max(contact,silhouette*uDirect));
+      vec2 p=footprint.xy,shift=footprint.zw;
+      vec2 wheel=abs(p+vec2(.19,0.))-vec2(1.43,.64);
+      float contact=sweep(p+vec2(1.37,0.),vec2(2.53,0.),vec2(.82,.87))*.7;
+      contact=max(contact,sweep(wheel,vec2(0.),vec2(.49,.29))*.83);
+      float shade=sweep(p+vec2(1.32,0.),shift*.8+vec2(1.95,0.),vec2(.71,.63));
+      shade=max(shade,sweep(p+vec2(1.46,0.),shift*.83-vec2(.44,0.),vec2(.53,.84))*.84);
+      shade=max(shade,sweep(p-vec2(1.26,0.),shift*.18+vec2(.77,0.),vec2(.39,.94))*.78);
+      vec2 tireShift=shift*.35;
+      vec2 tire=abs(p+vec2(.19,0.)-tireShift*.5)-vec2(1.43,.64);
+      shade=max(shade,sweep(tire,vec2(0.),vec2(.43,.25)+abs(tireShift)*.5));
+      highp vec2 uv=(shadowWorld.xz-shadowWorld.y*uSun.xz/uSun.y)/vec2(1280.,1920.)+.5;
+      float lit=1.-smoothstep(.45,1.15,texture2D(uMap,uv).r*51.-12.-shadowWorld.y);
+      gl_FragColor=vec4(.018,.027,.046,max(contact,shade*uDirect*lit));
     }`));
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -173,6 +177,8 @@ export function contactRenderer(gl, shader, heightAt) {
   const local=gl.getAttribLocation(program,'aFootprint');
   const vpLoc=gl.getUniformLocation(program,'uVP');
   const direct=gl.getUniformLocation(program,'uDirect');
+  const light=gl.getUniformLocation(program,'uSun');
+  const map=gl.getUniformLocation(program,'uMap');
   const buffer=gl.createBuffer();
   const vertices=new Float32Array(22*6*7);
   const corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
@@ -194,7 +200,9 @@ export function contactRenderer(gl, shader, heightAt) {
     }
     gl.useProgram(program);
     gl.uniformMatrix4fv(vpLoc,false,vp);
-    gl.uniform1f(direct,cloud ? .11 : .57);
+    gl.uniform1f(direct,cloud ? .11 : .51);
+    gl.uniform3fv(light,sun);
+    gl.uniform1i(map,1);
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(world);
