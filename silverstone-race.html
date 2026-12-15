@@ -311,7 +311,44 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
 <style>
 #gpNotice,#gpReturn{position:fixed;left:50%;transform:translateX(-50%);z-index:25;background:#121522ed;color:white;font:bold clamp(11px,2vw,22px) Arial;padding:.55em 1em;border-bottom:3px solid #e62836;text-align:center}
 #gpNotice{top:3vh;pointer-events:none}#gpNotice:empty{display:none}#gpReturn{bottom:16vh;cursor:pointer}
-</style></head><body><div id="gpNotice" role="status"></div><button hidden id="gpReturn">MAIN MENU</button>
+</style><style>.loading-story{position:fixed;inset:0;z-index:10001;background:#06080b;color:#fff;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif}.loading-story-card{flex:1;min-height:0;width:100%;background:none;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;cursor:pointer;box-sizing:border-box}.loading-story-card:focus-visible{outline:2px solid #68f0f0;outline-offset:-6px}.loading-story-image{max-width:min(100%,1100px);max-height:58vh;object-fit:contain;min-height:0}.loading-story-fact{font-size:clamp(16px,2.2vw,26px);line-height:1.45;max-width:1000px;margin:0;text-align:center;text-wrap:balance}.loading-story-card small{font-size:10px;letter-spacing:2px;color:#9daab7}.loading-story-footer{flex:none;width:100%;box-sizing:border-box;padding:12px 24px max(20px,env(safe-area-inset-bottom));background:#06080b}.loading-story-footer p{font-size:11px;letter-spacing:1px;color:#aebbc8}.loading-story-footer progress{display:block;width:100%;height:6px;accent-color:#ed3343;border:0}.loading-story-footer progress::-webkit-progress-bar{background:#25303d}.loading-story-footer progress::-webkit-progress-value{background:#ed3343}
+
+.loading-story-card{display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;overflow:hidden;gap:14px;padding:20px 24px}.loading-story-visual{width:100%;height:100%;min-height:0;max-width:1100px;overflow:hidden}.loading-story-image{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}.loading-story-fact{flex:none}.loading-story-card small{margin:0}
+
+.loading-story.studio-card .loading-story-visual{max-width:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.loading-story.studio-card .loading-story-card{position:relative}.loading-story.studio-card .loading-story-fact{display:none}.loading-story.studio-card .loading-story-card small{position:absolute;bottom:12px;z-index:1}
+
+#modeScreen { background: #061219; padding: 0; }
+.menu-art { position: relative; width: min(100vw, calc(100dvh * 1672 / 941)); aspect-ratio: 1672 / 941; }
+.menu-art img { display: block; width: 100%; height: 100%; }
+.menu-art .menu-hit {
+ position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h);
+ padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+.menu-hit::after {
+ content: ""; position: absolute; inset: 1% 5%; transform: skewX(-27deg);
+ border-radius: 10px; pointer-events: none;
+}
+.menu-hit[aria-pressed="true"]:is(#menuChinese,#practiceMode,#menuSettings)::after {
+ border: 2px solid #aaffff;
+ box-shadow: inset 0 0 12px #00dfee, 0 0 14px #00eaff;
+}
+.menu-hit[aria-pressed="false"]:is(#menuEnglish,#grandPrixMode)::after {
+ box-shadow: 0 0 0 5px #05121698, inset 0 0 11px 7px #051216;
+}
+.menu-hit:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+body:has(#modeScreen:not(.hidden)):has(#settingsPanel:not([hidden])) .topbar { z-index: 25; visibility: hidden; }
+body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: visible; top: 0; }
+
+#story{z-index:1000000}
+#story .loading-story-card{border-radius:0;box-shadow:none;background:transparent}
+#story .loading-story-card:hover{transform:none}
+#story .loading-story-visual{min-width:0}
+#story .loading-story-card{grid-template-columns:minmax(0,1fr)}
+#story.studio-card .loading-story-image{object-fit:contain}
+#story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
+#modeScreen .menu-hit:hover{transform:none;background:transparent}
+body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:auto}
+</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">MAIN MENU</button>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
@@ -330,26 +367,14 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
   <div id="lapHistory" class="lap-history"><div class="lap-empty">No completed laps yet</div></div>
 </div>
 
-<div id="modeScreen" class="mode-screen" role="dialog" aria-modal="true" aria-labelledby="modeTitle">
-  <div class="mode-panel">
-    <div class="mode-eyebrow">FORMULA RACING · GRAND PRIX UPDATE</div>
-    <h1 id="modeTitle">CHOOSE YOUR<br><span>RACE MODE</span></h1>
-    <p class="mode-intro">Same car and physics. Choose a circuit, then choose your practice opponent pace.</p>
-    <div class="mode-grid">
-      <button id="practiceMode" class="mode-card mode-active">
-        <span class="mode-index">01 / DRIVE</span><strong>PRACTICE</strong>
-        <span class="mode-desc">Free driving with the AI car. Choose Oval or Silverstone, then select Easy, Normal, Hard or Master.</span>
-        <span class="mode-action">ENTER PRACTICE <b>→</b></span>
-      </button>
-      <button id="grandPrixMode" class="mode-card">
-        <span class="mode-index">02 / RACE WEEKEND</span><strong>GRAND PRIX</strong>
-        <span class="mode-tag">OVAL / SILVERSTONE</span>
-        <span class="mode-desc">Set a flying lap, then start the race from your qualifying position.</span>
-        <span class="mode-action">ENTER GRAND PRIX <b>→</b></span>
-      </button>
-    </div>
-    <div class="mode-footer">PRACTICE AND GRAND PRIX SESSIONS AVAILABLE</div>
-    <div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div>
+<div id="modeScreen" class="mode-screen" role="dialog" aria-modal="true" aria-label="Formula Racing">
+  <div class="menu-art" data-no-i18n>
+    <img id="menuArtwork" src="assets/main-menu.png" width="1672" height="941" alt="Formula Racing">
+    <button type="button" id="menuEnglish" class="menu-hit" aria-label="English" data-lang="en" aria-pressed="true" style="--x:4.1268%;--y:6.3762%;--w:11.7823%;--h:6.9075%"></button>
+    <button type="button" id="menuChinese" class="menu-hit" aria-label="中文" data-lang="zh" aria-pressed="false" style="--x:15.8493%;--y:5.9511%;--w:12.8589%;--h:7.9702%"></button>
+    <button type="button" id="practiceMode" class="menu-hit" aria-label="Practice" aria-pressed="false" style="--x:7.6555%;--y:76.4081%;--w:27.7512%;--h:10.5207%"></button>
+    <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
+    <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
   </div>
 </div>
 <div id="trackScreen" class="mode-screen hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
@@ -503,4 +528,4 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=rules2"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=lobby3"></script></body></html>

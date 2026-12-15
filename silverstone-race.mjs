@@ -1,8 +1,9 @@
 import {makeSilverstoneCircuit, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=rules2';
 
-const status = document.createElement('div');
-status.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;z-index:999999;background:#061219;color:white;font:18px system-ui';
-document.body.append(status);
+import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
+
+const status = document.getElementById('story');
+const story = await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
 const assets = Object.create(null);
 try {
   const trackResponse = await fetch(new URL('./assets/silverstone-gp.json?v=gp22', import.meta.url));
@@ -11,7 +12,7 @@ try {
   const circuit = makeSilverstoneCircuit(trackGeometry);
   let complete = 0;
   const paths = ["assets/alpine_car_glb_deflate_b64.bin", "assets/asset-026.bin", "assets/asset-027.bin", "assets/asset-028.bin", "assets/astonmartin_car_glb_deflate_b64.bin", "assets/audi_car_glb_deflate_b64.bin", "assets/cadillac_car_glb_deflate_b64.bin", "assets/car_col_b64.bin", "assets/car_pos_b64.bin", "assets/engine-source.mp3", "assets/ferrari_car_glb_deflate_b64.bin", "assets/haas_car_glb_deflate_b64.bin", "assets/mercedes_car_glb_deflate_b64.bin", "assets/npc_car_glb_deflate_b64.bin", "assets/racingbulls_car_glb_deflate_b64.bin", "assets/shanghai_route_b64.bin", "assets/shanghai_track_deflate_b64.bin", "assets/silverstone_ground_b64.bin", "assets/silverstone_source_glb_b64.bin", "assets/singapore_original_glb_b64.bin", "assets/spa_original_glb_b64.bin", "assets/spa_precise_terrain_b64.bin", "assets/spa_road_field_b64.bin", "assets/track_col_b64.bin", "assets/track_pos_b64.bin", "assets/user_car_glb_deflate_b64.bin", "assets/williams_car_glb_deflate_b64.bin"];
-  status.textContent = 'Loading Silverstone… 0 / ' + paths.length;
+  story.update(0,paths.length);
   const queue = [...paths];
   await Promise.all(Array.from({length:4}, async () => {
     while(queue.length) {
@@ -26,7 +27,7 @@ try {
         reader.onerror=()=>reject(reader.error);
         reader.readAsDataURL(blob);
       });
-      status.textContent='Loading Silverstone… '+(++complete)+' / '+paths.length;
+      story.update(++complete,paths.length,complete+' / '+paths.length);
     }
   }));
 
@@ -2737,9 +2738,9 @@ async function loadSilverstoneTrack(){
   const button=document.getElementById('selectSilverstoneTrack');if(button){button.disabled=false;const action=button.querySelector('.mode-action');if(action)action.innerHTML='SELECT SILVERSTONE 2024 <b>→</b>';}
   const qualifyingButton=document.getElementById('grandPrixSilverstoneMode');
   if(qualifyingButton){qualifyingButton.disabled=false;qualifyingButton.querySelector('.mode-action').textContent='CHOOSE TEAM →';}
-  const footer=document.querySelector('.mode-footer');if(footer)footer.textContent='ORIGINAL SILVERSTONE 2024 GLB · ORIGINAL TEXTURES · FREE-DRIVE PREVIEW';
+  const footer=document.querySelector('#trackScreen .mode-footer');if(footer)footer.textContent='ORIGINAL SILVERSTONE 2024 GLB · ORIGINAL TEXTURES · FREE-DRIVE PREVIEW';
   await Promise.allSettled(texturePromises);
- }catch(err){console.error('Could not load original Silverstone GLB:',err);const footer=document.querySelector('.mode-footer');if(footer)footer.textContent='SILVERSTONE LOAD FAILED · '+err.message;const button=document.getElementById('grandPrixSilverstoneMode');if(button)button.querySelector('.mode-action').textContent='TRACK LOAD FAILED';}
+ }catch(err){console.error('Could not load original Silverstone GLB:',err);const footer=document.querySelector('#trackScreen .mode-footer');if(footer)footer.textContent='SILVERSTONE LOAD FAILED · '+err.message;const button=document.getElementById('grandPrixSilverstoneMode');if(button)button.querySelector('.mode-action').textContent='TRACK LOAD FAILED';}
 }
 function renderOriginalSilverstone(vp){
  if(!silverstoneOriginalDraws.length)return;
@@ -4274,7 +4275,7 @@ const audioSetup=document.createElement('div');audioSetup.id='audioSetup';audioS
 audioSetup.innerHTML='<div class="audio-setup-card"><h1 id="audioSetupTitle">Engine Audio Setup</h1><p>Select the original video or audio used in Audio Lab, then choose Continue.</p><div id="audioSetupControls"></div><div class="audio-setup-actions"><button id="audioSetupContinue" disabled>Continue</button><button id="audioSetupSkip">Skip for Now</button></div></div>';
 audioSetup.hidden=true;document.body.append(audioSetup);document.getElementById('audioSetupControls').append(audioControls);
 document.getElementById('audioSetupContinue').onclick=document.getElementById('audioSetupSkip').onclick=()=>{audioSetup.hidden=true;document.getElementById('practiceMode').focus();};
-for(const parent of [document.getElementById('settingsPanel'),document.querySelector('#modeScreen .mode-panel')]){const open=document.createElement('button');open.textContent='ENGINE AUDIO';open.onclick=()=>{audioSetup.hidden=false;document.getElementById('engineAudioFile').focus();};parent.append(open);}
+for(const parent of [document.getElementById('settingsPanel')]){const open=document.createElement('button');open.textContent='ENGINE AUDIO';open.onclick=()=>{audioSetup.hidden=false;document.getElementById('engineAudioFile').focus();};parent.append(open);}
 const audioInput=document.getElementById('engineAudioFile'),audioStatus=document.getElementById('engineAudioStatus');
 // Store the original recording once, then restore it on later visits.
 function engineStore(mode,action){return new Promise((resolve,reject)=>{
@@ -4368,6 +4369,16 @@ requestAnimationFrame(loop);
 
  const settingsToggle=document.getElementById('settingsToggle'),settingsPanel=document.getElementById('settingsPanel');
  function closeSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute('aria-expanded','false');}
+ const menuActions = ['practiceMode','grandPrixMode','menuSettings'].map(gpElement);
+ function highlightMenu(button) {
+  for (const item of menuActions) item.setAttribute('aria-pressed',String(item===button));
+ }
+ for (const button of menuActions) {
+  for (const event of ['pointerenter','focus','click']) {
+   button.addEventListener(event,()=>highlightMenu(button));
+  }
+ }
+ gpElement('menuSettings').addEventListener('click',()=>settingsToggle.click());
  settingsToggle.addEventListener('click',()=>{settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute('aria-expanded',String(!settingsPanel.hidden));});
  document.getElementById('settingsClose').addEventListener('click',()=>{if(gamePaused&&pausePage==='settings')showPauseMenu();else closeSettings();});
  settingsPanel.addEventListener('click',e=>e.stopPropagation());
@@ -4520,5 +4531,5 @@ gpElement('grandPrixEndRun').addEventListener('click',()=>{
 startGame({engineAudio:assets["assets/engine-source.mp3"]});
 })();
 
-status.remove();
+story.remove();
 } catch(error) { status.textContent='Unable to load Silverstone: '+error.message; console.error(error); }
