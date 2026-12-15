@@ -1,0 +1,60 @@
+const $=id=>document.getElementById(id);
+const frame=document.querySelector('iframe'),controls=$('controls');
+const specs=[
+ ['fixture','场景',{grid:'发车格',corner:'首弯'}],['camera','机位',{chase:'追尾',cockpit:'驾驶舱',halo:'T-Cam',broadcast:'赛道旁转播',orbit:'环绕',frontwing:'前翼',rear:'后视'}],
+ ['weather','天气',{sunny:'晴',cloudy:'多云',light:'微雨',medium:'中雨',heavy:'大雨'}],['sun','太阳',['正午','下午','傍晚']],['scale','分辨率',{'.5':'50%','.75':'75%','1':'100%'}]
+];
+let api,playing=false,baseline,lastTime,intervals=[];
+const ready=new Promise((resolve,reject)=>{
+ frame.onload=async()=>{
+  try{
+   const doc=frame.contentDocument,style=doc.createElement('style');
+   style.textContent='body > *:not(#glcanvas):not(#lensRain){display:none!important} #glcanvas{position:fixed;inset:0}';doc.head.append(style);
+   const limit=Date.now()+180000;
+   while(!frame.contentWindow.labBoot){
+    if(Date.now()>limit||doc.querySelector('#story')?.textContent.includes('Unable to load'))throw Error('无法加载游戏，请刷新重试');
+    await new Promise(r=>setTimeout(r,150));
+   }
+   api=await frame.contentWindow.labBoot;
+   show(api.renderOnce());document.querySelector('fieldset').disabled=false;resolve(api);
+  }catch(e){$('status').textContent=e.message;reject(e);}
+ };
+});
+if(location.protocol==='file:'){
+ $('status').textContent='请使用压缩包中的启动脚本打开实验室';
+}else frame.src='./silverstone-race.html?graphicsLab';
+window.graphicsLab={ready:()=>ready};
+ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
+function show(m){
+ $('status').textContent='帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
+}
+function control(key,title,el,read){
+ const label=document.createElement('label');label.append(title+' ',el);controls.append(label);el.id=key;
+ el.onchange=()=>show(api.configure({[key]:read(el)}));
+}
+for(const [key,title,values] of specs){
+ const el=document.createElement('select');
+ for(const [value,name] of Object.entries(values))el.add(new Option(name,value));
+ el.value=({sun:'1',scale:'.75'})[key]??Object.keys(values)[0];
+ control(key,title,el,x=>['scale','sun'].includes(key)?Number(x.value):x.value);
+}
+const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
+control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
+for(const [key,name] of [['shadow','投影'],['field','对手'],['rain','雨粒']]){
+ const el=document.createElement('input');el.type='checkbox';el.checked=true;control(key,name,el,x=>x.checked);
+}
+let request;
+function pause(){playing=false;cancelAnimationFrame(request);$('play').textContent='播放';intervals=[];lastTime=null;}
+function animate(now){
+ if(!playing)return;
+ if(lastTime!=null){intervals.push(now-lastTime);if(intervals.length>30)intervals.shift();}
+ lastTime=now;show(api.step());request=requestAnimationFrame(animate);
+}
+$('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';request=requestAnimationFrame(animate);};
+$('step').onclick=()=>{pause();show(api.step());};
+$('reset').onclick=()=>{pause();show(api.seek(0));};
+$('save').onclick=()=>{pause();baseline=api.capture();$('overlay').src=baseline.png;$('mix').disabled=false;$('mix').value=50;$('mix').oninput();show(baseline.metrics);};
+$('mix').oninput=()=>{$('overlay').hidden=false;$('overlay').style.clipPath='inset(0 '+(100-$('mix').value)+'% 0 0)';};
+function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}
+$('png').onclick=()=>download(api.capture().png,'silverstone-frame.png');
+$('json').onclick=()=>download('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({current:api.metrics(),baseline:baseline?.metrics},null,2)),'silverstone-frame.json');
