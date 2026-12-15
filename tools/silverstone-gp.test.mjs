@@ -175,6 +175,20 @@ for(let exit=0;exit<4;exit++){
 assert.equal(warmup.notice,'TRACK LIMITS – LAP INVALID');
 assert.equal(warmup.quickLap.legal,false);
 
+const invalidUntil=warmup.noticeUntil;
+warmup.elapsed=10000;
+for(const outside of [true,false,true,false,true])context.gpTrackLimits(warmup,outside);
+assert.equal(warmup.limitsCount,4);
+assert.equal(warmup.notice,'TRACK LIMITS – LAP INVALID');
+assert.equal(warmup.noticeUntil,invalidUntil);
+warmup.quickLap.legal=true;
+context.gpTrackLimits(warmup,true);
+assert.equal(warmup.limitsCount,4);
+context.gpTrackLimits(warmup,false);
+context.gpTrackLimits(warmup,true);
+assert.equal(warmup.limitsCount,5);
+assert.equal(warmup.notice,'TRACK LIMITS – 1ST WARNING');
+
 for(const grip of [.82,1,1.08]){
   let indicated=0, npcSpeed=0;
   for(let frame=0;frame<4000;frame++){

@@ -1443,6 +1443,11 @@ function gpTrackLimits(state,outside) {
   state.outside=false;
   return;
  }
+ if(state.phase==='qualifying' && !state.quickLap.legal){
+  // Track the current excursion so crossing the lap line outside cannot count it twice.
+  state.outside=outside;
+  return;
+ }
  if(!outside){state.outside=false;return;}
  if(state.outside)return;
  state.outside=true;
