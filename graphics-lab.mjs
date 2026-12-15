@@ -5,24 +5,35 @@ const specs=[
  ['weather','天气',{sunny:'晴',cloudy:'多云',light:'微雨',medium:'中雨',heavy:'大雨'}],['sun','太阳',['正午','下午','傍晚']],['scale','分辨率',{'.5':'50%','.75':'75%','1':'100%'}]
 ];
 let api,playing=false,baseline,lastTime,intervals=[];
-const ready=new Promise((resolve,reject)=>{
- frame.onload=async()=>{
+const ready=(async()=>{
+ try{
+  if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
+  frame.src='./silverstone-race.html?graphicsLab=2';
+  const limit=Date.now()+300000;
+  while(!frame.contentWindow.labBoot){
+   const child=frame.contentWindow;
+   if(child.labError)throw Error(child.labError);
+   if(Date.now()>limit)throw Error('载入超时 · '+($('status').textContent));
+   if(child.labProgress)$('status').textContent=child.labProgress;
+   await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  const doc=frame.contentDocument,style=doc.createElement('style');
+  style.textContent='body > *:not(#glcanvas):not(#lensRain){display:none!important} #glcanvas{position:fixed;inset:0}';
+  doc.head.append(style);
+  const progress=setInterval(()=>{
+   if(frame.contentWindow.labProgress)$('status').textContent=frame.contentWindow.labProgress;
+  },200);
   try{
-   const doc=frame.contentDocument,style=doc.createElement('style');
-   style.textContent='body > *:not(#glcanvas):not(#lensRain){display:none!important} #glcanvas{position:fixed;inset:0}';doc.head.append(style);
-   const limit=Date.now()+180000;
-   while(!frame.contentWindow.labBoot){
-    if(Date.now()>limit||doc.querySelector('#story')?.textContent.includes('Unable to load'))throw Error('无法加载游戏，请刷新重试');
-    await new Promise(r=>setTimeout(r,150));
-   }
    api=await frame.contentWindow.labBoot;
-   show(api.renderOnce());document.querySelector('fieldset').disabled=false;resolve(api);
-  }catch(e){$('status').textContent=e.message;reject(e);}
- };
-});
-if(location.protocol==='file:'){
- $('status').textContent='请使用压缩包中的启动脚本打开实验室';
-}else frame.src='./silverstone-race.html?graphicsLab';
+   show(api.renderOnce());
+   document.querySelector('fieldset').disabled=false;
+   return api;
+  }finally{clearInterval(progress);}
+ }catch(error){
+  $('status').textContent='载入失败 · '+error.message;
+  throw error;
+ }
+})();
 window.graphicsLab={ready:()=>ready};
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){

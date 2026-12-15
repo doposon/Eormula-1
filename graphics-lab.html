@@ -1,4 +1,12 @@
 <!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Silverstone · Graphics Lab</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101418;color:#eef2f4;font:15px system-ui,sans-serif}main{max-width:1600px;margin:auto;padding:20px}header,footer,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:clamp(23px,4vw,39px);margin:0 0 12px}small{color:#68ead1;letter-spacing:.12em}section{aspect-ratio:16/9;background:#080b0e;position:relative}iframe,#overlay{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none}#overlay{object-fit:fill}fieldset{border:0;margin:12px 0;padding:0}nav,footer{padding:8px 0}label{color:#aebdc5}select,button,input[type=number]{background:#232e37;color:white;border:1px solid #45515b;border-radius:5px;padding:7px;font:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:2px solid #68ead1}output{font:14px monospace;color:#8ce9da}#speed{width:70px}input{accent-color:#68ead1}
-</style><main><header><div><small>SILVERSTONE / 3D</small><h1>Graphics Lab</h1></div><output id="status">正在载入银石赛道与 22 辆赛车…</output></header><section><iframe title="银石渲染视图" tabindex="-1"></iframe><img id="overlay" hidden alt="A 基准画面"></section><fieldset disabled><nav id="controls"></nav><footer><button id="play">播放</button><button id="step">前进一帧</button><button id="reset">回到起点</button><button id="save">设为 A</button><label>A/B <input id="mix" type="range" value="0" disabled></label><button id="png">下载当前 PNG</button><button id="json">下载测量 JSON</button></footer></fieldset></main><script type="module" src="./graphics-lab.mjs"></script></html>
+</style><main><header><div><small>SILVERSTONE / 3D</small><h1>Graphics Lab</h1></div><output id="status">正在载入银石赛道与 22 辆赛车…</output></header><section><iframe title="银石渲染视图" tabindex="-1"></iframe><img id="overlay" hidden alt="A 基准画面"></section><fieldset disabled><nav id="controls"></nav><footer><button id="play">播放</button><button id="step">前进一帧</button><button id="reset">回到起点</button><button id="save">设为 A</button><label>A/B <input id="mix" type="range" value="0" disabled></label><button id="png">下载当前 PNG</button><button id="json">下载测量 JSON</button></footer></fieldset></main><script>
+if(location.protocol==='file:'){
+ document.getElementById('status').textContent='请先解压，再双击 Start-Windows.cmd。';
+}else{
+ import('./graphics-lab.mjs?v=2').catch(error=>{
+  document.getElementById('status').textContent='实验室脚本无法启动 · '+error.message;
+ });
+}
+</script></html>
