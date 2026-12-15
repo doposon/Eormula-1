@@ -1,4 +1,4 @@
-const defaults = {fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:true,shadow:true,rain:true};
+const defaults = {lighting:true,lod:true,reflections:true,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:true,shadow:true,rain:true};
 const choices = {fixture:['grid','corner'],camera:['chase','cockpit','halo','frontwing','rear','orbit','broadcast'],weather:['sunny','cloudy','light','medium','heavy'],sun:[0,1,2],scale:[.5,.75,1]};
 export function installLab(gl,canvas,lens,paint){
   let options={...defaults},tick=0,calls=0,triangles=0,last={};

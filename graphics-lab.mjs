@@ -8,7 +8,7 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=2';
+  frame.src='./silverstone-race.html?graphicsLab=3';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -35,6 +35,9 @@ const ready=(async()=>{
  }
 })();
 window.graphicsLab={ready:()=>ready};
+window.addEventListener('resize',()=>{
+ if(api&&!playing)show(api.renderOnce());
+});
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  $('status').textContent='帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
@@ -51,7 +54,7 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const [key,name] of [['shadow','投影'],['field','对手'],['rain','雨粒']]){
+for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['field','对手'],['rain','雨粒']]){
  const el=document.createElement('input');el.type='checkbox';el.checked=true;control(key,name,el,x=>x.checked);
 }
 let request;

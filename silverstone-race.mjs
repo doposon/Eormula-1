@@ -1216,7 +1216,7 @@ function gpStartQualifying() {
  state.phase = 'qualifying';
  state.quickLap = {history:[],best:null,bestAt:Infinity};
  if (state.silverstone) {
-  gpSetPace(state.drivers);
+  gpSetPace(state.drivers, labMode ? () => .5 : Math.random);
   qflStartSilverstoneTraffic(state);
  } else state.field = qflMakeTraffic(state.drivers);
  gpPrepareSession();
@@ -1565,6 +1565,8 @@ function gpStep(dt, frameMs) {
  }
 }
 
+let labOptions, labLight, drawContacts;
+let distantCars = new Map();
 function gpDrawField(viewProj) {
  if (!grandPrix || replayView) return;
  activeCarSuspension = null;
@@ -1580,9 +1582,15 @@ function gpDrawField(viewProj) {
   }
   const ground=selectedTrack==='silverstone'?modelGroundY(car.team,y ?? trackGroundY(x,z)):0;
   const p = carBodyFrame(car.team,x,ground,z,heading,{pitch:0,roll:0});
-  if (car.team === 'mclaren') {drawGroupedCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,car.spin,car.steer);continue;}
-  const asset = car.team === 'redbull' ? npcCarAsset : car.team === 'ferrari' ? ferrariCarAsset : car.team === 'mercedes' ? mercedesCarAsset : additionalTeamAssets[car.team];
-  drawSingleCarAt(viewProj,asset,p.x,p.y,p.z,p.heading,car.spin,car.steer);
+  let asset = car.team === 'mclaren' ? userCarAsset : car.team === 'redbull' ? npcCarAsset :
+    car.team === 'ferrari' ? ferrariCarAsset : car.team === 'mercedes' ? mercedesCarAsset : additionalTeamAssets[car.team];
+  if(labOptions?.lod){
+   if(!visibleImportedBounds(viewProj,[x,ground+.5,z,3.1]))continue;
+   const dist=Math.hypot(x-activeCarCameraPosition[0],z-activeCarCameraPosition[2]);
+   if(dist>(window.labBroadcast?50:24))asset=distantCars.get(asset) || asset;
+  }
+  const renderCar=car.team==='mclaren'?drawGroupedCarAt:drawSingleCarAt;
+  renderCar(viewProj,asset,p.x,p.y,p.z,p.heading,car.spin,car.steer);
  }
 }
 
@@ -1603,9 +1611,41 @@ function configureCarTexture(bitmap){
 const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,weatherFragment(fs)));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const locPos=gl.getAttribLocation(prog,'aPos'),locCol=gl.getAttribLocation(prog,'aColor'),locMvp=gl.getUniformLocation(prog,'uMvp'),locModel=gl.getUniformLocation(prog,'uModel'),locOpacity=gl.getUniformLocation(prog,'uOpacity');gl.uniform1f(locOpacity,1);
 
+const lightFunctions=`
+uniform vec3 uLighting;
+uniform highp vec3 uLightEye;
+uniform highp vec3 uLightDir;
+uniform float uEvening;
+uniform highp sampler2D uMap;
+uniform samplerCube uProbe;
+float sunlight(highp vec3 world, float cloud){
+ if(uLighting.y<.5)return 1.-cloud*.82;
+ highp vec2 uv=(world.xz-world.y*uLightDir.xz/uLightDir.y)/vec2(1280.,1920.)+.5;
+ highp vec2 d=vec2(.38/4096.,.38/6144.);
+ highp vec4 heights=vec4(texture2D(uMap,uv+d).r,texture2D(uMap,uv-d).r,
+   texture2D(uMap,uv+vec2(d.x,-d.y)).r,texture2D(uMap,uv+vec2(-d.x,d.y)).r)*51.-12.;
+ float shade=dot(smoothstep(vec4(world.y+.38),vec4(world.y+.77),heights),vec4(.25));
+ return (1.-shade*.92)*(1.-.82*cloud);
+}
+vec3 sunColor(){
+ return mix(vec3(1.08,1.01,.92),vec3(1.38,.85,.54),uEvening);
+}
+vec3 reflectedWorld(vec3 ray,float blur,float cloud){
+ vec3 env=textureCube(uProbe,ray,blur).rgb;
+ float brightness=dot(env,vec3(.22,.68,.10));
+ env=mix(env,brightness*vec3(.76,.86,.98),cloud*.85);
+ return env*mix(vec3(1.),vec3(1.15,.89,.74),uEvening*(1.-cloud));
+}
+vec3 air(vec3 rgb,highp vec3 world){
+ float fog=1.-exp(-length(world-uLightEye)*.00079);
+ return mix(rgb,mix(vec3(.68,.78,.90),vec3(.95,.73,.57),uEvening),fog);
+}`;
 const carVs=`attribute vec3 aCarPos; attribute vec3 aCarNormal; attribute vec2 aCarUV;
 uniform mat4 uCarVP; uniform vec3 uCarPosition; uniform float uCarHeading; uniform vec3 uCarCameraPosition; uniform float uCarGloss; uniform vec3 uCarSunDir;
 uniform float uWheelGroup; uniform vec3 uWheelCenter; uniform vec3 uWheelAxis; uniform float uWheelSpin; uniform float uFrontWheelSteer; uniform float uIsFront; uniform float uCarUVFlipMode; uniform float uBodyRoll; uniform float uBodyPitch; uniform float uWheelLift;
+varying highp vec3 vWorld;
+varying vec3 vNormal;
+varying float vWheel;
 varying vec2 vCarUV; varying float vCarLight; varying float vCarSpec;
 void main(){
  vec3 p=aCarPos; vec3 n=aCarNormal;
@@ -1633,6 +1673,9 @@ void main(){
  float ch=cos(uCarHeading), sh=sin(uCarHeading);
  vec3 world=vec3(uCarPosition.x+ch*p.x-sh*p.z,uCarPosition.y+p.y,uCarPosition.z+sh*p.x+ch*p.z);
  vec3 wn=normalize(vec3(ch*n.x-sh*n.z,n.y,sh*n.x+ch*n.z));
+ vNormal=wn;
+ vWorld=world;
+ vWheel=step(.5,uWheelGroup);
  vec3 lightDir=normalize(uCarSunDir);
  float ndl=max(dot(wn,lightDir),0.0);
  vCarLight=0.64+0.36*ndl;
@@ -1642,7 +1685,46 @@ void main(){
  vec2 uv=aCarUV; if(uCarUVFlipMode>0.5 && uCarUVFlipMode<1.5){uv.y=1.0-uv.y;}else if(uCarUVFlipMode>=1.5 && uCarUVFlipMode<2.5){uv.x=1.0-uv.x;}else if(uCarUVFlipMode>=2.5){uv=vec2(1.0-uv.x,1.0-uv.y);}
  vCarUV=uv; gl_Position=uCarVP*vec4(world,1.0);
 }`;
-const carFs=`precision mediump float; varying vec2 vCarUV; varying float vCarLight; varying float vCarSpec; uniform sampler2D uCarTexture; uniform float uCarAlphaMode; uniform float uCarAlphaCutoff; uniform vec4 uCarBaseColor; void main(){ vec4 t=texture2D(uCarTexture,vCarUV)*uCarBaseColor; if(uCarAlphaMode>0.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff) discard; vec3 rgb=min(t.rgb*vCarLight+vec3(vCarSpec),vec3(1.0)); gl_FragColor=vec4(rgb,t.a); }`;
+const carFs=`precision highp float;
+varying vec2 vCarUV;
+varying float vCarLight;
+varying float vCarSpec;
+varying vec3 vNormal;
+varying float vWheel;
+varying highp vec3 vWorld;
+uniform sampler2D uCarTexture;
+uniform float uCarAlphaMode;
+uniform float uCarAlphaCutoff;
+uniform vec4 uCarBaseColor;
+${lightFunctions}
+void main(){
+ vec4 t=texture2D(uCarTexture,vCarUV)*uCarBaseColor;
+ if(uCarAlphaMode>.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff)discard;
+ vec3 rgb=min(t.rgb*vCarLight+vec3(vCarSpec),vec3(1.));
+ if(uLighting.x>.5){
+  vec3 n=normalize(vNormal);
+  vec3 view=normalize(uLightEye-vWorld);
+  if(dot(n,view)<0.)n=-n;
+  float direct=sunlight(vWorld,uWeather.x);
+  float nl=max(dot(n,uLightDir),0.);
+  float sky=clamp(.52+.48*n.y,0.,1.);
+  vec3 ambient=mix(vec3(.095,.093,.105),vec3(.39,.48,.62),sky);
+  vec3 radiance=t.rgb*t.rgb*(ambient+direct*nl*sunColor()*.94);
+  vec3 ray=reflect(-view,n);
+  float edge=pow(1.-clamp(dot(view,n),0.,1.),4.);
+  float saturation=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));
+  float coat=mix(.39,1.,smoothstep(.01,.12,saturation));
+  float gloss=(1.-.91*vWheel)*uLighting.z*coat;
+  float facing=max(dot(n,normalize(view+uLightDir)),0.);
+  float glint=pow(facing,144.)*1.85+pow(facing,22.)*.075;
+  vec3 environment=reflectedWorld(ray,1.6+2.*vWheel,uWeather.x);
+  float fresnel=(.029+.32*edge)*gloss;
+  radiance=mix(radiance,environment*environment,fresnel);
+  radiance+=sunColor()*glint*nl*direct*(.025+gloss);
+  rgb=air(sqrt(max(radiance,vec3(0.))),vWorld);
+ }
+ gl_FragColor=vec4(rgb,t.a);
+}`;
 const carProg=gl.createProgram();gl.attachShader(carProg,shader(gl.VERTEX_SHADER,carVs));gl.attachShader(carProg,shader(gl.FRAGMENT_SHADER,weatherFragment(carFs)));gl.linkProgram(carProg);if(!gl.getProgramParameter(carProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(carProg));
 const carLoc={pos:gl.getAttribLocation(carProg,'aCarPos'),normal:gl.getAttribLocation(carProg,'aCarNormal'),uv:gl.getAttribLocation(carProg,'aCarUV'),vp:gl.getUniformLocation(carProg,'uCarVP'),position:gl.getUniformLocation(carProg,'uCarPosition'),heading:gl.getUniformLocation(carProg,'uCarHeading'),camera:gl.getUniformLocation(carProg,'uCarCameraPosition'),gloss:gl.getUniformLocation(carProg,'uCarGloss'),sun:gl.getUniformLocation(carProg,'uCarSunDir'),alphaMode:gl.getUniformLocation(carProg,'uCarAlphaMode'),alphaCutoff:gl.getUniformLocation(carProg,'uCarAlphaCutoff'),baseColor:gl.getUniformLocation(carProg,'uCarBaseColor'),group:gl.getUniformLocation(carProg,'uWheelGroup'),center:gl.getUniformLocation(carProg,'uWheelCenter'),axis:gl.getUniformLocation(carProg,'uWheelAxis'),spin:gl.getUniformLocation(carProg,'uWheelSpin'),steer:gl.getUniformLocation(carProg,'uFrontWheelSteer'),front:gl.getUniformLocation(carProg,'uIsFront'),bodyRoll:gl.getUniformLocation(carProg,'uBodyRoll'),bodyPitch:gl.getUniformLocation(carProg,'uBodyPitch'),wheelLift:gl.getUniformLocation(carProg,'uWheelLift'),uvFlipMode:gl.getUniformLocation(carProg,'uCarUVFlipMode'),texture:gl.getUniformLocation(carProg,'uCarTexture')};
 const uintIndicesExt=gl.getExtension('OES_element_index_uint');
@@ -1790,7 +1872,9 @@ function renderWeather(vp,eye,dt){
 // Atmospheric sky: world-locked clouds over a pale-blue gradient.
 // Screen quad is only the raster target; cloud pattern is sampled in world directions.
 const skyVs=`attribute vec2 aSkyCorner;varying vec2 vSkyUV;void main(){vSkyUV=aSkyCorner*.5+.5;gl_Position=vec4(aSkyCorner,0.9999,1.0);}`;
-const skyFs=`precision mediump float;varying vec2 vSkyUV;
+const skyFs=`precision highp float;
+uniform vec3 uLighting;
+uniform highp vec3 uLightDir;varying vec2 vSkyUV;
 uniform vec2 uWeather;uniform float uSkyMode;uniform float uSkyAspect;uniform float uSkyTanHalfFov;
 uniform vec3 uSkyForward;uniform vec3 uSkyRight;uniform vec3 uSkyUp;
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -1819,7 +1903,23 @@ void main(){
  col=mix(col,vec3(1.0,0.99,0.97),cloud*(.30+uWeather.x*.65));
  float haze=0.09*(1.0-smoothstep(0.06,0.30,elevation));
  col=mix(col,vec3(0.96,0.97,1.0),haze);
- col=mix(col,mix(vec3(.57,.63,.69),vec3(.25,.31,.38),uWeather.y),uWeather.x*.65+uWeather.y*.25);gl_FragColor=vec4(col,1.0);
+ col=mix(col,mix(vec3(.57,.63,.69),vec3(.25,.31,.38),uWeather.y),uWeather.x*.65+uWeather.y*.25);if(uLighting.x>.5){
+  float vertical=smoothstep(-.025,.65,elevation);
+  vec3 zenith=mix(vec3(.085,.35,.67),vec3(.26,.34,.57),evening);
+  vec3 dusk=mix(vec3(.78,.86,.94),vec3(1.,.69,.45),evening);
+  vec3 clear=mix(dusk,zenith,pow(vertical,.54));
+  float detail=.23*noise2(p*10.)+.14*noise2(p*20.)+.08*noise2(p*40.)+.045*noise2(p*80.);
+  float density=wisps+.17*bands+detail-.24;
+  float cover=smoothstep(.99-uWeather.x*.55,1.42-uWeather.x*.42,density);
+  cover*=smoothstep(.025,.24,elevation);
+  clear=mix(clear,mix(vec3(.99,.98,.95),vec3(.91,.67,.54),evening),cover*.66);
+  float sun=max(0.,dot(ray,uLightDir));
+  clear+=vec3(1.,.83,.55)*(.18*pow(sun,8.)+.42*pow(sun,64.));
+  vec3 storm=mix(vec3(.66,.72,.77),vec3(.22,.29,.38),vertical);
+  storm+=vec3(.19,.18,.16)*(cover-.4);
+  col=mix(clear,storm*(1.-uWeather.y*.27),uWeather.x);
+ }
+ gl_FragColor=vec4(col,1.0);
 }`;
 const skyProg=gl.createProgram();gl.attachShader(skyProg,shader(gl.VERTEX_SHADER,skyVs));gl.attachShader(skyProg,shader(gl.FRAGMENT_SHADER,skyFs));gl.linkProgram(skyProg);
 if(!gl.getProgramParameter(skyProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(skyProg));
@@ -2664,12 +2764,21 @@ function semanticTrackHeight(x,z){return selectedTrack==='spa'?spaPreciseHeightA
 // Silverstone 2024: draw directly from the uploaded GLB, with its original indices,
 // UVs, textures and materials. No mesh decimation or vertex-colour baking.
 const silverstoneVs=`attribute vec3 aP;attribute vec2 aUV;attribute vec3 aN;
+varying highp vec3 vTrackPosition;
+varying vec3 vTrackNormal;
 uniform mat4 uVP;uniform vec3 uSun;varying vec2 vUV;varying float vLit;varying float vRoadUp;
 void main(){vec3 p=vec3(aP.x,-aP.z,aP.y);vec3 n=normalize(vec3(aN.x,-aN.z,aN.y));
+ vTrackPosition=p;
+ vTrackNormal=n;
  vRoadUp=abs(n.y);gl_Position=uVP*vec4(p,1.0);vUV=aUV;vLit=0.67+0.33*max(dot(n,normalize(uSun)),0.0);}`;
 // Surface-specific correction for the authored Silverstone textures. Mesh geometry, UVs,
 // texture bytes and building shading remain unchanged. Material classes are visual only.
-const silverstoneFs=`precision mediump float;varying vec2 vUV;varying float vLit;varying float vRoadUp;
+const silverstoneFs=`precision highp float;
+varying highp vec3 vTrackPosition;
+varying vec3 vTrackNormal;
+uniform sampler2D uGrain;
+${lightFunctions}
+varying vec2 vUV;varying float vLit;varying float vRoadUp;
 uniform sampler2D uTex;uniform vec4 uColor;uniform float uCutoff;uniform float uUseTex;uniform float uSurfaceClass;
 void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  if(c.a<uCutoff)discard;
@@ -2679,7 +2788,39 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  else if(uSurfaceClass>1.5&&uSurfaceClass<2.5)rgb=min(vec3(1.0),pow(max(rgb,vec3(0.0)),vec3(0.88))*1.08);
  // Authored tyre-mark/grass overlays carry transparency although glTF marks them OPAQUE.
  // Asphalt colour is no longer destroyed by source PNG alpha; keep decals subtle.
- if(uSurfaceClass>.5&&uSurfaceClass<1.5)rgb=wetRoad(rgb,vRoadUp);gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:1.0);}`;
+ if(uSurfaceClass>.5&&uSurfaceClass<1.5)rgb=wetRoad(rgb,vRoadUp);
+ if(uLighting.x>.5){
+  vec3 p=vTrackPosition;
+  vec3 n=normalize(vTrackNormal);
+  vec3 view=normalize(uLightEye-p);
+  float direct=sunlight(p,uWeather.x);
+  float facing=max(dot(n,uLightDir),0.);
+  float sky=clamp(.52+.48*n.y,0.,1.);
+  vec3 fill=mix(vec3(.09,.095,.11),vec3(.31,.39,.51),sky);
+  vec3 incident=fill+sunColor()*direct*facing*.79;
+  rgb=c.rgb*sqrt(incident);
+  if(uSurfaceClass>.5 && uSurfaceClass<1.5){
+   vec2 uv=p.xz;
+   vec4 grit=texture2D(uGrain,uv*.42);
+   float macro=texture2D(uGrain,uv*.0018).r;
+   float fleck=grit.r-.5;
+   float value=dot(c.rgb,vec3(.22,.68,.10));
+   vec3 base=mix(c.rgb,vec3(value),.77)*vec3(.88,.92,.96);
+   base*=.91+.13*macro+.4*fleck;
+   float wet=uWeather.y;
+   float water=wet*(.48+.52*smoothstep(.27,.75,macro));
+   vec3 normal=normalize(vec3(n.x,abs(n.y),n.z)+vec3(grit.g-.5,0.,grit.b-.5)*(.12-.084*water));
+   vec3 ray=reflect(-view,normal);
+   float grazing=pow(1.-clamp(dot(view,normal),0.,1.),4.);
+   float reflection=(.012+.062*grazing+water*(.13+.61*grazing))*uLighting.z;
+   vec3 env=reflectedWorld(ray,2.8-2.*water,uWeather.x);
+   vec3 diffuse=base*base*incident*(1.-.69*wet);
+   float spec=pow(max(dot(ray,uLightDir),0.),10.+water*80.);
+   rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.43));
+  }
+  rgb=air(rgb,p);
+ }
+ gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:1.0);}`;
 const silverstoneProg=gl.createProgram();
 gl.attachShader(silverstoneProg,shader(gl.VERTEX_SHADER,silverstoneVs));
 gl.attachShader(silverstoneProg,shader(gl.FRAGMENT_SHADER,weatherFragment(silverstoneFs)));
@@ -2782,6 +2923,11 @@ function renderOriginalSilverstone(vp){
  // Importantly, source textures are decoded WITHOUT alpha premultiplication;
  // asphalt RGB must remain intact even if its PNG happens to have alpha 30/255.
  function drawTrackPart(d){
+  if(labOptions?.lighting && cachedStencilBits>=2){
+   // Restrict projected contact shadows to ground surfaces, including curbs.
+   const receiver=d.surfaceClass!==0 || d.material.name?.toLowerCase().includes('curb');
+   gl.stencilFunc(gl.ALWAYS,receiver?1:0,255);
+  }
   if(d.doubleSided)gl.disable(gl.CULL_FACE);else gl.enable(gl.CULL_FACE);
   gl.uniform4fv(silverstoneLoc.color,d.color);
   gl.uniform1f(silverstoneLoc.cutoff,(d.material.alphaMode==='MASK')?(d.material.alphaCutoff||.5):0.002);
@@ -3918,6 +4064,7 @@ function draw(now,dt){
  }
  const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650),mvp=multiply(proj,view);
  activeCarCameraPosition=eye;
+ if(labLight)labLight(labOptions,sunDirection,eye,Math.hypot(carX+395,carZ-247)<245);
  renderAtmosphericSky(eye,center,aspect,fovDegrees,cameraUp);
  renderSunDisc(mvp,eye,h);gl.useProgram(prog);
  gl.uniformMatrix4fv(locMvp,false,mvp);
@@ -4294,7 +4441,7 @@ function updateResumeCountdown(now){
 }
 coreModelLoadPromise=labMode?null:Promise.all([loadCustomCar(),loadNpcCar(),loadFerrariCar(),loadMercedesCar()]);
 const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');if(silverstoneSelectButton){silverstoneSelectButton.disabled=true;const action=silverstoneSelectButton.querySelector('.mode-action');if(action)action.textContent='LOADING TRACK MODEL…';}
-const silverstoneReady=labMode?null:loadSilverstoneTrack();
+if(!labMode)loadSilverstoneTrack();
 if(!labMode)loadShanghaiTrack();
 
 let gameAudioContext,gameAudioEngine;
@@ -4368,6 +4515,11 @@ function updateGameAudio(dt){if(!gameAudioEngine)return;const active=(replayView
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&gameAudioEngine)gameAudioEngine.update({active:false});});
 
+// Assign distinct units even on the standalone race page, where lab effects are off.
+for(const program of [carProg,silverstoneProg]){
+ gl.useProgram(program);
+ gl.uniform1i(gl.getUniformLocation(program,'uProbe'),2);
+}
 for(const program of [prog,carProg,importedProg,silverstoneProg,skyProg])registerWeather(program);
 setWeather(weatherKey);
 let previous=performance.now();
@@ -4562,6 +4714,14 @@ if(labMode){
    window.labProgress='正在准备发车格 · '+teamDisplayName(team);
    await ensureTeamModelReady(team);
   }
+  window.labProgress='正在加载光照和远车模型…';
+  const lighting=await import('./lab-lighting.mjs');
+  distantCars=await lighting.loadDistanceModels(gl,[
+   userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
+   ferrariCarAsset,npcCarAsset
+  ]);
+  drawContacts=lighting.contactRenderer(gl,shader,trackGroundY);
+  labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],silverstoneOriginalTextures);
   window.labProgress='正在生成第一帧…';
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
@@ -4571,7 +4731,12 @@ if(labMode){
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
   const skip=()=>{};
+  function fieldShadows(vp){
+   drawContacts(vp,grandPrix.field,labOptions.field,sunDirection,WEATHER[weatherKey].cloud);
+   gl.useProgram(prog);
+  }
   return installLab(gl,canvas,lensRain,(options,tick)=>{
+   labOptions=options;
    const travel=silverstoneGroundSpeed(options.speed)*tick/50;
    const startDistance=options.fixture==='corner'?480:0;
    const offset=travel+startDistance;
@@ -4583,11 +4748,12 @@ if(labMode){
    }
    gpPlacePlayer(anchor.car.pose,options.speed);
    wheelSpin=travel/.3;
-   setWeather(options.weather);selectSunPreset(options.sun);
+   if(weatherKey!==options.weather)setWeather(options.weather);
+   if(sunPresetIndex!==options.sun)selectSunPreset(options.sun);
    setCameraView(options.camera==='broadcast'?'orbit':options.camera);
    renderResolutionScale=options.scale;
    gpDrawField=options.field?renderPasses.field:skip;
-   renderRealCarShadows=options.shadow?renderPasses.shadow:skip;
+   renderRealCarShadows=options.shadow?(options.lighting?fieldShadows:renderPasses.shadow):skip;
    renderWeather=options.rain?renderPasses.rain:()=>renderLensRain(0);
    rainClock=tick/50;
    draw(tick*20,0);
