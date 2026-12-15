@@ -1,4 +1,4 @@
-import {makeSilverstoneCircuit, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=rules2';
+import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=throttle1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
 
@@ -1070,10 +1070,10 @@ function gpSetPace(drivers, random = Math.random) {
  for (const car of drivers) {
   if (car.player) continue;
   const offset = GP_TEAM_TIME_OFFSETS[car.team] + (car.slot*107)%301 - 150;
-  const targetSeconds = 79.0 + offset/850 + (random()-.5)*.45;
-  car.basePace = circuit.lapMs/(targetSeconds*1000);
+  const targetSeconds = 83.7 + offset/520 + (random()-.5)*.45;
+  car.basePace = 1.38 - offset/21000;
   car.pace = car.basePace + .012;
-  car.qualifyingMs = Math.round(circuit.lapMs/(car.pace*wet));
+  car.qualifyingMs = Math.round(targetSeconds*1000/wet);
  }
 }
 
@@ -1149,6 +1149,7 @@ function qflResetPlayer() {
  Object.assign(player,spawn);
  gpPlacePlayer(spawn.pose,QUICK_FLYING_LAP.spawnSpeedKmh);
  qflResetAttempt(quickLap,spawn.pose);
+ grandPrix.notice='';grandPrix.outside=false;
  quickLap.audio = null;
  quickLap.justReset = true;
  gameAudioEngine?.reset();
@@ -1177,7 +1178,7 @@ function qflStartSilverstoneTraffic(state) {
  state.field = opponents.map((car,index) => {
   const progress = (index + .5) * length / opponents.length;
   const pose = poseAt(progress);
-  return {...car, progress, pose, speed:pose.speedLimit*car.pace*Math.sqrt(WEATHER[weatherKey].grip),
+  return {...car, progress, pose, speed:Math.min(silverstoneGroundSpeed(340),pose.speedLimit*car.pace*Math.sqrt(WEATHER[weatherKey].grip)),
     lane:0, finishAt:null, spin:0, steer:0, retired:false};
  });
 }
@@ -1438,6 +1439,10 @@ function gpOutsideLimits(contains, x, z, heading) {
  return true;
 }
 function gpTrackLimits(state,outside) {
+ if(state.phase==='qualifying' && state.quickLap.phase!=='FLYING_LAP'){
+  state.outside=false;
+  return;
+ }
  if(!outside){state.outside=false;return;}
  if(state.outside)return;
  state.outside=true;
@@ -1447,7 +1452,7 @@ function gpTrackLimits(state,outside) {
  else if(state.phase==='qualifying'){
   state.quickLap.legal=false;
   state.quickLap.invalidReason='TRACK LIMITS';
-  state.notice='TRACK LIMITS – LAP DELETED';
+  state.notice='TRACK LIMITS – LAP INVALID';
  } else {
   state.player.penaltyMs=(state.player.penaltyMs||0)+5000;
   state.notice='TRACK LIMITS – +5s PENALTY';
@@ -3607,13 +3612,6 @@ function resetDrivingPosition(){
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function moveToward(v,target,step){return v<target?Math.min(target,v+step):Math.max(target,v-step)}
 // Engine acceleration fades progressively with indicated speed. Units are world-speed units per second squared.
-function engineAcceleration(kmh){
- if(kmh<240){const t=clamp(kmh/240,0,1);return 8.5-7.0*Math.pow(t,1.4);}
- if(kmh<314){const t=(kmh-240)/74;return 1.5-1.15*t;}
- if(kmh<338){return 0.35*Math.pow(clamp((338-kmh)/24,0,1),0.45);}
- if(kmh<339.4)return 0.06;
- return 0.25;
-}
 function trackDistance(x,z){
  if(selectedTrack==='silverstone')return silverstoneNearest(x,z).distance;
   if(selectedTrack==='spa')return spaField(x,z,true);
@@ -3731,7 +3729,7 @@ function update(dt){
  const displayedBeforeTurn=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const steerTarget=(right?1:0)-(left?1:0),speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
  // Keep acceleration/speedometer calibration unchanged; only motion and view effects are altered.
- const boostT=clamp((displayedBeforeTurn-200)/140,0,1),speedMotionMultiplier=1+0.65*boostT*boostT*(3-2*boostT);
+ const speedMotionMultiplier=motionMultiplier(displayedBeforeTurn);
  const motionScale=['silverstone','spa','singapore'].includes(selectedTrack)?SILVERSTONE_MOTION_SCALE:(selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:1);
  const motionSpeed=carSpeed*speedMotionMultiplier*motionScale,speedAbs=Math.abs(motionSpeed);
  const steerResponse=12-5.0*speedRatio;

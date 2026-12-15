@@ -4,6 +4,47 @@ const wrap = (value, period) => ((value % period) + period) % period;
 const headingDelta = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const approach = (v, goal, amount) => v + Math.max(-amount, Math.min(goal - v, amount));
 
+const bound = (value, min, max) => Math.min(max, Math.max(min, value));
+export function engineAcceleration(kmh){
+ if(kmh<240){const t=bound(kmh/240,0,1);return 8.5-7.0*Math.pow(t,1.4);}
+ if(kmh<314){const t=(kmh-240)/74;return 1.5-1.15*t;}
+ if(kmh<338){return 0.35*Math.pow(bound((338-kmh)/24,0,1),0.45);}
+ if(kmh<339.4)return 0.06;
+ return 0.25;
+}
+
+export function motionMultiplier(kmh) {
+  const t = bound((kmh-200)/140,0,1);
+  return 1 + .65*t*t*(3-2*t);
+}
+
+export function silverstoneGroundSpeed(kmh) {
+  return kmh * (23/340) * 2.45 * motionMultiplier(kmh);
+}
+
+// Invert the speedometer mapping using adjacent km/h samples.
+const indicatedSpeeds = Array.from({length:341}, (_, kmh) => silverstoneGroundSpeed(kmh));
+function indicatedSpeed(speed) {
+  let lo=0, hi=340;
+  while (hi-lo>1) {
+    const mid=(lo+hi)>>1;
+    if (indicatedSpeeds[mid]<=speed) lo=mid;
+    else hi=mid;
+  }
+  let kmh=lo+bound((speed-indicatedSpeeds[lo])/(indicatedSpeeds[hi]-indicatedSpeeds[lo]),0,1);
+  if(kmh>200 && kmh<340) {
+    const slope=(silverstoneGroundSpeed(kmh+.001)-silverstoneGroundSpeed(kmh-.001))/.002;
+    kmh-=(silverstoneGroundSpeed(kmh)-speed)/slope;
+  }
+  return kmh;
+}
+
+export function fullThrottleSpeed(speed,dt,grip=1) {
+  const kmh=indicatedSpeed(speed);
+  const next=kmh+engineAcceleration(kmh)*(340/23)*grip*dt;
+  return silverstoneGroundSpeed(Math.min(340,next));
+}
+
 export function makeSilverstoneCircuit({center, nodes}) {
   const count = center.length;
   const at = i => center[wrap(i, count)];
@@ -129,7 +170,10 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     return (gap > 10 && gap < length - 10) || separation >= 2.25 ||
       separation >= Math.abs(other.lane - car.lane);
   })) car.lane = nextLane;
-  const speed = approach(car.speed, target, (target > car.speed ? 22 : 56) * dt);
+  const tyreGrip = ({S:1.08,H:.94,I:.82,W:.68})[car.compound] ?? 1;
+  const speed = target>car.speed
+    ? Math.min(target,fullThrottleSpeed(car.speed,dt,grip*tyreGrip))
+    : approach(car.speed,target,56*dt);
   car.speed = Math.min(speed, Math.max(0, (gap - 6.5) / dt));
   const distance = car.speed * dt;
   car.progress += distance;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {makeSilverstoneCircuit, advanceSilverstoneCar} from '../src/silverstone-gp.mjs';
+import {engineAcceleration,fullThrottleSpeed,silverstoneGroundSpeed,makeSilverstoneCircuit, advanceSilverstoneCar} from '../src/silverstone-gp.mjs';
 
 const read = name => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 const geometry = JSON.parse(read('assets/silverstone-gp.json'));
@@ -141,7 +141,7 @@ console.log('PASS Oval, grid, GP landmarks and 22-car race', {
 });
 
 for (const phase of ['qualifying','race']) {
-  const weekend={phase,elapsed:0,quickLap:{legal:true},player:{}};
+  const weekend={phase,elapsed:0,quickLap:{legal:true,phase:'FLYING_LAP'},player:{}};
   for(let i=0;i<4;i++){
     context.gpTrackLimits(weekend,false);
     context.gpTrackLimits(weekend,true);
@@ -158,4 +158,30 @@ assert.equal(context.gpOutsideLimits((x,z)=>Math.abs(z)<.75,0,0,0),true);
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
 assert.equal(context.gpRaceOrder([punished,following])[0],following);
-assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=82000);
+assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=87000);
+
+const warmup={phase:'qualifying',quickLap:{phase:'OUT_LAP',legal:true}};
+for(let exit=0;exit<5;exit++){
+  context.gpTrackLimits(warmup,true);
+  context.gpTrackLimits(warmup,false);
+}
+assert.equal(warmup.limitsCount,undefined);
+assert.equal(warmup.notice,undefined);
+warmup.quickLap.phase='FLYING_LAP';
+for(let exit=0;exit<4;exit++){
+  context.gpTrackLimits(warmup,true);
+  context.gpTrackLimits(warmup,false);
+}
+assert.equal(warmup.notice,'TRACK LIMITS – LAP INVALID');
+assert.equal(warmup.quickLap.legal,false);
+
+for(const grip of [.82,1,1.08]){
+  let indicated=0, npcSpeed=0;
+  for(let frame=0;frame<4000;frame++){
+    const kmh=indicated/23*340;
+    indicated=Math.min(23,indicated+engineAcceleration(kmh)*grip/60);
+    npcSpeed=fullThrottleSpeed(npcSpeed,1/60,grip);
+    assert.ok(Math.abs(npcSpeed-silverstoneGroundSpeed(indicated/23*340))<.001);
+  }
+}
+assert.ok(Math.min(...state.field.filter(car=>!car.player).map(car=>car.bestLap))>=83000);
