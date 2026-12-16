@@ -1565,7 +1565,7 @@ function gpStep(dt, frameMs) {
  }
 }
 
-let labOptions, labLight, drawContacts, labMirror, drawMirror;
+let labOptions, labLight, carShadows, labMirror, drawMirror;
 let distantCars = new Map();
 function gpDrawField(viewProj) {
  if (!grandPrix || replayView) return;
@@ -1611,21 +1611,31 @@ function configureCarTexture(bitmap){
 const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,weatherFragment(fs)));gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(prog));gl.useProgram(prog);
 const locPos=gl.getAttribLocation(prog,'aPos'),locCol=gl.getAttribLocation(prog,'aColor'),locMvp=gl.getUniformLocation(prog,'uMvp'),locModel=gl.getUniformLocation(prog,'uModel'),locOpacity=gl.getUniformLocation(prog,'uOpacity');gl.uniform1f(locOpacity,1);
 
+// Match the sun-space projection used when baking the circuit. Compare
+// heights before bilinear interpolation: mixing empty sky and roof heights
+// first would move the shadow edge as a car passes under a bridge.
+const sunVisibilityGLSL=`
+uniform highp vec3 uLightDir;
+uniform highp sampler2D uMap;
+uniform highp vec2 uMapStep;
+float sunVisibility(highp vec3 world){
+ highp vec2 uv=(world.xz-world.y*uLightDir.xz/uLightDir.y)/vec2(1280.,1920.)+.5;
+ highp vec2 grid=uv/uMapStep-.5;
+ highp vec2 f=fract(grid);
+ highp vec2 lo=(floor(grid)+.5)*uMapStep,hi=lo+uMapStep;
+ highp vec4 heights=vec4(texture2D(uMap,lo).r,texture2D(uMap,vec2(hi.x,lo.y)).r,
+                         texture2D(uMap,vec2(lo.x,hi.y)).r,texture2D(uMap,hi).r)*51.-12.;
+ vec4 blocked=smoothstep(vec4(world.y+.28),vec4(world.y+.62),heights);
+ return 1.-mix(mix(blocked.x,blocked.y,f.x),mix(blocked.z,blocked.w,f.x),f.y);
+}`;
 const lightFunctions=`
 uniform vec3 uLighting;
 uniform highp vec3 uLightEye;
-uniform highp vec3 uLightDir;
 uniform float uEvening;
-uniform highp sampler2D uMap;
 uniform samplerCube uProbe;
+${sunVisibilityGLSL}
 float sunlight(highp vec3 world, float cloud){
- if(uLighting.y<.5)return 1.-cloud*.82;
- highp vec2 uv=(world.xz-world.y*uLightDir.xz/uLightDir.y)/vec2(1280.,1920.)+.5;
- highp vec2 d=vec2(.38/4096.,.38/6144.);
- highp vec4 heights=vec4(texture2D(uMap,uv+d).r,texture2D(uMap,uv-d).r,
-   texture2D(uMap,uv+vec2(d.x,-d.y)).r,texture2D(uMap,uv+vec2(-d.x,d.y)).r)*51.-12.;
- float shade=dot(smoothstep(vec4(world.y+.38),vec4(world.y+.77),heights),vec4(.25));
- return (1.-shade*.92)*(1.-.82*cloud);
+ return (uLighting.y>.5?sunVisibility(world):1.)*(1.-.82*cloud);
 }
 vec3 sunColor(){
  return mix(vec3(1.08,1.01,.92),vec3(1.38,.85,.54),uEvening);
@@ -1705,10 +1715,15 @@ void main(){
   vec3 n=normalize(vNormal);
   vec3 view=normalize(uLightEye-vWorld);
   if(dot(n,view)<0.)n=-n;
-  float direct=sunlight(vWorld,uWeather.x);
+  // Sample each panel independently. The roof and nose can cross the
+  // shadow boundary at different times, including during a stationary orbit.
+  float visibility=uLighting.y>.5?sunVisibility(vWorld):1.;
+  float direct=visibility*(1.-.82*uWeather.x);
+  float shelter=(1.-visibility)*(1.-.69*uWeather.x);
   float nl=max(dot(n,uLightDir),0.);
   float sky=clamp(.52+.48*n.y,0.,1.);
   vec3 ambient=mix(vec3(.095,.093,.105),vec3(.39,.48,.62),sky);
+  ambient*=mix(vec3(1.),vec3(.52,.59,.68),shelter);
   vec3 radiance=t.rgb*t.rgb*(ambient+direct*nl*sunColor()*.94);
   vec3 ray=reflect(-view,n);
   float edge=pow(1.-clamp(dot(view,n),0.,1.),4.);
@@ -1718,6 +1733,7 @@ void main(){
   float facing=max(dot(n,normalize(view+uLightDir)),0.);
   float glint=pow(facing,144.)*1.85+pow(facing,22.)*.075;
   vec3 environment=reflectedWorld(ray,1.6+2.*vWheel,uWeather.x);
+  environment*=mix(vec3(1.),vec3(.55,.62,.72),shelter);
   float fresnel=(.029+.32*edge)*gloss;
   radiance=mix(radiance,environment*environment,fresnel);
   radiance+=sunColor()*glint*nl*direct*(.025+gloss);
@@ -4751,12 +4767,13 @@ if(labMode){
    await ensureTeamModelReady(team);
   }
   window.labProgress='正在加载光照和远车模型…';
-  const lighting=await import('./lab-lighting.mjs?v=4');
+  const lighting=await import('./lab-lighting.mjs?v=5');
   distantCars=await lighting.loadDistanceModels(gl,[
    userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
    ferrariCarAsset,npcCarAsset
   ]);
-  drawContacts=lighting.contactRenderer(gl,shader,trackGroundY);
+  const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
+  carShadows=await lighting.createCarShadows(gl,shader,roadAt,visibleImportedBounds,sunVisibilityGLSL);
   labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],silverstoneOriginalTextures);
   window.labProgress='正在生成第一帧…';
   chooseCircuit('silverstone');
@@ -4768,7 +4785,7 @@ if(labMode){
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
   const skip=()=>{};
   function fieldShadows(vp){
-   drawContacts(vp,grandPrix.field,labOptions.field,sunDirection,WEATHER[weatherKey].cloud);
+   carShadows.draw(vp,grandPrix.field,labOptions.field,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition);
    gl.useProgram(prog);
   }
   return installLab(gl,canvas,lensRain,(options,tick)=>{
@@ -4780,6 +4797,11 @@ if(labMode){
    for(const slot of grid){
     const car=slot.car;
     car.pose=offset===0?slot.pose:circuit.poseAt(slot.progress+offset,slot.lane);
+    // Correct the visual ride datum without moving the original grid markers.
+    if(options.lighting){
+     const {x,z}=car.pose;
+     car.pose={...car.pose,y:roadAt(x,z)-carShadows.bottom(car.team)};
+    }
     car.spin=travel/.3;
    }
    gpPlacePlayer(anchor.car.pose,options.speed);

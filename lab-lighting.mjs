@@ -96,6 +96,8 @@ export async function prepareLighting(gl, programs, trackTextures) {
     const loc = name => gl.getUniformLocation(program,name);
     gl.useProgram(program);
     gl.uniform1i(loc('uMap'),1);
+    const mapScale=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144?2:1;
+    gl.uniform2f(loc('uMapStep'),mapScale/4096,mapScale/6144);
     gl.uniform1i(loc('uProbe'),2);
     gl.uniform1i(loc('uGrain'),3);
     return {program, mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
@@ -128,101 +130,233 @@ export async function prepareLighting(gl, programs, trackTextures) {
   };
 }
 
-// All cars share one dynamic buffer. The shadow footprint follows local
-// road height and extends opposite the sun in each car's local frame.
-export function contactRenderer(gl, shader, heightAt) {
-  const program=gl.createProgram();
-  gl.attachShader(program,shader(gl.VERTEX_SHADER,`
-    attribute vec3 aWorld;
-    attribute vec4 aFootprint;
-    varying highp vec3 shadowWorld;
-    uniform mat4 uVP;
-    varying vec4 footprint;
-    void main(){
-      gl_Position=uVP*vec4(aWorld,1.);
-      footprint=aFootprint;shadowWorld=aWorld;
-    }`));
-  gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
-    precision mediump float;
-    varying vec4 footprint;
-    uniform float uDirect;
-    varying highp vec3 shadowWorld;
-    uniform highp vec3 uSun;
-    uniform highp sampler2D uMap;
-    // Sweep each soft ellipse along the projection of its support, so a
-    // low sun never detaches the wing or wheel from its contact patch.
-    float sweep(vec2 p,vec2 end,vec2 radius){
-      p/=radius;end/=radius;
-      vec2 d=p-end*clamp(dot(p,end)/max(dot(end,end),.001),0.,1.);
-      return 1.-smoothstep(.10,1.,dot(d,d));
+// Each car gets a separate 8 x 6 m patch in a sun-space atlas. The player
+// gets twice the linear resolution. The same texture serves all cameras.
+export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL) {
+  const bytes=await inflate('lab-casters');
+  const models=new Map();
+  const bottoms=new Uint8Array(256*128*16);
+  const texture=(w,h,format,pixels)=>{
+    const t=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,format,gl.UNSIGNED_BYTE,pixels);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  function buffer(target,values){
+    const b=gl.createBuffer();
+    gl.bindBuffer(target,b);
+    gl.bufferData(target,values,gl.STATIC_DRAW);
+    return b;
+  }
+  let offset=0;
+  while(offset<bytes.byteLength){
+    const name=new TextDecoder().decode(new Uint8Array(bytes,offset,16)).replace(/\0+$/,'');
+    offset+=16;
+    const bottom=new Float32Array(bytes,offset,1)[0];offset+=4;
+    const row=models.size;
+    bottoms.set(new Uint8Array(bytes,offset,256*128),row*256*128);
+    offset+=256*128;
+    const levels=[];
+    for(let i=0;i<2;i++){
+      const [size,count]=new Uint32Array(bytes,offset,2);offset+=8;
+      const pos=buffer(gl.ARRAY_BUFFER,new Int16Array(bytes,offset,size*3));offset+=size*6;
+      const ids=buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(bytes,offset,count));offset+=count*2;
+      offset=(offset+3)&~3;
+      levels.push({pos,ids,count});
     }
+    models.set(name,{bottom,levels,row});
+  }
+  const ao=texture(256,2048,gl.LUMINANCE,bottoms);
+  const width=1280,height=960;
+  const atlas=texture(width,height,gl.RGBA,null);
+  const fb=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,atlas,0);
+  const depth=gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,width,height);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+  const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+  gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  if(!complete)throw Error('无法创建赛车阴影缓冲区');
+  function program(vs,fs){
+    const p=gl.createProgram();
+    gl.attachShader(p,shader(gl.VERTEX_SHADER,vs));
+    gl.attachShader(p,shader(gl.FRAGMENT_SHADER,fs));
+    gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  // For a vertex P the ray hits horizontal ground at P.xz - P.y * L.xz/L.y.
+  // Center the atlas crop half a metre up the car, so long evening shadows fit.
+  const cast=program(`
+    attribute vec3 aPoint;
+    uniform vec2 uSlope;
+    varying mediump float h;
     void main(){
-      vec2 p=footprint.xy,shift=footprint.zw;
-      vec2 wheel=abs(p+vec2(.19,0.))-vec2(1.43,.64);
-      float contact=sweep(p+vec2(1.37,0.),vec2(2.53,0.),vec2(.82,.87))*.7;
-      contact=max(contact,sweep(wheel,vec2(0.),vec2(.49,.29))*.83);
-      float shade=sweep(p+vec2(1.32,0.),shift*.8+vec2(1.95,0.),vec2(.71,.63));
-      shade=max(shade,sweep(p+vec2(1.46,0.),shift*.83-vec2(.44,0.),vec2(.53,.84))*.84);
-      shade=max(shade,sweep(p-vec2(1.26,0.),shift*.18+vec2(.77,0.),vec2(.39,.94))*.78);
-      vec2 tireShift=shift*.35;
-      vec2 tire=abs(p+vec2(.19,0.)-tireShift*.5)-vec2(1.43,.64);
-      shade=max(shade,sweep(tire,vec2(0.),vec2(.43,.25)+abs(tireShift)*.5));
-      highp vec2 uv=(shadowWorld.xz-shadowWorld.y*uSun.xz/uSun.y)/vec2(1280.,1920.)+.5;
-      float lit=1.-smoothstep(.45,1.15,texture2D(uMap,uv).r*51.-12.-shadowWorld.y);
-      gl_FragColor=vec4(.018,.027,.046,max(contact,shade*uDirect*lit));
-    }`));
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  const world=gl.getAttribLocation(program,'aWorld');
-  const local=gl.getAttribLocation(program,'aFootprint');
-  const vpLoc=gl.getUniformLocation(program,'uVP');
-  const direct=gl.getUniformLocation(program,'uDirect');
-  const light=gl.getUniformLocation(program,'uSun');
-  const map=gl.getUniformLocation(program,'uMap');
-  const buffer=gl.createBuffer();
-  const vertices=new Float32Array(22*6*7);
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]];
-  return (vp,field,showField,sun,cloud)=>{
-    let i=0;
+      vec3 p=aPoint/8192.;
+      h=p.y;
+      vec2 flatPoint=p.xz+(p.y-.5)*uSlope;
+      gl_Position=vec4(flatPoint/vec2(4.,3.),.95-1.5*p.y,1.);
+    }`,`
+    precision mediump float;
+    varying mediump float h;
+    void main(){gl_FragColor=vec4(1.,h,0.,1.);}`);
+  const point=gl.getAttribLocation(cast,'aPoint');
+  const slope=gl.getUniformLocation(cast,'uSlope');
+  const composite=program(`
+    attribute vec3 aWorld;
+    attribute vec3 aMask;
+    attribute vec3 aContact;
+    varying highp vec3 world;
+    varying highp vec3 mask;
+    varying highp vec3 contact;
+    uniform mat4 uVP;
+    void main(){
+      world=aWorld;mask=aMask;contact=aContact;
+      gl_Position=uVP*vec4(world,1.);
+    }`,`
+    precision highp float;
+    uniform sampler2D uShapes;
+    uniform sampler2D uUnderbody;
+    uniform float uCloud;
+    varying highp vec3 world;
+    varying highp vec3 mask;
+    varying highp vec3 contact;
+    ${visibilityGLSL}
+    void main(){
+      vec2 uv=mask.xy;
+      vec2 center=texture2D(uShapes,uv).rg;
+      // Filter coverage, never blend the overlapping triangles individually.
+      // High wing elements and oblique sunlight give wider penumbrae.
+      vec2 unit=vec2(1./1280.,1./960.);
+      vec2 probe=unit*1.45;
+      float height=max(center.g,max(max(texture2D(uShapes,uv+probe).g,texture2D(uShapes,uv-probe).g),
+                      max(texture2D(uShapes,uv+vec2(probe.x,-probe.y)).g,texture2D(uShapes,uv-vec2(probe.x,-probe.y)).g)));
+      vec2 r=unit*(.68+mask.z*(.36+height*.72/max(.4,uLightDir.y)));
+      vec2 a=vec2(.92388*r.x,.38268*r.y),b=vec2(-.38268*r.x,.92388*r.y);
+      float coverage=center.r*.2;
+      coverage+=.13*(texture2D(uShapes,uv+a).r+texture2D(uShapes,uv-a).r+
+                     texture2D(uShapes,uv+b).r+texture2D(uShapes,uv-b).r);
+      coverage+=.07*(texture2D(uShapes,uv+a+b).r+texture2D(uShapes,uv-a-b).r+
+                     texture2D(uShapes,uv+a-b).r+texture2D(uShapes,uv-a+b).r);
+      vec2 patchUV=clamp(contact.xy,vec2(.003,.006),vec2(.997,.994));
+      float ambient=texture2D(uUnderbody,vec2(patchUV.x,(contact.z+patchUV.y)/16.)).r;
+      float shadow=coverage*sunVisibility(world)*mix(.49,.075,uCloud);
+      float alpha=1.-(1.-shadow)*(1.-.79*ambient);
+      gl_FragColor=vec4(.018,.024,.036,alpha);
+    }`);
+  const loc=name=>gl.getUniformLocation(composite,name);
+  gl.useProgram(composite);
+  gl.uniform1i(loc('uMap'),1);
+  gl.uniform1i(loc('uShapes'),5);
+  gl.uniform1i(loc('uUnderbody'),6);
+  const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep');
+  const attrs=['aWorld','aMask','aContact'].map(name=>gl.getAttribLocation(composite,name));
+  const patch=gl.createBuffer(),vertices=new Float32Array(22*4*3*6*9);
+  const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]];
+  const slots=Array.from({length:25},(_,i)=>i).filter(i=>![0,1,5,6].includes(i));
+  const mapSmall=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144;
+  const mapWidth=mapSmall?2048:4096;
+  // Silhouettes are local to a car. Moving it, crossing a bridge or
+  // rotating the camera only changes the receiver, not the atlas texels.
+  const cache=[];
+  const points=Array.from({length:20},()=>new Float32Array(9));
+  function draw(vp,field,showField,sun,cloud,eye){
+    const jobs=[];
+    let next=0,dirty=false;
     for(const car of field){
       if(car.retired||(!car.player&&!showField))continue;
       const {x,z,heading}=car.pose;
+      const model=models.get(car.team);
+      const h=car.pose.y+model.bottom;
+      if(!visible(vp,[x,h,z,4.6]))continue;
+      const tile=car.player?0:slots[next++];
+      const scale=car.player?2:1;
       const c=Math.cos(heading),s=Math.sin(heading);
-      const dx=-(sun[0]*c+sun[2]*s)/sun[1];
-      const dz=(sun[0]*s-sun[2]*c)/sun[1];
-      for(const [a,b] of corners){
-        const u=a*2.6+dx*(.5+.5*a*Math.sign(dx));
-        const v=b*1.24+dz*(.5+.5*b*Math.sign(dz));
-        const X=x+c*u-s*v,Z=z+s*u+c*v;
-        vertices.set([X,heightAt(X,Z)+.035,Z,u,v,dx,dz],i);
-        i+=7;
+      // Quantization error at the highest bodywork is below 1/8 texel.
+      const resolution=128*scale;
+      const dx=Math.round(-(sun[0]*c+sun[2]*s)/sun[1]*resolution)/resolution;
+      const dz=Math.round((sun[0]*s-sun[2]*c)/sun[1]*resolution)/resolution;
+      const mesh=model.levels[car.player||Math.hypot(x-eye[0],z-eye[2])<22?0:1];
+      const prev=cache[tile];
+      const update=!prev||prev.mesh!==mesh||prev.dx!==dx||prev.dz!==dz;
+      if(update)dirty=true;
+      jobs.push({x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%5,row:Math.floor(tile/5),tile,update});
+    }
+    if(!jobs.length)return;
+    if(dirty){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.STENCIL_TEST);
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.clearColor(0,0,0,0);
+      gl.useProgram(cast);
+      gl.enableVertexAttribArray(point);
+      for(const {dx,dz,mesh,scale,col,row,tile,update} of jobs){
+        if(!update)continue;
+        gl.viewport(col*256,row*192,scale*256,scale*192);
+        gl.scissor(col*256,row*192,scale*256,scale*192);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+        gl.uniform2f(slope,dx,dz);
+        gl.bindBuffer(gl.ARRAY_BUFFER,mesh.pos);
+        gl.vertexAttribPointer(point,3,gl.SHORT,false,0,0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.ids);
+        gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+        cache[tile]={dx,dz,mesh};
+      }
+      gl.disable(gl.SCISSOR_TEST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.clearColor(.69,.83,.97,1);
+      gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    }
+    let i=0;
+    for(const {x,z,h,c,s,dx,dz,model,scale,col,row} of jobs){
+      // Project the receiver back along the same rays. The height term keeps
+      // the silhouette attached on banked asphalt and changes of gradient.
+      let pt=0;
+      for(let j=0;j<=3;j++)for(let k=0;k<=4;k++){
+        const u=(k-2)*1.88+dx*.5,v=(j-1.5)*1.83+dz*.5;
+        const X=x+c*u-s*v,Z=z+s*u+c*v,Y=roadAt(X,Z);
+        const a=Math.max(.02,Math.min(.98,.5+(u+dx*(Y-h-.5))/8));
+        const b=Math.max(.025,Math.min(.975,.5+(v+dz*(Y-h-.5))/6));
+        const aoX=.5+u/6.4;
+        const aoY=.5+v/3.2;
+        const vtx=points[pt++];
+        vtx[0]=X;vtx[1]=Y;vtx[2]=Z;
+        vtx[3]=(col+scale*a)/5;vtx[4]=(row+scale*b)/5;vtx[5]=scale;
+        vtx[6]=aoX;vtx[7]=aoY;vtx[8]=model.row;
+      }
+      for(let j=0;j<3;j++)for(let k=0;k<4;k++)for(const [a,b] of corners){
+        vertices.set(points[(j+b)*5+k+a],i);i+=9;
       }
     }
-    gl.useProgram(program);
+    gl.useProgram(composite);
     gl.uniformMatrix4fv(vpLoc,false,vp);
-    gl.uniform1f(direct,cloud ? .11 : .51);
-    gl.uniform3fv(light,sun);
-    gl.uniform1i(map,1);
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(world);
-    gl.enableVertexAttribArray(local);
-    gl.vertexAttribPointer(world,3,gl.FLOAT,false,28,0);
-    gl.vertexAttribPointer(local,4,gl.FLOAT,false,28,12);
-    gl.depthMask(false);
-    gl.disable(gl.DEPTH_TEST);
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilMask(0);
-    gl.stencilFunc(gl.EQUAL,1,1);
-    gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLES,0,i/7);
-    gl.disable(gl.BLEND);
-    gl.stencilMask(255);
-    gl.disable(gl.STENCIL_TEST);
-    gl.depthMask(true);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-  };
+    gl.uniform3fv(sunLoc,sun);
+    gl.uniform2f(stepLoc,1/mapWidth,1/(mapWidth*1.5));
+    gl.uniform1f(cloudLoc,cloud);
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,atlas);
+    gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,ao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,patch);
+    gl.bufferData(gl.ARRAY_BUFFER,vertices.subarray(0,i),gl.DYNAMIC_DRAW);
+    for(let j=0;j<3;j++){
+      gl.enableVertexAttribArray(attrs[j]);
+      gl.vertexAttribPointer(attrs[j],3,gl.FLOAT,false,36,j*12);
+    }
+    gl.depthMask(false);gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.STENCIL_TEST);gl.stencilMask(0);
+    gl.stencilFunc(gl.EQUAL,1,1);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES,0,i/9);
+    gl.disable(gl.BLEND);gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
+    gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+  }
+  return {draw,bottom:team=>models.get(team).bottom};
 }

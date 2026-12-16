@@ -1,0 +1,64 @@
+[
+  {
+    "metrics": {
+      "tick": 0,
+      "options": {
+        "orbitYaw": -0.72,
+        "orbitPitch": 0.66,
+        "orbitDistance": 15,
+        "lighting": true,
+        "lod": true,
+        "reflections": true,
+        "fixture": "grid",
+        "camera": "chase",
+        "weather": "sunny",
+        "sun": 2,
+        "scale": 0.5,
+        "speed": 0,
+        "field": true,
+        "shadow": true,
+        "rain": true
+      },
+      "calls": 269,
+      "triangles": 2752422,
+      "submitMs": 5715.10000000149,
+      "width": 337,
+      "height": 189
+    },
+    "count": 6199,
+    "draws": 269,
+    "casters": 22,
+    "err": 0
+  },
+  {
+    "metrics": {
+      "tick": 0,
+      "options": {
+        "orbitYaw": -0.72,
+        "orbitPitch": 0.66,
+        "orbitDistance": 15,
+        "lighting": true,
+        "lod": true,
+        "reflections": true,
+        "fixture": "grid",
+        "camera": "chase",
+        "weather": "sunny",
+        "sun": 2,
+        "scale": 0.5,
+        "speed": 0,
+        "field": true,
+        "shadow": true,
+        "rain": true
+      },
+      "calls": 247,
+      "triangles": 2648340,
+      "submitMs": 4325.60000000149,
+      "width": 337,
+      "height": 189
+    },
+    "count": 6009,
+    "draws": 247,
+    "casters": 0,
+    "err": 0
+  }
+]
