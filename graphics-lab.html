@@ -23,13 +23,17 @@ fieldset{min-width:0;border:0;margin:0;padding:0}
 nav{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px}
 nav label{display:grid;gap:5px}
 nav label:has(input[type=checkbox]){display:flex;align-items:center;color:#fff}
-nav label:has(#speed){grid-column:1/-1}
+nav label:has(#speed),nav label.tuning{grid-column:1/-1}
+nav label.tuning{grid-template-columns:1fr auto;align-items:center}
+.tuning input{grid-column:1/-1;width:100%;margin:2px 0}
+.tuning output{font-variant-numeric:tabular-nums}
 nav label:has(#lighting){grid-column:1/-1;color:#77f6d7;font-weight:700;border-top:1px solid #38454e;padding-top:12px}
 footer{padding:12px 0;gap:8px}
 label{color:#aebdc5}
 select,button,input[type=number]{min-width:0;background:#1d2831;color:white;border:1px solid #364552;border-radius:5px;padding:7px;font:inherit}
 select{width:100%}
 button{cursor:pointer}
+#raceLink{color:#77f6d7;text-underline-offset:4px;margin-left:auto}
 button:hover{border-color:#68ead1}
 button:disabled{opacity:.45}
 #play{background:#68ead1;color:#041d1c;min-width:76px;font-weight:700}
@@ -47,8 +51,10 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 <div id="orbitTip" hidden><button id="home">重置环绕</button>拖动画面旋转 · 滚轮或双指缩放 · 双击复位</div>
 <footer>
 <button id="play">播放</button><button id="step">前进一帧</button><button id="reset">回到起点</button>
+<button id="tail">车尾特写</button>
 <button id="save">设为 A</button><label>A/B <input id="mix" type="range" value="0" disabled></label>
 <button id="png">下载当前 PNG</button><button id="json">下载测量 JSON</button>
+<a id="raceLink" href="./silverstone-race.html?v=lab6">进入游戏 →</a>
 </footer>
 </div>
 <nav id="controls"></nav>
@@ -59,7 +65,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 if(location.protocol==='file:'){
  document.getElementById('status').textContent='请在此文件夹双击 Start-Windows.cmd 启动。';
 }else{
- import('./graphics-lab.mjs?v=4').catch(error=>{
+ import('./graphics-lab.mjs?v=6').catch(error=>{
   document.getElementById('status').textContent='实验室脚本无法启动 · '+error.message;
  });
 }

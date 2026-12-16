@@ -6,6 +6,52 @@ async function inflate(name) {
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
 
+// Environment visibility is stored in original vertex order. Share the same
+// normalized byte buffer with both LODs and every instance of the same car.
+export async function loadCarSurfaces(gl) {
+  const data = new DataView(await inflate('lab-car-ao'));
+  return assets => {
+    let offset=0;
+    for (const asset of assets) {
+      // Only the optional, single-batch teams can be absent in practice.
+      const batches = asset?.batches || [asset?.batch];
+      for (const batch of batches) {
+        const count=data.getUint32(offset,true), size=data.getUint32(offset+4,true);
+        offset+=8;
+        if (batch && !batch.ao) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,batch.pb);
+          if (count!==batch.count || size*12!==gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE))
+            throw Error('赛车遮蔽数据与车型不匹配');
+          batch.ao=gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER,batch.ao);
+          gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data.buffer,offset,size),gl.STATIC_DRAW);
+          batch.surface=surfaceProfile(batch);
+        }
+        offset+=size;
+      }
+    }
+    if (offset!==data.byteLength) throw Error('赛车遮蔽文件损坏');
+  };
+}
+
+// Perceptual roughness, metal fraction, reflection strength, mixed-atlas flag.
+// Most GLBs export a single base-colour atlas or identical roughness values.
+function surfaceProfile(batch) {
+  const name=(batch.materialName||batch.name||'').toLowerCase();
+  // A negative fourth component specifies a small minimum indirect
+  // bounce for recessed controls. A positive value flags mixed atlases.
+  if (/steeringwheel|_sw($|_)|carbon[.]sw|lcd|sw_decals|kers_|clearled|vehicle_revs/.test(name)) return [.49,0,.43,-.54];
+  if (/tread|sidewall|tyre|tire/.test(name)) return [.78,0,.24,0];
+  if (/discs|wheel_hub|chrome|exhaust/.test(name)) return [.34,.77,.85,0];
+  if (batch.group) return [.68,.04,.35,0];
+  if (/carbon/.test(name)) return [.44,0,.66,0];
+  if (/glass|mirror/.test(name)) return [.17,.08,1,0];
+  if (/paint|decal|number|_color/.test(name)) return [.195,0,1,0];
+  if (/detail|generic/.test(name)) return [.48,.34,.55,0];
+  if (/body/.test(name)) return [.245,0,.94,1];
+  return [.56,0,.42,0];
+}
+
 export async function loadDistanceModels(gl, assets) {
   // The index order matches each model loader, including the animated wheels.
   const data = new Uint32Array(await inflate('lab-lod'));
@@ -32,9 +78,9 @@ function createCube(gl, bytes, offset) {
   const cube = gl.createTexture();
   gl.bindTexture(target, cube);
   for (let face = 0; face < 6; face++) {
-    const size = 256 * 256 * 4;
-    const pixels = new Uint8Array(bytes, (offset + face) * size, size);
-    gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const size = 128 * 128 * 4;
+    const pixels = new Uint8Array(bytes, offset + face * size, size);
+    gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
   }
   gl.generateMipmap(target);
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -78,9 +124,15 @@ function makeGrain(gl) {
   return texture;
 }
 
-export async function prepareLighting(gl, programs, trackTextures) {
-  const bytes = await inflate('lab-probes');
-  const cubes = [createCube(gl, bytes, 0),createCube(gl, bytes, 6)];
+export async function prepareLighting(gl, programs, trackTextures, circuit) {
+  const bytes = await inflate('lab-track-probes');
+  const count = new Uint32Array(bytes,0,1)[0];
+  const start = 4+4*count, stride = 128*128*4*6;
+  if(count<2 || start+stride*count!==bytes.byteLength)throw Error('银石反射数据损坏');
+  const at = Array.from(new Float32Array(bytes,4,count));
+  const cubes = at.map((_,i)=>createCube(gl,bytes,start+i*stride));
+  at.push(circuit.length);
+  let hint,previousX,previousZ;
   const grain = makeGrain(gl);
   const maps = [];
   for (let i = 0; i < 3; i++) {
@@ -99,11 +151,12 @@ export async function prepareLighting(gl, programs, trackTextures) {
     const mapScale=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144?2:1;
     gl.uniform2f(loc('uMapStep'),mapScale/4096,mapScale/6144);
     gl.uniform1i(loc('uProbe'),2);
+    gl.uniform1i(loc('uNextProbe'),7);
     gl.uniform1i(loc('uGrain'),3);
-    return {program, mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
+    return {program, tuning:loc('uFinish'),blend:loc('uProbeMix'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
   });
   let filtered;
-  return (options, sun, eye, onStraight) => {
+  return (options, sun, eye, x, z) => {
     if (filtered !== options.lighting) {
       filtered = options.lighting;
       gl.activeTexture(gl.TEXTURE0);
@@ -115,13 +168,27 @@ export async function prepareLighting(gl, programs, trackTextures) {
     }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,maps[options.sun]);
+    // Cache the circuit search locally. Recover from a seek, reset or
+    // teleport by reacquiring the nearest segment across the whole lap.
+    if(x!==previousX||z!==previousZ){
+      const local=Math.abs(x-previousX)+Math.abs(z-previousZ)<50;
+      hint=circuit.project(x,z,local?hint:undefined).progress;
+      previousX=x;previousZ=z;
+    }
+    let i=0;
+    while(i<count-1 && hint>=at[i+1])i++;
+    const t=(hint-at[i])/(at[i+1]-at[i]);
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[onStraight?0:1]);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[i]);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[(i+1)%count]);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D,grain);
     gl.activeTexture(gl.TEXTURE0);
     for(const u of uniforms){
       gl.useProgram(u.program);
+      if(u.tuning)gl.uniform2f(u.tuning,options.paintReflection,options.lightContrast);
+      if(u.blend)gl.uniform1f(u.blend,t*t*(3-2*t));
       gl.uniform3fv(u.sun,sun);
       gl.uniform3fv(u.eye,eye);
       gl.uniform1f(u.tone,options.sun===2?1:0);
@@ -132,9 +199,24 @@ export async function prepareLighting(gl, programs, trackTextures) {
 
 // Each car gets a separate 8 x 6 m patch in a sun-space atlas. The player
 // gets twice the linear resolution. The same texture serves all cameras.
-export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL) {
+export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg) {
   const bytes=await inflate('lab-casters');
   const models=new Map();
+  const receivers=new Map();
+  const projection=gl.getUniformLocation(carProg,'uProjection');
+  const crop=gl.getUniformLocation(carProg,'uCrop');
+  gl.useProgram(carProg);
+  gl.uniform1i(gl.getUniformLocation(carProg,'uSelfMap'),5);
+  // Transform model-space receivers into the very same tile as their caster.
+  function bind(car,enabled){
+    const job=enabled && receivers.get(car);
+    if(!job){gl.uniform3f(crop,0,0,0);return;}
+    const {dx,dz,col,row,scale,model}=job;
+    const sign=car.team==='mclaren'||car.team==='redbull'?1:-1;
+    const lift=car.team==='mclaren'?.577:car.team==='redbull'?.075:.5;
+    gl.uniform4f(projection,dx,dz,sign,lift-model.bottom);
+    gl.uniform3f(crop,col,row,scale);
+  }
   const bottoms=new Uint8Array(256*128*16);
   const texture=(w,h,format,pixels)=>{
     const t=gl.createTexture();
@@ -197,16 +279,21 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   const cast=program(`
     attribute vec3 aPoint;
     uniform vec2 uSlope;
-    varying mediump float h;
+    varying highp float h;
     void main(){
       vec3 p=aPoint/8192.;
       h=p.y;
       vec2 flatPoint=p.xz+(p.y-.5)*uSlope;
       gl_Position=vec4(flatPoint/vec2(4.,3.),.95-1.5*p.y,1.);
     }`,`
-    precision mediump float;
-    varying mediump float h;
-    void main(){gl_FragColor=vec4(1.,h,0.,1.);}`);
+    precision highp float;
+    varying highp float h;
+    void main(){
+      // RG retain the ground filter. BA encode height up to 1.4 m,
+      // sampled at texel centres so empty sky never becomes a blocker.
+      float q=clamp(h/1.4,0.,1.)*255.;
+      gl_FragColor=vec4(1.,h,floor(q)/255.,fract(q));
+    }`);
   const point=gl.getAttribLocation(cast,'aPoint');
   const slope=gl.getUniformLocation(cast,'uSlope');
   const composite=program(`
@@ -267,14 +354,15 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   // rotating the camera only changes the receiver, not the atlas texels.
   const cache=[];
   const points=Array.from({length:20},()=>new Float32Array(9));
-  function draw(vp,field,showField,sun,cloud,eye){
+  function draw(vp,field,showField,sun,cloud,eye,ground=true){
+    receivers.clear();
     const jobs=[];
     let next=0,dirty=false;
     for(const car of field){
       if(car.retired||(!car.player&&!showField))continue;
       const {x,z,heading}=car.pose;
       const model=models.get(car.team);
-      const h=car.pose.y+model.bottom;
+      const h=roadAt(x,z);
       if(!visible(vp,[x,h,z,4.6]))continue;
       const tile=car.player?0:slots[next++];
       const scale=car.player?2:1;
@@ -287,7 +375,9 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const prev=cache[tile];
       const update=!prev||prev.mesh!==mesh||prev.dx!==dx||prev.dz!==dz;
       if(update)dirty=true;
-      jobs.push({x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%5,row:Math.floor(tile/5),tile,update});
+      const job={x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%5,row:Math.floor(tile/5),tile,update};
+      jobs.push(job);
+      if(mesh===model.levels[0])receivers.set(car,job);
     }
     if(!jobs.length)return;
     if(dirty){
@@ -315,6 +405,9 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       gl.clearColor(.69,.83,.97,1);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     }
+    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,atlas);
+    gl.activeTexture(gl.TEXTURE0);
+    if(!ground)return;
     let i=0;
     for(const {x,z,h,c,s,dx,dz,model,scale,col,row} of jobs){
       // Project the receiver back along the same rays. The height term keeps
@@ -341,7 +434,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     gl.uniform3fv(sunLoc,sun);
     gl.uniform2f(stepLoc,1/mapWidth,1/(mapWidth*1.5));
     gl.uniform1f(cloudLoc,cloud);
-    gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,atlas);
     gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,ao);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindBuffer(gl.ARRAY_BUFFER,patch);
@@ -358,5 +450,5 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     gl.disable(gl.BLEND);gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
-  return {draw,bottom:team=>models.get(team).bottom};
+  return {draw,bind,bottom:team=>models.get(team).bottom};
 }

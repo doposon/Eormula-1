@@ -1,4 +1,4 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=4';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=6';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const specs=[
@@ -9,7 +9,7 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=4';
+  frame.src='./silverstone-race.html?graphicsLab=6';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -42,6 +42,13 @@ window.addEventListener('resize',()=>{
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
+ const url=new URL('./silverstone-race.html?v=lab6',location.href);
+ for(const key of ['paintReflection','lightContrast']){
+  $(key).value=m.options[key];
+  $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
+  url.searchParams.set(key,m.options[key]);
+ }
+ $('raceLink').href=url.href;
  viewport.classList.toggle('orbit',orbit);
  $('orbitTip').hidden=!orbit;
  if(!orbit){pointers.clear();pending=null;}
@@ -59,8 +66,19 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['field','对手'],['rain','雨粒']]){
+for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒']]){
  const el=document.createElement('input');el.type='checkbox';el.checked=true;control(key,name,el,x=>x.checked);
+}
+for(const [key,title] of [['paintReflection','车漆反光'],['lightContrast','明暗对比']]){
+ const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
+ label.className='tuning';value.id=key+'Value';value.htmlFor.add(key);
+ Object.assign(slider,{id:key,type:'range',min:ranges[key][0],max:ranges[key][1],step:.05,value:1});
+ let next;
+ slider.oninput=()=>{
+  value.textContent=Math.round(slider.value*100)+'%';
+  if(!next)next=requestAnimationFrame(()=>{next=0;show(api.configure({[key]:Number(slider.value)}));});
+ };
+ label.append(title,value,slider);controls.append(label);
 }
 let request;
 function pause(){if(pending)show(applyOrbit());playing=false;cancelAnimationFrame(request);$('play').textContent='播放';intervals=[];lastTime=null;}
@@ -109,6 +127,12 @@ function resetOrbit(){
  show(api.configure(orbitHome));
 }
 $('home').onclick=resetOrbit;
+$('tail').onclick=()=>{
+ pause();pointers.clear();
+ $('fixture').value='grid';$('camera').value='orbit';
+ api.configure({fixture:'grid',camera:'orbit',orbitYaw:-.622,orbitPitch:.038,orbitDistance:3.42});
+ show(api.seek(0));
+};
 viewport.addEventListener('dblclick',resetOrbit);
 viewport.addEventListener('pointerdown',e=>{
  if(!viewport.classList.contains('orbit')||e.button!==0||pointers.size>=2)return;
