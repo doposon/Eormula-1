@@ -1274,6 +1274,29 @@ function gpReturnToMenu() {
  fullTrack();
 }
 
+function gpExitToTrackSelection() {
+ gpReturnToMenu();
+ grandPrixMode='weekend';
+ gpElement('modeScreen').classList.add('hidden');
+ gpElement('grandPrixSessionScreen').classList.remove('hidden');
+ qflSetText('gpNotice','');
+}
+
+function gpCruise(state,dt) {
+ const car=state.player;
+ if(car.retired || car.finishAt===null || dt<=0)return;
+ const speed=moveToward(carSpeed,16,10*dt);
+ const distance=(state.cruiseDistance??car.progress)+speed*dt;
+ state.cruiseDistance=distance;
+ const lane=state.silverstone?.line.at(distance)??0;
+ car.lane=moveToward(car.lane,lane,2*dt);
+ const pose=state.silverstone?state.silverstone.poseAt(distance,car.lane):gpOvalPose(distance,car.lane);
+ car.pose=pose;
+ carX=pose.x;carZ=pose.z;carHeading=travelHeading=pose.heading;
+ carSpeed=speed;wheelSpin=(wheelSpin+speed*dt/.3)%(2*Math.PI);
+ updateRideHeights(dt);
+}
+
 function gpOverlay(title, subtitle, renderRows, action, actionLabel) {
  gameStarted = false;
  clearDriveKeys();
@@ -1327,7 +1350,7 @@ function qflSkip() {
 function gpCompleteRace() {
  grandPrix.phase = 'results';
  gameStarted=false;
- clearDriveKeys(); carSpeed=0; orbitCar();
+ clearDriveKeys(); orbitCar();
  gpRenderRaceHud();
  gpElement('gpReturn').hidden=false;
 
@@ -1380,6 +1403,10 @@ function gpBuildTower(state) {
 
 function gpRenderRaceHud() {
  const state=grandPrix, order=gpRaceOrder(state.field);
+ if(state.finishPlace){
+  order.splice(order.indexOf(state.player),1);
+  order.splice(state.finishPlace-1,0,state.player);
+ }
  const leader=order[0], fastest=Math.min(...order.map(c=>c.bestLap));
  qflSetText('gpLap',String(Math.min(state.raceLaps,leader.laps+1)));
  qflSetText('grandPrixPlayerStatus',state.player.retired?'OUT':state.player.finishAt!==null?'FINISHED':'');
@@ -1483,7 +1510,11 @@ function gpTrackLimits(state,outside) {
 }
 function gpStep(dt, frameMs) {
  const state = grandPrix;
- if (!state || state.phase==='results' || !gameStarted || gamePaused || resumeCountdownActive || dt <= 0) return;
+ if(state?.phase==='results'){
+  gpCruise(state,dt);
+  return;
+ }
+ if (!state || !gameStarted || gamePaused || resumeCountdownActive || dt <= 0) return;
  const qualifying = state.phase === 'qualifying';
  const frameStart = state.elapsed;
  state.elapsed += qualifying ? frameMs : dt * 1000;
@@ -1557,7 +1588,11 @@ function gpStep(dt, frameMs) {
  }
  const wasDriving = gpCanDrive();
  observations.sort((a,b) => a[3] - b[3]).forEach(observation => gpTrackRaceLap(state,...observation));
- if (wasDriving && !gpCanDrive()) {clearDriveKeys(); carSpeed = 0; orbitCar();}
+ if (wasDriving && !gpCanDrive()) {
+  state.finishPlace=gpRaceOrder(state.field).indexOf(player)+1;
+  clearDriveKeys(); orbitCar(); gpElement('gpReturn').hidden=false;
+ }
+ if(player.finishAt!==null)gpCruise(state,dt);
  if (state.field.every(car => car.finishAt !== null || car.retired)) {gpCompleteRace();return;}
  if (state.elapsed - state.lastHud >= 100) {
   state.lastHud = state.elapsed;
@@ -2986,10 +3021,12 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   vec3 p=vTrackPosition;
   vec3 n=normalize(vTrackNormal);
   vec3 view=normalize(uLightEye-p);
-  float direct=sunlight(p,uWeather.x);
+  float visibility=uLighting.y>.5?sunVisibility(p):1.;
+  float direct=visibility*(1.-.82*uWeather.x);
   float facing=max(dot(n,uLightDir),0.);
   float sky=clamp(.52+.48*n.y,0.,1.);
   vec3 fill=mix(vec3(.09,.095,.11),vec3(.31,.39,.51),sky);
+  fill*=mix(1.-.59*(1.-uWeather.x),1.,visibility);
   vec3 incident=fill+sunColor()*direct*facing*.79;
   rgb=c.rgb*sqrt(incident);
   if(uSurfaceClass>.5 && uSurfaceClass<1.5){
@@ -3947,6 +3984,10 @@ const keys=Object.create(null);
 const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','r',' ']);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
+ if(grandPrix && (grandPrix.phase==='results'||grandPrix.player.finishAt!==null)){
+  if(k==='k'){e.preventDefault();if(!e.repeat)gpExitToTrackSelection();}
+  return;
+ }
  if (grandPrix?.phase==='qualifying' && k===QUICK_FLYING_LAP.skipKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
   if (!e.target?.closest?.('input, textarea, select, [contenteditable]')) {e.preventDefault();if(!e.repeat)qflSkip();}
   return;
@@ -4835,7 +4876,7 @@ function loop(t){
  if(finished){
   if(cameraMode!=='orbit')orbitCar();
   yaw+=dt*.22;
-  const place=gpRaceOrder(grandPrix.field).indexOf(grandPrix.player)+1;
+  const place=grandPrix.finishPlace??(gpRaceOrder(grandPrix.field).indexOf(grandPrix.player)+1);
   message='RACE END – '+(grandPrix.player.retired?'DNF':'P'+place);
  } else if(grandPrix && grandPrix.elapsed<grandPrix.noticeUntil)message=grandPrix.notice||'';
  qflSetText('gpNotice',message);
@@ -5099,7 +5140,7 @@ if(labMode){
 }
 gpElement('grandPrixExit').addEventListener('click',gpReturnToMenu);
 gpElement('quickLapSkip').addEventListener('click',qflSkip);
-gpElement('gpReturn').onclick=gpReturnToMenu;
+gpElement('gpReturn').onclick=gpExitToTrackSelection;
 gpElement('grandPrixEndRun').addEventListener('click',()=>{
  if (grandPrix?.phase!=='race' || !gpCanDrive() || !gameStarted) return;
  const player=grandPrix.player;

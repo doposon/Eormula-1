@@ -272,6 +272,10 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
 .gp-lap strong{font-size:1.24em}
 #grandPrixRacePanel #grandPrixRaceStandings{max-height:none;overflow:visible}
 #grandPrixRacePanel .lap-history-row{position:relative;grid-template-columns:1.7em 1.75em 2.55em 4.1em 1.3em;gap:0;font:inherit;line-height:1.55em;height:1.55em;color:white;padding:0;align-items:center}
+#grandPrixRaceStandings{display:grid;grid-auto-rows:1.55em}
+#grandPrixRacePanel #grandPrixRaceStandings .lap-history-row{grid-template-rows:1.55em;white-space:nowrap;min-height:0}
+#grandPrixRaceStandings .lap-history-row> :not(em){grid-row:1;min-width:0;max-height:1.55em;overflow:hidden}
+#grandPrixRaceStandings .lap-history-row>em{top:0;height:100%}
 #grandPrixRaceStandings .lap-history-row>b{text-align:center;background:#080814b0;box-shadow:inset 0 -1px #ffffff0e;font-size:.85em;font-weight:500}
 #grandPrixRaceStandings .lap-history-row:first-child>b{background:#e10619;color:white;font-weight:800}
 #grandPrixRaceStandings svg{width:1.29em;height:1.29em;fill:white;justify-self:center}
@@ -350,7 +354,7 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: vi
 #story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
 #modeScreen .menu-hit:hover{transform:none;background:transparent}
 body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:auto}
-</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">MAIN MENU</button>
+</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">K · TRACK SELECT</button>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
@@ -509,7 +513,7 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:a
 <div id="grandPrixRacePanel" class="timing-panel hidden">
   <div class="gp-mast"><svg viewBox="0 0 115 29" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 28 20 2H64L56 11H29L27 14H52L45 22H21L16 28ZM45 28 66 2H110Q117 2 112 9L103 19Q100 22 93 22L98 28H77L72 18H89L95 11H76L62 28Z"/></svg><b>FORMULA RACING</b></div>
   <div class="gp-lap">LAP <strong id="gpLap"></strong> / <b id="gpTotal"></b></div>
-  <div id="grandPrixRaceStandings"></div>
+  <div id="grandPrixRaceStandings" data-no-i18n></div>
   <div id="grandPrixPlayerStatus" role="status"></div>
   <button type="button" id="grandPrixEndRun" class="diff-back" hidden>RETIRE FROM RACE</button>
 </div>
