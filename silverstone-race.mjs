@@ -1668,6 +1668,7 @@ uniform highp sampler2D uMap;
 uniform highp vec2 uMapStep;
 float sunVisibility(highp vec3 world){
  highp vec2 uv=(world.xz-world.y*uLightDir.xz/uLightDir.y)/vec2(1280.,1920.)+.5;
+ if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 1.;
  highp vec2 grid=uv/uMapStep-.5;
  highp vec2 f=fract(grid);
  highp vec2 lo=(floor(grid)+.5)*uMapStep,hi=lo+uMapStep;
@@ -1796,7 +1797,7 @@ ${lightFunctions}
 // B-spline PCF. Compare packed heights before filtering the result,
 // never interpolate a false occluder across a gap in the suspension.
 float carBlock(vec2 pixel,float limit,float soft){
- float h=1.4*dot(texture2D(uSelfMap,(pixel+.5)/vec2(1280.,960.)).ba,vec2(1.,1./255.));
+ float h=1.4*dot(texture2D(uSelfMap,(pixel+.5)/vec2(1792.,1152.)).ba,vec2(1.,1./255.));
  return smoothstep(limit,limit+soft,h);
 }
 float carVisibility(float nl,float cloud){
@@ -1853,7 +1854,8 @@ void main(){
   float mask=clamp(vFinishMask,0.,1.);
   float uncoated=max(1.-mask,max(0.,uSurface.w)*darkNeutral);
   float rough=mix(uSurface.x,.63,uncoated);
-  rough=max(.235,rough-.035*uWeather.y);
+  float wetPaint=uWeather.y*mask*(1.-uncoated)*(1.-smoothstep(.40,.60,uSurface.x));
+  rough=max(.21,rough-.07*wetPaint);
   ${carDerivatives?`// Broaden subpixel GGX peaks where normals vary quickly across a pixel.
   vec3 dx=dFdx(n),dy=dFdy(n);
   rough=min(1.,sqrt(rough*rough+min(.16,.40*(dot(dx,dx)+dot(dy,dy)))));`:''}
@@ -1879,7 +1881,7 @@ void main(){
     vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
     float coat=(1.-smoothstep(.24,.39,rough))*(1.-metal)*level;
     float coatF=coat*(.035+.40*fifth(1.-nv));
-    vec3 reflected=env*specAO*(envF*level+coatF*.55)*amount;
+    vec3 reflected=env*specAO*(envF*level+coatF*.55)*amount*(1.+.72*wetPaint);
     float peakSpec=max(reflected.r,max(reflected.g,reflected.b));
     radiance=radiance*(1.-coatF*specAO*min(1.,amount))+reflected/(1.+1.65*peakSpec);
    }
@@ -1952,7 +1954,7 @@ const ovalTrackBuffers=makeMeshBuffers(positions,colors);
 const SUN_PRESETS=[
  {label:'MIDDAY',direction:[-0.30,0.92,-0.25]},
  {label:'AFTERNOON',direction:[-0.52,0.72,-0.39]},
- {label:'EVENING',direction:[-0.70,0.47,-0.43]}
+ {label:'EVENING',direction:[-0.70,0.35,-0.43]}
 ];
 let sunPresetIndex=1;
 let sunDirection=new Float32Array(SUN_PRESETS[sunPresetIndex].direction);
@@ -1966,7 +1968,7 @@ selectSunPreset(1);
 document.getElementById('sunAngleButton').addEventListener('click',()=>selectSunPreset(sunPresetIndex+1));
 
 // Five weather presets: fixed GPU rain budget, no per-drop objects or physics raycasts.
-const WEATHER={sunny:{label:'Sunny',rain:0,cloud:0,grip:1},cloudy:{label:'Cloudy',rain:0,cloud:1,grip:1},light:{label:'Light Rain',rain:.25,cloud:1,grip:.82},medium:{label:'Medium Rain',rain:.6,cloud:1,grip:.64},heavy:{label:'Heavy Rain',rain:1,cloud:1,grip:.46}};
+const WEATHER={sunny:{label:'Sunny',rain:0,cloud:0,grip:1},cloudy:{label:'Cloudy',rain:0,cloud:.42,grip:1},light:{label:'Light Rain',rain:.25,cloud:.58,grip:.82},medium:{label:'Medium Rain',rain:.6,cloud:.82,grip:.64},heavy:{label:'Heavy Rain',rain:1,cloud:1,grip:.46}};
 let weatherKey='sunny';
 try{if(WEATHER[localStorage.getItem('formulaWeather')])weatherKey=localStorage.getItem('formulaWeather');}catch{}
 const weatherPrograms=[];
@@ -2095,13 +2097,14 @@ void main(){
   vec3 clear=mix(dusk,zenith,pow(vertical,.54));
   float detail=.23*noise2(p*10.)+.14*noise2(p*20.)+.08*noise2(p*40.)+.045*noise2(p*80.);
   float density=wisps+.17*bands+detail-.24;
-  float cover=smoothstep(.99-uWeather.x*.55,1.42-uWeather.x*.42,density);
+  float cover=smoothstep(.99-uWeather.x*.55-uWeather.y*.22,1.42-uWeather.x*.42-uWeather.y*.30,density);
   cover*=smoothstep(.025,.24,elevation);
   clear=mix(clear,mix(vec3(.99,.98,.95),vec3(.91,.67,.54),evening),cover*.66);
   float sun=max(0.,dot(ray,uLightDir));
   clear+=vec3(1.,.83,.55)*(.18*pow(sun,8.)+.42*pow(sun,64.));
   vec3 storm=mix(vec3(.66,.72,.77),vec3(.22,.29,.38),vertical);
-  storm+=vec3(.19,.18,.16)*(cover-.4);
+  storm=mix(dusk*.88,storm,cover);
+  storm+=vec3(.17,.17,.16)*(density-.75);
   col=mix(clear,storm*(1.-uWeather.y*.27),uWeather.x);
  }
  gl_FragColor=vec4(col,1.0);

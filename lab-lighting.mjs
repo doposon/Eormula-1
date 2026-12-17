@@ -256,7 +256,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     models.set(name,{bottom,levels,row});
   }
   const ao=texture(256,2048,gl.LUMINANCE,bottoms);
-  const width=1280,height=960;
+  const width=1792,height=1152; // Seven by six tiles, including four by four for the player.
   const atlas=texture(width,height,gl.RGBA,null);
   const fb=gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
@@ -328,7 +328,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       vec2 center=texture2D(uShapes,uv).rg;
       // Filter coverage, never blend the overlapping triangles individually.
       // High wing elements and oblique sunlight give wider penumbrae.
-      vec2 unit=vec2(1./1280.,1./960.);
+      vec2 unit=vec2(1./1792.,1./1152.);
       vec2 probe=unit*mix(.95,1.45,uCloud);
       float height=max(center.g,max(max(texture2D(uShapes,uv+probe).g,texture2D(uShapes,uv-probe).g),
                       max(texture2D(uShapes,uv+vec2(probe.x,-probe.y)).g,texture2D(uShapes,uv-vec2(probe.x,-probe.y)).g)));
@@ -363,7 +363,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   const attrs=['aWorld','aMask','aContact'].map(name=>gl.getAttribLocation(composite,name));
   const patch=gl.createBuffer(),vertices=new Float32Array(22*4*3*6*9);
   const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]];
-  const slots=Array.from({length:25},(_,i)=>i).filter(i=>![0,1,5,6].includes(i));
+  const slots=Array.from({length:42},(_,i)=>i).filter(i=>i%7>=4 || i>=28);
   const mapSmall=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144;
   const mapWidth=mapSmall?2048:4096;
   // Silhouettes are local to a car. Moving it, crossing a bridge or
@@ -381,7 +381,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const h=roadAt(x,z);
       if(!visible(vp,[x,h,z,4.6]))continue;
       const tile=car.player?0:slots[next++];
-      const scale=car.player?2:1;
+      const scale=car.player?4:1;
       const c=Math.cos(heading),s=Math.sin(heading);
       // Quantization error at the highest bodywork is below 1/8 texel.
       const resolution=128*scale;
@@ -391,7 +391,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const prev=cache[tile];
       const update=!prev||prev.mesh!==mesh||prev.dx!==dx||prev.dz!==dz;
       if(update)dirty=true;
-      const job={x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%5,row:Math.floor(tile/5),tile,update};
+      const job={x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%7,row:Math.floor(tile/7),tile,update};
       jobs.push(job);
       if(mesh===model.levels[0])receivers.set(car,job);
     }
@@ -444,7 +444,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
         const aoY=.5+v/3.2;
         const vtx=points[pt++];
         vtx[0]=X;vtx[1]=Y;vtx[2]=Z;
-        vtx[3]=(col+scale*a)/5;vtx[4]=(row+scale*b)/5;vtx[5]=scale;
+        vtx[3]=(col+scale*a)/7;vtx[4]=(row+scale*b)/6;vtx[5]=scale;
         vtx[6]=aoX;vtx[7]=aoY;vtx[8]=model.row;
       }
       for(let j=0;j<3;j++)for(let k=0;k<4;k++)for(const [a,b] of corners){
