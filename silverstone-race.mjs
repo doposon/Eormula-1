@@ -868,7 +868,7 @@ window.addEventListener('error',function(event){
 });
 (()=>{'use strict';
 const canvas=document.getElementById('glcanvas');
-const gl=canvas.getContext('webgl',{antialias:true,alpha:false,stencil:true})||canvas.getContext('experimental-webgl',{antialias:true,alpha:false,stencil:true});
+const gl=canvas.getContext('webgl',{antialias:true,alpha:true,stencil:true})||canvas.getContext('experimental-webgl',{antialias:true,alpha:true,stencil:true});
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
 if(!gl){document.getElementById('error').style.display='grid';return;}
 const L=40,R=27,SW=80,ROAD=12,ARC=Math.PI*R,TOTAL=2*SW+2*ARC,rad=Math.PI/180;
@@ -1566,16 +1566,28 @@ function gpStep(dt, frameMs) {
  }
 }
 
-let labOptions, labLight, carShadows, labMirror, drawMirror;
+let labOptions, labLight, carShadows, labMirror, drawMirror, blurTrack;
 let distantCars = new Map();
 const playerReceiver={player:true},ghostReceiver={player:false};
-// A Lab link can carry the two measured values into a driving session.
-function finishSetting(name,max){
+// A Lab link can carry the measured values into a driving session.
+function finishSetting(name,max,fallback=1){
  const query=new URLSearchParams(location.search);
  const raw=query.get(name);
- return raw&&Number.isFinite(+raw)?Math.min(max,Math.max(0,+raw)):1;
+ return raw&&Number.isFinite(+raw)?Math.min(max,Math.max(0,+raw)):fallback;
 }
-const liveOptions={paintReflection:finishSetting('paintReflection',2),lightContrast:finishSetting('lightContrast',1.6),lighting:true,lod:true,shadow:true,selfShadow:true,occlusion:true,reflections:true,field:true,sun:1};
+const defaultBlur=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:.55;
+const liveOptions={motionBlur:finishSetting('motionBlur',1,defaultBlur),paintReflection:finishSetting('paintReflection',2),lightContrast:finishSetting('lightContrast',1.6),lighting:true,lod:true,shadow:true,selfShadow:true,occlusion:true,reflections:true,field:true,sun:1};
+const motionControl=document.createElement('label');
+motionControl.className='weather-control motion-control';
+const blurSlider=document.createElement('input'),blurValue=document.createElement('output');
+Object.assign(blurSlider,{id:'motionBlur',type:'range',min:0,max:1,step:.05,value:liveOptions.motionBlur});
+function updateMotionBlur(){
+ liveOptions.motionBlur=+blurSlider.value;
+ blurValue.textContent=Math.round(liveOptions.motionBlur*100)+'%';
+}
+blurSlider.oninput=updateMotionBlur;updateMotionBlur();
+motionControl.append('Silverstone · Motion blur ',blurSlider,blurValue);
+gpElement('settingsPanel').append(motionControl);
 const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
 function modelRoadHeight(team,x,z){
  return roadAt(x,z)-carShadows.bottom(team);
@@ -1681,8 +1693,14 @@ vec3 sunColor(){
 // Captures contain only static geometry. Rebuild the open sky in
 // linear light so it follows the same horizon, evening and rain as the view.
 vec3 reflectedWorld(vec3 ray,float rough,vec2 weather){
- float bias=rough*4.8-.46;
- vec4 local=mix(textureCube(uProbe,ray,bias),textureCube(uNextProbe,ray,bias),uProbeMix);
+ // A minimum filtered footprint keeps window frames and catch fencing
+ // from sparkling on slowly curved paint at close camera distances.
+ float lod=1.10+rough*4.2;
+ #ifdef CAR_LOD
+ vec4 local=mix(textureCubeLodEXT(uProbe,ray,lod),textureCubeLodEXT(uNextProbe,ray,lod),clamp(uProbeMix,0.,1.));
+ #else
+ vec4 local=mix(textureCube(uProbe,ray,lod-.55),textureCube(uNextProbe,ray,lod-.55),clamp(uProbeMix,0.,1.));
+ #endif
  float h=pow(smoothstep(-.025,.65,ray.y),.54);
  vec3 sky=mix(mix(vec3(.78,.86,.94),vec3(1.,.69,.45),uEvening),
               mix(vec3(.085,.35,.67),vec3(.26,.34,.57),uEvening),h);
@@ -1701,13 +1719,14 @@ vec3 air(vec3 rgb,highp vec3 world){
  return mix(rgb,mix(vec3(.68,.78,.90),vec3(.95,.73,.57),uEvening),fog);
 }`;
 const carVs=`attribute vec3 aCarPos; attribute vec3 aCarNormal; attribute vec2 aCarUV;
-attribute float aSky;
+attribute vec2 aSky;
 uniform vec4 uProjection;
 uniform mat4 uCarVP; uniform vec3 uCarPosition; uniform float uCarHeading; uniform vec3 uCarCameraPosition; uniform float uCarGloss; uniform vec3 uCarSunDir;
 uniform float uWheelGroup; uniform vec3 uWheelCenter; uniform vec3 uWheelAxis; uniform float uWheelSpin; uniform float uFrontWheelSteer; uniform float uIsFront; uniform float uCarUVFlipMode; uniform float uBodyRoll; uniform float uBodyPitch; uniform float uWheelLift;
 varying highp vec3 vWorld;
 varying vec3 vNormal;
 varying highp vec4 vReceiver;
+varying float vFinishMask;
 varying vec2 vCarUV; varying float vCarLight; varying float vCarSpec;
 void main(){
  vec3 p=aCarPos; vec3 n=aCarNormal;
@@ -1727,7 +1746,8 @@ void main(){
  // the entire assembly together, while the tyres spin within the assembly.
  float height=p.y+uProjection.w;
  vec2 flatPoint=p.xz*uProjection.z+(height-.5)*uProjection.xy;
- vReceiver=vec4(.5+flatPoint/vec2(8.,6.),height,aSky);
+ vReceiver=vec4(.5+flatPoint/vec2(8.,6.),height,aSky.x);
+ vFinishMask=aSky.y;
  // Suspension: wheel travel plus small pitch (local Z axis) and roll (local X axis).
  if(uWheelGroup>0.5)p.y+=uWheelLift;
  float cp=cos(uBodyPitch),sp=sin(uBodyPitch),cr=cos(uBodyRoll),sr=sin(uBodyRoll);
@@ -1751,12 +1771,17 @@ void main(){
  vec2 uv=aCarUV; if(uCarUVFlipMode>0.5 && uCarUVFlipMode<1.5){uv.y=1.0-uv.y;}else if(uCarUVFlipMode>=1.5 && uCarUVFlipMode<2.5){uv.x=1.0-uv.x;}else if(uCarUVFlipMode>=2.5){uv=vec2(1.0-uv.x,1.0-uv.y);}
  vCarUV=uv; gl_Position=uCarVP*vec4(world,1.0);
 }`;
-const carFs=`precision highp float;
+const carDerivatives=gl.getExtension('OES_standard_derivatives');
+const carTextureLod=gl.getExtension('EXT_shader_texture_lod');
+const carFs=`${carDerivatives?'#extension GL_OES_standard_derivatives : enable':''}
+${carTextureLod?'#extension GL_EXT_shader_texture_lod : enable\n#define CAR_LOD':''}
+precision highp float;
 varying vec2 vCarUV;
 varying float vCarLight;
 varying float vCarSpec;
 varying vec3 vNormal;
 varying highp vec4 vReceiver;
+varying float vFinishMask;
 varying highp vec3 vWorld;
 uniform sampler2D uCarTexture;
 uniform float uCarAlphaMode;
@@ -1765,25 +1790,30 @@ uniform vec4 uCarBaseColor;
 uniform vec4 uSurface;
 uniform vec2 uFinish;
 uniform vec3 uCrop;
-uniform sampler2D uSelfMap;
+uniform highp sampler2D uSelfMap;
+uniform float uUseAO;
 ${lightFunctions}
-// Four depth comparisons with bilinear weights. Interpolating raw heights
-// would invent surfaces at holes in the rear wing and suspension links.
-float carDepth(vec2 uv){
- return 1.4*dot(texture2D(uSelfMap,uv).ba,vec2(1.,1./255.));
+// B-spline PCF. Compare packed heights before filtering the result,
+// never interpolate a false occluder across a gap in the suspension.
+float carBlock(vec2 pixel,float limit,float soft){
+ float h=1.4*dot(texture2D(uSelfMap,(pixel+.5)/vec2(1280.,960.)).ba,vec2(1.,1./255.));
+ return smoothstep(limit,limit+soft,h);
 }
-float carVisibility(float nl){
+float carVisibility(float nl,float cloud){
  vec2 q=vReceiver.xy;
- if(uCrop.z<.5||nl<=0.||max(abs(q.x-.5),abs(q.y-.5))>.493)return 1.;
- vec2 unit=vec2(1./1280.,1./960.);
- vec2 grid=(uCrop.xy+uCrop.z*q)/5./unit-.5;
- vec2 f=fract(grid),lo=(floor(grid)+.5)*unit,hi=lo+unit;
- vec4 heights=vec4(carDepth(lo),carDepth(vec2(hi.x,lo.y)),carDepth(vec2(lo.x,hi.y)),carDepth(hi));
+ if(uCrop.z<.5||max(abs(q.x-.5),abs(q.y-.5))>.49)return 1.;
+ vec2 grid=(uCrop.xy+uCrop.z*q)*vec2(256.,192.)-.5;
+ vec2 p=floor(grid+.5),f=grid-p;
+ vec2 a=.5*(.5-f)*(.5-f),b=.75-f*f,c=.5*(.5+f)*(.5+f);
  float texel=.03125/uCrop.z;
- float bias=.004+texel*(.19+1.2*(1.-nl));
- float limit=vReceiver.z+bias;
- vec4 blocked=smoothstep(vec4(limit),vec4(limit+texel*.85),heights);
- return 1.-mix(mix(blocked.x,blocked.y,f.x),mix(blocked.z,blocked.w,f.x),f.y);
+ float limit=vReceiver.z+.003+texel*(.23+1.32*(1.-nl));
+ float soft=texel*mix(.80,1.5,cloud);
+ vec2 x=vec2(1.,0.),y=vec2(0.,1.);
+ vec3 weights=vec3(a.x,b.x,c.x);
+ vec3 row0=vec3(carBlock(p-x-y,limit,soft),carBlock(p-y,limit,soft),carBlock(p+x-y,limit,soft));
+ vec3 row1=vec3(carBlock(p-x,limit,soft),carBlock(p,limit,soft),carBlock(p+x,limit,soft));
+ vec3 row2=vec3(carBlock(p-x+y,limit,soft),carBlock(p+y,limit,soft),carBlock(p+x+y,limit,soft));
+ return 1.-dot(weights,a.y*row0+b.y*row1+c.y*row2);
 }
 float fifth(float x){float xx=x*x;return xx*xx*x;}
 // GGX normal distribution and height-correlated Smith visibility.
@@ -1796,7 +1826,7 @@ float highlight(float rough,float nh,float nv,float nl){
 void main(){
  vec4 t=texture2D(uCarTexture,vCarUV)*uCarBaseColor;
  if(uCarAlphaMode>.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff)discard;
- vec3 rgb=min(t.rgb*vCarLight+vec3(vCarSpec),vec3(1.));
+ vec3 rgb=min(t.rgb*vCarLight+vec3(vCarSpec*min(1.,uFinish.x)),vec3(1.));
  if(uLighting.x>.5){
   vec3 n=normalize(vNormal);
   vec3 view=normalize(uLightEye-vWorld);
@@ -1804,11 +1834,13 @@ void main(){
   float nl=clamp(dot(n,uLightDir),0.,1.);
   float nv=clamp(dot(n,view),.001,1.);
   float trackSun=uLighting.y>.5?sunVisibility(vWorld):1.;
-  float direct=trackSun*carVisibility(nl)*(1.-.82*uWeather.x);
+  float selfSun=carVisibility(nl,uWeather.x);
+  float visible=clamp(trackSun*selfSun,0.,1.);
+  float direct=visible*(1.-.82*uWeather.x);
   float shelter=(1.-trackSun)*(1.-.69*uWeather.x);
   // Diffuse sky and indirect specular each lose visibility inside a
   // cavity. Neither is switched off just because the sun is blocked.
-  float ao=mix(max(.055,-uSurface.w),1.,pow(clamp(vReceiver.w,0.,1.),1.38));
+  float ao=mix(max(.055,-uSurface.w),1.,pow(mix(1.,clamp(vReceiver.w,0.,1.),uUseAO),1.38));
   float sky=clamp(.5+.5*n.y,0.,1.);
   vec3 ambient=mix(vec3(.077,.073,.081),vec3(.39,.48,.62),sky);
   float clear=(1.-uWeather.x)*uFinish.y;
@@ -1818,31 +1850,39 @@ void main(){
   // Single-texture teams lack a separate tyre / carbon material slot.
   float chroma=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));
   float darkNeutral=(1.-smoothstep(.065,.25,max(t.r,max(t.g,t.b))))*(1.-smoothstep(.01,.08,chroma));
-  float uncoated=max(0.,uSurface.w)*darkNeutral;
+  float mask=clamp(vFinishMask,0.,1.);
+  float uncoated=max(1.-mask,max(0.,uSurface.w)*darkNeutral);
   float rough=mix(uSurface.x,.63,uncoated);
-  rough=max(.17,rough-.065*uWeather.y);
+  rough=max(.235,rough-.035*uWeather.y);
+  ${carDerivatives?`// Broaden subpixel GGX peaks where normals vary quickly across a pixel.
+  vec3 dx=dFdx(n),dy=dFdy(n);
+  rough=min(1.,sqrt(rough*rough+min(.16,.40*(dot(dx,dx)+dot(dy,dy)))));`:''}
   float metal=uSurface.y;
-  float level=uSurface.z*(1.-.55*uncoated);
+  float level=uSurface.z*mask*(1.-.78*uncoated);
   vec3 f0=mix(vec3(.04),base,metal);
   vec3 h=normalize(uLightDir+view);
   float nh=clamp(dot(n,h),0.,1.),vh=clamp(dot(view,h),0.,1.);
   vec3 sunF=mix(f0,vec3(1.),fifth(1.-vh));
   vec3 diffuse=base*(1.-metal)*(1.-f0);
-  vec3 sunSpec=sunF*highlight(rough,nh,nv,nl)*level;
-  vec3 radiance=ambient*diffuse+sunColor()*direct*nl*((1.+.32*clear)*diffuse+sunSpec);
-  if(uLighting.z>.5){
-   vec3 environment=reflectedWorld(reflect(-view,n),rough,uWeather);
-   environment*=mix(vec3(1.),vec3(.27,.34,.43),shelter);
-   vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
-   float specAO=clamp(pow(nv+ao,exp2(-16.*rough-1.))-1.+ao,0.,1.);
-   // A smoother, transparent coat adds sky highlights over coloured
-   // paint. Broad base highlights remain visible under the coat.
-   float coat=(1.-smoothstep(.23,.41,rough))*(1.-metal)*level;
-   float coatF=coat*(.04+.56*fifth(1.-nv));
-   float reflectionScale=mix(1.,uFinish.x,coat);
-   float coatWeight=coatF*min(1.,reflectionScale);
-   radiance*=1.-coatWeight;
-   radiance+=environment*specAO*(envF*level*(1.-coatWeight)+coatF*.62)*reflectionScale;
+  vec3 radiance=ambient*diffuse+sunColor()*direct*nl*(1.+.32*clear)*diffuse;
+  // The reflection slider covers every specular lobe on every car.
+  float amount=clamp(uFinish.x,0.,2.);
+  if(amount>0.){
+   vec3 sunSpec=sunF*highlight(rough,nh,nv,nl)*level;
+   sunSpec/=1.+max(sunSpec.r,max(sunSpec.g,sunSpec.b))*.94;
+   radiance+=sunColor()*direct*nl*sunSpec*amount;
+   if(uLighting.z>.5){
+    vec3 env=reflectedWorld(reflect(-view,n),rough,uWeather);
+    // Buildings and adjacent panels block highlights. Open shade still
+    // receives a little diffuse sky and a broad, weak reflected fill.
+    float specAO=ao*mix(.10,1.,visible)*mix(.29,1.,smoothstep(-.15,.34,dot(n,uLightDir)));
+    vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
+    float coat=(1.-smoothstep(.24,.39,rough))*(1.-metal)*level;
+    float coatF=coat*(.035+.40*fifth(1.-nv));
+    vec3 reflected=env*specAO*(envF*level+coatF*.55)*amount;
+    float peakSpec=max(reflected.r,max(reflected.g,reflected.b));
+    radiance=radiance*(1.-coatF*specAO*min(1.,amount))+reflected/(1.+1.65*peakSpec);
+   }
   }
   // Compress only the brightest highlights. Preserve hue and the
   // contrast of shadowed bodywork, including sponsor graphics.
@@ -1856,19 +1896,21 @@ void main(){
 const carProg=gl.createProgram();gl.attachShader(carProg,shader(gl.VERTEX_SHADER,carVs));gl.attachShader(carProg,shader(gl.FRAGMENT_SHADER,weatherFragment(carFs)));gl.linkProgram(carProg);if(!gl.getProgramParameter(carProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(carProg));
 const carLoc={pos:gl.getAttribLocation(carProg,'aCarPos'),normal:gl.getAttribLocation(carProg,'aCarNormal'),uv:gl.getAttribLocation(carProg,'aCarUV'),vp:gl.getUniformLocation(carProg,'uCarVP'),position:gl.getUniformLocation(carProg,'uCarPosition'),heading:gl.getUniformLocation(carProg,'uCarHeading'),camera:gl.getUniformLocation(carProg,'uCarCameraPosition'),gloss:gl.getUniformLocation(carProg,'uCarGloss'),sun:gl.getUniformLocation(carProg,'uCarSunDir'),alphaMode:gl.getUniformLocation(carProg,'uCarAlphaMode'),alphaCutoff:gl.getUniformLocation(carProg,'uCarAlphaCutoff'),baseColor:gl.getUniformLocation(carProg,'uCarBaseColor'),group:gl.getUniformLocation(carProg,'uWheelGroup'),center:gl.getUniformLocation(carProg,'uWheelCenter'),axis:gl.getUniformLocation(carProg,'uWheelAxis'),spin:gl.getUniformLocation(carProg,'uWheelSpin'),steer:gl.getUniformLocation(carProg,'uFrontWheelSteer'),front:gl.getUniformLocation(carProg,'uIsFront'),bodyRoll:gl.getUniformLocation(carProg,'uBodyRoll'),bodyPitch:gl.getUniformLocation(carProg,'uBodyPitch'),wheelLift:gl.getUniformLocation(carProg,'uWheelLift'),uvFlipMode:gl.getUniformLocation(carProg,'uCarUVFlipMode'),texture:gl.getUniformLocation(carProg,'uCarTexture')};
 const skyLocCar=gl.getAttribLocation(carProg,'aSky');
+gl.useProgram(carProg);
+gl.uniform2f(gl.getUniformLocation(carProg,'uFinish'),1,1);
+gl.useProgram(prog);
 const surfaceLoc=gl.getUniformLocation(carProg,'uSurface');
+const useAoLoc=gl.getUniformLocation(carProg,'uUseAO');
 function bindCarSurface(batch){
  if(labOptions?.lighting&&batch.surface){
   gl.uniform4fv(surfaceLoc,batch.surface);
-  if(labOptions.occlusion){
-   gl.bindBuffer(gl.ARRAY_BUFFER,batch.ao);
-   gl.enableVertexAttribArray(skyLocCar);
-   gl.vertexAttribPointer(skyLocCar,1,gl.UNSIGNED_BYTE,true,0,0);
-   return;
-  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,batch.ao);
+  gl.enableVertexAttribArray(skyLocCar);
+  gl.vertexAttribPointer(skyLocCar,2,gl.UNSIGNED_BYTE,true,0,0);
+  return;
  }
  gl.disableVertexAttribArray(skyLocCar);
- gl.vertexAttrib1f(skyLocCar,1);
+ gl.vertexAttrib2f(skyLocCar,1,1);
 }
 const uintIndicesExt=gl.getExtension('OES_element_index_uint');
 const cachedStencilBits=gl.getParameter(gl.STENCIL_BITS); // cache expensive WebGL state query instead of every frame
@@ -2402,14 +2444,14 @@ function renderRealCarShadows(vp){
  if(npcGhostActive)renderCasterShadow(selectedNpcTeam,npcX,npcZ,npcHeading,npcWheelSpin,npcFrontWheelSteer,modelGroundY(selectedNpcTeam,npcRideY));
  if (!grandPrix || grandPrix.player.active) renderCasterShadow(selectedPlayerTeam,carX,carZ,carHeading,wheelSpin,frontWheelSteer,modelGroundY(selectedPlayerTeam,playerRideY));
  // Composite precisely once per pixel; avoid repeated opacity where triangles overlap.
- gl.colorMask(true,true,true,true);gl.stencilMask(0);
+ gl.colorMask(true,true,true,false);gl.stencilMask(0);
  gl.stencilFunc(gl.EQUAL,3,3);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
  gl.useProgram(darkProg);gl.bindBuffer(gl.ARRAY_BUFFER,darkQuadBuffer);
  gl.enableVertexAttribArray(darkLoc);gl.vertexAttribPointer(darkLoc,2,gl.FLOAT,false,0,0);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  gl.drawArrays(gl.TRIANGLES,0,6);
  // Explicit state reset: models use their own vertex attributes, blending and depth.
- gl.disable(gl.BLEND);gl.colorMask(true,true,true,true);
+ gl.disable(gl.BLEND);gl.colorMask(true,true,true,false);
  gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
  gl.depthMask(true);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
  gl.useProgram(prog);
@@ -2917,6 +2959,7 @@ void main(){vec3 p=vec3(aP.x,-aP.z,aP.y);vec3 n=normalize(vec3(aN.x,-aN.z,aN.y))
 // Surface-specific correction for the authored Silverstone textures. Mesh geometry, UVs,
 // texture bytes and building shading remain unchanged. Material classes are visual only.
 const silverstoneFs=`precision highp float;
+uniform float uVelocityDepth;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
 uniform sampler2D uGrain;
@@ -2975,9 +3018,12 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
     vec2 grain=texture2D(uGrain,uv*.031).gb;
     vec2 ripple=(grain+grit.gb-1.)*vec2(.004,.016)*water;
     vec2 sampleUV=coord+ripple;
-    vec2 blur=vec2(.001,.0035)*(1.7-water);
-    vec4 local=texture2D(uMirror,sampleUV)*.5
-              +(texture2D(uMirror,sampleUV+blur)+texture2D(uMirror,sampleUV-blur))*.25;
+    // Five-tap anisotropic tent on the premultiplied wet reflection.
+    vec2 blur=vec2(1.15/512.,1.42/288.)*(1.57-.72*water);
+    vec2 a=blur*vec2(.924,.383),b=blur*vec2(-.383,.924);
+    vec4 local=texture2D(uMirror,sampleUV)*.32+.17*(
+       texture2D(uMirror,sampleUV+a)+texture2D(uMirror,sampleUV-a)+
+       texture2D(uMirror,sampleUV+b)+texture2D(uMirror,sampleUV-b));
     env=env*(1.-local.a*fade)+local.rgb*fade;
    }
    reflection*=.84-.16*smoothstep(30.,110.,length(uLightEye-p));
@@ -2987,12 +3033,16 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   }
   rgb=air(rgb,p);
  }
- gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:1.0);}`;
+ // Pack view-space depth only during the track pass. The full-screen
+ // resolve restores opaque alpha before cars and overlays are drawn.
+ float alpha=uVelocityDepth>.5?1./(1.+3.*gl_FragCoord.w):1.;
+ gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:alpha);}`;
 const silverstoneProg=gl.createProgram();
 gl.attachShader(silverstoneProg,shader(gl.VERTEX_SHADER,silverstoneVs));
 gl.attachShader(silverstoneProg,shader(gl.FRAGMENT_SHADER,weatherFragment(silverstoneFs)));
 gl.linkProgram(silverstoneProg);
 if(!gl.getProgramParameter(silverstoneProg,gl.LINK_STATUS))throw new Error('Silverstone shader: '+gl.getProgramInfoLog(silverstoneProg));
+const velocityDepth=gl.getUniformLocation(silverstoneProg,'uVelocityDepth');
 const silverstoneLoc={p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass')};
 let silverstoneOriginalDraws=[];
 let silverstoneOriginalTextures=[];
@@ -3111,6 +3161,7 @@ function renderOriginalSilverstone(vp){
  // original materials, UVs and lighting; only terrain gets selective correction.
  gl.disable(gl.BLEND);gl.depthMask(true);
  for(const d of silverstoneOriginalDraws){if(d.surfaceClass!==3&&visibleImportedBounds(vp,d.bounds))drawTrackPart(d);}
+ gl.colorMask(true,true,true,false);
  // Draw restrained transparent tyre marks over the restored asphalt RGB.
  // Depth offset suppresses decal/tarmac z-fighting and the accompanying flicker.
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
@@ -3118,6 +3169,7 @@ function renderOriginalSilverstone(vp){
  for(const d of silverstoneOriginalDraws){if(d.surfaceClass===3&&visibleImportedBounds(vp,d.bounds))drawTrackPart(d);}
  gl.disable(gl.POLYGON_OFFSET_FILL);gl.depthMask(true);gl.disable(gl.BLEND);
  gl.disable(gl.CULL_FACE);gl.useProgram(prog);
+ gl.colorMask(true,true,true,true);
 }
 // Build a sparse collider grid from the actual visible Shanghai barrier/wall mesh.
 // It intentionally ignores road shoulders: no invisible constant-distance wall.
@@ -4129,7 +4181,7 @@ function update(dt){
  document.getElementById('radius').textContent=Number.isFinite(actualTurnRadius)&&Math.abs(steeringInput)>.08?Math.round(actualTurnRadius)+' m':'—';
  const speedFx=document.getElementById('speedFx');
  const speedBlend=clamp((displayedKmh-150)/190,0,1);
- speedFx.style.opacity=String(cameraMode==='chase'?0.42*Math.pow(speedBlend,0.85):0);
+ speedFx.style.opacity=String(selectedTrack!=='silverstone'&&cameraMode==='chase'?0.42*Math.pow(speedBlend,0.85):0);
  if (!grandPrix) updatePracticeTiming(performance.now());
 }
 const IDENTITY=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
@@ -4171,7 +4223,7 @@ function updateDrivingHud(kmh){
 let activeCarCameraPosition=[0,6,12];
 function draw(now,dt){
  gl.useProgram(prog);
- const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+ const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  const aspect=w/h;let eye,center,cameraUp=[0,1,0],nearPlane=selectedTrack==='silverstone'?.45:.1;
  let currentDisplayKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  updateDrivingHud(currentDisplayKmh);
@@ -4252,11 +4304,18 @@ function draw(now,dt){
     labOptions=liveOptions;
    }
    labLight(labOptions,sunDirection,eye,carX,carZ);
+   gl.useProgram(carProg);gl.uniform1f(useAoLoc,+labOptions.occlusion);
  }
  if(drawMirror&&selectedTrack==='silverstone'){
    const wet=labOptions.lighting && labOptions.reflections && WEATHER[weatherKey].rain>0;
    drawMirror(mvp,eye,carX,carZ,wet?venueContactAt('silverstone','road',carX,carZ,playerRideY,true):null);
  }
+ // Blur the moving circuit only. The angular view is frozen for map and
+ // trackside cameras. A short shutter interval avoids frame-rate dependence.
+ const motionEnabled=blurTrack && selectedTrack==='silverstone' && labOptions?.motionBlur>0 &&
+   cameraMode!=='track' && !(labMode&&window.labBroadcast) && currentDisplayKmh>60 &&
+   (labMode || (replayView?replayView.playing:gameStarted&&!gamePaused&&!resumeCountdownActive));
+ gl.colorMask(true,true,true,false);
  renderAtmosphericSky(eye,center,aspect,fovDegrees,cameraUp);
  renderSunDisc(mvp,eye,h);gl.useProgram(prog);
  gl.uniformMatrix4fv(locMvp,false,mvp);
@@ -4269,7 +4328,13 @@ function draw(now,dt){
   gl.enable(gl.STENCIL_TEST);gl.stencilMask(255);
   gl.stencilFunc(gl.ALWAYS,1,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
  }
- if(selectedTrack==='silverstone')renderOriginalSilverstone(mvp);else if(selectedTrack==='spa'||selectedTrack==='singapore')renderImportedCircuit(selectedTrack,mvp);else{bindMesh(trackBuffers);gl.drawArrays(gl.TRIANGLES,0,trackBuffers.count);}
+ if(selectedTrack==='silverstone'){
+   gl.colorMask(true,true,true,!!motionEnabled);
+   gl.useProgram(silverstoneProg);
+   gl.uniform1f(velocityDepth,motionEnabled?1:0);
+   renderOriginalSilverstone(mvp);
+   gl.colorMask(true,true,true,false);
+ }else if(selectedTrack==='spa'||selectedTrack==='singapore')renderImportedCircuit(selectedTrack,mvp);else{bindMesh(trackBuffers);gl.drawArrays(gl.TRIANGLES,0,trackBuffers.count);}
  if(shadowStencilReady&&selectedTrack!=='shanghai')gl.disable(gl.STENCIL_TEST);
  if(shadowStencilReady&&selectedTrack==='shanghai'&&shanghaiGroundShadowReceiver){
   // Invisible stencil-only pass, depth tested against the already drawn scene:
@@ -4283,8 +4348,16 @@ function draw(now,dt){
   // Same program, but color output is masked. Keep colour attrib disabled.
   gl.disableVertexAttribArray(locCol);gl.vertexAttrib3f(locCol,1,1,1);
   gl.drawArrays(gl.TRIANGLES,0,shanghaiGroundShadowReceiver.count);
-  gl.colorMask(true,true,true,true);gl.depthMask(true);
+  gl.colorMask(true,true,true,false);gl.depthMask(true);
   gl.disable(gl.STENCIL_TEST);gl.stencilMask(255);
+ }
+ if(motionEnabled){
+   const ramp=Math.min(1,(currentDisplayKmh-60)/110);
+   const travel=silverstoneGroundSpeed(currentDisplayKmh)*labOptions.motionBlur*ramp*ramp*(3-2*ramp)/85;
+   gl.colorMask(true,true,true,true);
+   blurTrack(mvp,travelHeading,travel);
+   gl.colorMask(true,true,true,false);
+   gl.useProgram(prog);
  }
  if(!labMode&&labOptions?.lighting)drawLiveShadows(mvp);
  else renderRealCarShadows(mvp);
@@ -4298,6 +4371,7 @@ function draw(now,dt){
    for(const wheel of wheelSet){let wm=multiply(carM,translationMatrix(wheel.x,.34,wheel.z));if(wheel.front)wm=multiply(wm,carModelMatrix(0,0,0,frontWheelSteer));wm=multiply(wm,rotationZMatrix(wheelSpin));gl.uniformMatrix4fv(locModel,false,wm);gl.drawArrays(gl.TRIANGLES,0,wheelBuffers.count);}
  }
  renderWeather(mvp,eye,dt);
+ gl.colorMask(true,true,true,true);
  if(!labMode)requestAnimationFrame(loop);
 }
 function clearDriveKeys(){for(const k in keys)keys[k]=false;}
@@ -4637,7 +4711,7 @@ const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');
 // Collect the wet-road reflection mesh during the one existing GLB decode.
 const silverstoneReady=labMode?null:(async()=>{
  try{
-  const {makeMirror}=await import('./lab-mirror.mjs');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=7');
   labMirror=makeMirror(gl,shader);
  }catch(e){console.warn('Mirror unavailable',e);}
  await loadSilverstoneTrack();
@@ -4921,7 +4995,13 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 // the two selected cars without decoding the seven extra team GLBs.
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=6');
+ const lighting=await import('./lab-lighting.mjs?v=7');
+ if(blurTrack===undefined){
+  try{
+   const {createTrackBlur}=await import('./lab-motion.mjs?v=7');
+   blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader):null;
+  }catch(e){blurTrack=null;console.warn('Motion blur unavailable',e);}
+ }
  const teamAssets=[
   userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
   ferrariCarAsset,npcCarAsset
@@ -4947,7 +5027,7 @@ async function prepareLiveGraphics(status,fullGrid){
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
-  const {makeMirror}=await import('./lab-mirror.mjs');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=7');
   labMirror=makeMirror(gl,shader);
   await loadSilverstoneTrack();
   drawMirror=labMirror.upload(silverstoneProg);
@@ -4970,7 +5050,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=6');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=7');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};

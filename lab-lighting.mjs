@@ -6,10 +6,10 @@ async function inflate(name) {
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
 
-// Environment visibility is stored in original vertex order. Share the same
+// Two bytes per vertex, environment visibility and coating mask. Share the
 // normalized byte buffer with both LODs and every instance of the same car.
 export async function loadCarSurfaces(gl) {
-  const data = new DataView(await inflate('lab-car-ao'));
+  const data = new DataView(await inflate('lab-surface'));
   return assets => {
     let offset=0;
     for (const asset of assets) {
@@ -24,10 +24,10 @@ export async function loadCarSurfaces(gl) {
             throw Error('赛车遮蔽数据与车型不匹配');
           batch.ao=gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER,batch.ao);
-          gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data.buffer,offset,size),gl.STATIC_DRAW);
+          gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data.buffer,offset,2*size),gl.STATIC_DRAW);
           batch.surface=surfaceProfile(batch);
         }
-        offset+=size;
+        offset+=2*size;
       }
     }
     if (offset!==data.byteLength) throw Error('赛车遮蔽文件损坏');
@@ -40,16 +40,17 @@ function surfaceProfile(batch) {
   const name=(batch.materialName||batch.name||'').toLowerCase();
   // A negative fourth component specifies a small minimum indirect
   // bounce for recessed controls. A positive value flags mixed atlases.
-  if (/steeringwheel|_sw($|_)|carbon[.]sw|lcd|sw_decals|kers_|clearled|vehicle_revs/.test(name)) return [.49,0,.43,-.54];
-  if (/tread|sidewall|tyre|tire/.test(name)) return [.78,0,.24,0];
-  if (/discs|wheel_hub|chrome|exhaust/.test(name)) return [.34,.77,.85,0];
-  if (batch.group) return [.68,.04,.35,0];
-  if (/carbon/.test(name)) return [.44,0,.66,0];
-  if (/glass|mirror/.test(name)) return [.17,.08,1,0];
-  if (/paint|decal|number|_color/.test(name)) return [.195,0,1,0];
-  if (/detail|generic/.test(name)) return [.48,.34,.55,0];
-  if (/body/.test(name)) return [.245,0,.94,1];
-  return [.56,0,.42,0];
+  if (/steeringwheel|_sw|carbon[.]sw|lcd|sw_decals|kers_|clearled|vehicle_revs/.test(name)) return [.68,0,.065,-.58];
+  if (/tread|sidewall|tyre|tire/.test(name)) return [.86,0,.055,0];
+  if (/discs|wheel_hub|chrome|exhaust/.test(name)) return [.41,.61,.53,0];
+  if (batch.group) return [.79,0,.10,0];
+  if (/carbon/.test(name)) return [.65,0,.12,0];
+  if (/glass|mirror/.test(name)) return [.28,.09,.51,0];
+  if (/decal|number/.test(name)) return [.39,0,.34,0];
+  if (/paint|_color/.test(name)) return [.265,0,.87,0];
+  if (/detail|generic/.test(name)) return [.55,.12,.32,0];
+  if (/body/.test(name)) return [.28,0,.82,1];
+  return [.59,0,.22,0];
 }
 
 export async function loadDistanceModels(gl, assets) {
@@ -175,9 +176,12 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
       hint=circuit.project(x,z,local?hint:undefined).progress;
       previousX=x;previousZ=z;
     }
+    // project() intentionally tracks signed, unwrapped race distance.
+    // Only the lookup wraps. Never extrapolate the last two cubemaps.
+    const distance=((hint%circuit.length)+circuit.length)%circuit.length;
     let i=0;
-    while(i<count-1 && hint>=at[i+1])i++;
-    const t=(hint-at[i])/(at[i+1]-at[i]);
+    while(i<count-1 && distance>=at[i+1])i++;
+    const t=Math.min(1,Math.max(0,(distance-at[i])/(at[i+1]-at[i])));
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[i]);
     gl.activeTexture(gl.TEXTURE7);
@@ -187,7 +191,7 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
     gl.activeTexture(gl.TEXTURE0);
     for(const u of uniforms){
       gl.useProgram(u.program);
-      if(u.tuning)gl.uniform2f(u.tuning,options.paintReflection,options.lightContrast);
+      if(u.tuning)gl.uniform2f(u.tuning,options.paintReflection??1,options.lightContrast??1);
       if(u.blend)gl.uniform1f(u.blend,t*t*(3-2*t));
       gl.uniform3fv(u.sun,sun);
       gl.uniform3fv(u.eye,eye);
@@ -296,6 +300,8 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     }`);
   const point=gl.getAttribLocation(cast,'aPoint');
   const slope=gl.getUniformLocation(cast,'uSlope');
+  const derivatives=gl.getExtension('OES_standard_derivatives');
+  const dither=gl.isEnabled(gl.DITHER);
   const composite=program(`
     attribute vec3 aWorld;
     attribute vec3 aMask;
@@ -308,8 +314,9 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       world=aWorld;mask=aMask;contact=aContact;
       gl_Position=uVP*vec4(world,1.);
     }`,`
+    ${derivatives?'#extension GL_OES_standard_derivatives : enable':''}
     precision highp float;
-    uniform sampler2D uShapes;
+    uniform highp sampler2D uShapes;
     uniform sampler2D uUnderbody;
     uniform float uCloud;
     varying highp vec3 world;
@@ -322,10 +329,18 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       // Filter coverage, never blend the overlapping triangles individually.
       // High wing elements and oblique sunlight give wider penumbrae.
       vec2 unit=vec2(1./1280.,1./960.);
-      vec2 probe=unit*1.45;
+      vec2 probe=unit*mix(.95,1.45,uCloud);
       float height=max(center.g,max(max(texture2D(uShapes,uv+probe).g,texture2D(uShapes,uv-probe).g),
                       max(texture2D(uShapes,uv+vec2(probe.x,-probe.y)).g,texture2D(uShapes,uv-vec2(probe.x,-probe.y)).g)));
-      vec2 r=unit*(.68+mask.z*(.36+height*.72/max(.4,uLightDir.y)));
+      float lengthScale=height/max(.4,uLightDir.y);
+      float sunny=.61+mask.z*(.105+lengthScale*.345);
+      float cloudy=.68+mask.z*(.36+lengthScale*.72);
+      vec2 r=unit*mix(sunny,cloudy,uCloud);
+      // Widen the filter only where a screen pixel covers several atlas
+      // texels. The rotated taps must stay within the car's own tile.
+      ${derivatives?`vec2 dx=dFdx(uv),dy=dFdy(uv);
+      r=max(r,.48*sqrt(dx*dx+dy*dy));
+      r=min(r,unit*(3.2*mask.z));`:''}
       vec2 a=vec2(.92388*r.x,.38268*r.y),b=vec2(-.38268*r.x,.92388*r.y);
       float coverage=center.r*.2;
       coverage+=.13*(texture2D(uShapes,uv+a).r+texture2D(uShapes,uv-a).r+
@@ -334,7 +349,8 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
                      texture2D(uShapes,uv+a-b).r+texture2D(uShapes,uv-a+b).r);
       vec2 patchUV=clamp(contact.xy,vec2(.003,.006),vec2(.997,.994));
       float ambient=texture2D(uUnderbody,vec2(patchUV.x,(contact.z+patchUV.y)/16.)).r;
-      float shadow=coverage*sunVisibility(world)*mix(.49,.075,uCloud);
+      float strength=mix(.59,.68,smoothstep(.45,.92,uLightDir.y));
+      float shadow=coverage*sunVisibility(world)*mix(strength,.075,uCloud);
       float alpha=1.-(1.-shadow)*(1.-.79*ambient);
       gl_FragColor=vec4(.018,.024,.036,alpha);
     }`);
@@ -382,6 +398,10 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     if(!jobs.length)return;
     if(dirty){
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      gl.colorMask(true,true,true,true);
+      // The blue and alpha bytes store a single height. One dithered
+      // high byte would shift the self-shadow comparison by 5.5 mm.
+      if(dither)gl.disable(gl.DITHER);
       gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.STENCIL_TEST);
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
       gl.enable(gl.SCISSOR_TEST);
@@ -401,7 +421,9 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
         cache[tile]={dx,dz,mesh};
       }
       gl.disable(gl.SCISSOR_TEST);
+      if(dither)gl.enable(gl.DITHER);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      gl.colorMask(true,true,true,false);
       gl.clearColor(.69,.83,.97,1);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     }

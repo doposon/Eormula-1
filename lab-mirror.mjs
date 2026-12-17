@@ -33,7 +33,7 @@ export function makeMirror(gl, shader) {
 
   function upload(track){
     const size=gl.TEXTURE_2D,fb=gl.createFramebuffer(),tex=gl.createTexture();
-    const width=384,height=216;
+    const width=512,height=288;
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     gl.bindTexture(size,tex);
     gl.texImage2D(size,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);

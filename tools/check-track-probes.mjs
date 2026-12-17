@@ -40,7 +40,13 @@ try {
 function sample(distance){
   const pos=circuit.poseAt(distance);
   apply({sun:1,lighting:true,reflections:true,shadow:true},[0,1,0],[0,0,0],pos.x,pos.z);
-  assert.ok(blend>=0 && blend<=1 && first>=0 && first<count);
+  assert.ok(blend>=0 && blend<=1 && first>=0 && first<count, 'Unbounded probe mix '+blend+' at '+distance);
+  const visible=((distance%circuit.length)+circuit.length)%circuit.length;
+  const a=locations[first],b=locations[first+1]??circuit.length;
+  const t=Math.min(1,Math.max(0,(visible-a)/(b-a)));
+  const atSeam=first===count-1 && visible<1e-5;
+  assert.ok(atSeam || (visible>=a-1e-5 && visible<=b+1e-5),'Wrong probe pair at '+distance);
+  assert.ok(Math.abs(blend-(atSeam?1:t*t*(3-2*t)))<1e-5,'Incorrect interpolation at '+distance);
   assert.equal(last,(first+1)%count);
   const state=Array(count).fill(0);
   state[first]=1-blend;
@@ -48,11 +54,16 @@ function sample(distance){
   return state;
 }
 let maxJump=0,previous;
-for(let d=0;d<circuit.length+2;d+=.5){
+// A grid start crosses the line with a nonzero segment hint. Include
+// multiple laps and travel backwards across the seam before testing seeks.
+const start=circuit.grid.at(-1).progress;
+for(let d=start;d<2*circuit.length+600;d+=.5){
   const w=sample(d);
   if(previous)maxJump=Math.max(maxJump,...w.map((x,i)=>Math.abs(x-previous[i])));
   previous=w;
 }
+for(let d=500;d>-circuit.length-300;d-=2)sample(d);
+for(const d of [0,3800,210,-190,340,2*circuit.length+270])sample(d);
 assert.ok(maxJump<.01,'Probe blend jumped by more than one percentage point in half a metre');
 for(let i=count-1;i>=0;i--){
   const d=locations[i];
