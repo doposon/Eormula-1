@@ -1,4 +1,4 @@
-import {createRain} from './lab-rain.mjs?v=9';
+import {createRain} from './lab-rain.mjs?v=10';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
@@ -2050,9 +2050,13 @@ function renderWeather(vp,eye,dt){
  const kmh=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
  const scale=selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:
    selectedTrack==='oval'?1:SILVERSTONE_MOTION_SCALE;
- const speed=stationary?0:carSpeed*motionMultiplier(kmh)*scale;
+ const speed=carSpeed*motionMultiplier(kmh)*scale;
  drawRain??=createRain(gl,shader);
- drawRain(vp,eye,rainClock,amount,speed,travelHeading,labMode||gameStarted||!!replayView);
+ drawRain(vp,eye,rainClock,amount,stationary?0:speed,travelHeading,{
+   showLens:labMode||gameStarted||!!replayView,
+   seekable:labMode||!!replayView,
+   airflow:Math.min(1.2,kmh/265)
+ });
  gl.useProgram(prog);
 }
 

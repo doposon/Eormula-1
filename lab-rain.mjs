@@ -75,22 +75,19 @@ void main(){
   float r2=dot(p,p);
   if(r2>1.)discard;
   vec2 normal=vec2(axis.y,-axis.x)*p.x+axis*p.y;
-  float dome=sqrt(max(.001,1.-r2));
+  // Gradient of a smooth cap, flattening into the dry glass at the rim.
+  vec2 slope=normal*(1.-r2);
   vec2 uv=gl_FragCoord.xy/size;
-  vec2 lens=uv-(normal*(1.32+.62*dome)+vec2(.04,.30))*optics.z/size;
-  vec2 blur=vec2(.45+.14*optics.z)/size;
+  vec2 lens=uv-slope*1.92*optics.z/size;
+  vec2 blur=vec2(.55+.21*optics.z)/size;
   vec3 color=texture2D(scene,lens).rgb*.36;
   color+=.16*(texture2D(scene,lens+blur).rgb+texture2D(scene,lens-blur).rgb+
               texture2D(scene,lens+vec2(blur.x,-blur.y)).rgb+
               texture2D(scene,lens+vec2(-blur.x,blur.y)).rgb);
-  float edge=smoothstep(.12,.84,r2);
-  float sky=clamp(.48+uv.y*.52,.0,1.);
-  vec3 light=vec3(.79,.89,.96)*sky;
-  float glint=pow(max(0.,dot(vec3(normal,dome),normalize(vec3(-.36,.64,.67)))),35.);
-  float caustic=smoothstep(.18,.84,-normal.y)*edge;
-  color*=1.-.27*edge;
-  color+=light*(.018+.43*glint+.28*caustic);
-  gl_FragColor=vec4(color,optics.x*(1.-smoothstep(.42,1.,r2)));
+  // Let the scene supply the light. Avoid a painted glint on uniform skies.
+  float coverage=1.-smoothstep(.04,1.,r2);
+  color*=1.-.055*slope.y;
+  gl_FragColor=vec4(color,optics.x*coverage);
 }`;
 
 const maxParticles=5600;
@@ -148,7 +145,15 @@ export function createRain(gl,shader){
   }
   const scene=gl.createTexture();
   let width=0,height=0;
-  function drawWater(w,h,time,amount,airflow){
+  // Store travel in screen heights. Braking changes the next displacement
+  // without pulling an already moving drop back to its spawn point.
+  const lastRun=new Float64Array(maxBeads);
+  const windTravel=new Float64Array(maxBeads);
+  const lastSeed=new Float64Array(maxBeads);
+  let lastTime=-Infinity;
+  function drawWater(w,h,time,amount,airflow,seekable){
+    const continuous=!seekable && time>=lastTime && time-lastTime<.2;
+    lastTime=time;
     const scale=Math.min(w/1.5,h)/820;
     cursor=0;
     const count=Math.min(maxBeads,Math.round((12+98*amount)*w/h));
@@ -159,31 +164,41 @@ export function createRain(gl,shader){
       const life=age-Math.floor(age);
       const x=random(seed+1),y=random(seed+2);
       const bulk=random(seed+3)**3;
-      const radius=Math.max(1.25,(2.1+bulk*(9+4*amount))*scale);
+      const radius=Math.max(1.1,(1.9+bulk*(7+3.2*amount))*scale);
       const phase=random(seed+4)*6.28;
       const slide=Math.max(0,life-.24-.23*random(seed+5));
-      const run=slide*slide*(.05+.95*bulk)*h;
-      // Airflow sweeps water outwards from the sight line. Gravity dominates
-      // at rest. Vary pinning time and leave tiny beads behind moving drops.
-      const vx=(x-.5)*airflow*2.6+.09*Math.sin(phase);
-      const vy=-.56+airflow*(.52+(y-.44)*1.42);
-      const length=Math.max(.001,Math.hypot(vx,vy));
-      const dx=vx/length,dy=vy/length;
-      const px=x*w+run*vx+Math.sin(phase+run*.058)*Math.min(radius*.42,run*.15);
-      const py=y*h+run*vy;
+      const run=slide*slide*(.09+.91*bulk);
+      const upper=Math.min(1,Math.max(0,(y-.45)/.42));
+      const outward=(x-.5)*(2.6+2.4*upper)+.24*upper*Math.tanh((x-.5)*14);
+      const wind=continuous && lastSeed[i]===seed
+        ? windTravel[i]+Math.max(0,run-lastRun[i])*airflow
+        : run*airflow;
+      lastSeed[i]=seed;
+      lastRun[i]=run;
+      windTravel[i]=wind;
+      const drift=.09*Math.sin(phase)+upper*.14*Math.tanh((x-.5)*14);
+      const lift=.52+(y-.44)*1.42;
+      const vx=outward*airflow+drift,vy=-.56+airflow*lift;
+      const length=Math.hypot(vx,vy);
+      const dx=length>.001?vx/length:0,dy=length>.001?vy/length:-1;
+      const wobble=Math.sin(phase+run*h*.058)*Math.min(radius*.32,run*h*.15);
+      const tx=h*(wind*outward+run*drift),ty=h*(wind*lift-.56*run);
+      const px=x*w+tx+wobble,py=y*h+ty;
+      const travel=Math.hypot(tx,ty);
       if(px<-radius*2||py<-radius*2||px>w+radius*2||py>h+radius*2)continue;
       const center=Math.hypot((px/w-.5)*1.55,py/h-.56);
       const focus=Math.min(1,.22+center*3.5);
       const fade=Math.min(1,life*18,(1-life)*6)*focus;
       const stretch=1+.13*Math.sin(phase)+Math.min(.8,slide*length*bulk*2.1);
-      const alpha=fade*(.52+.31*bulk);
+      const alpha=fade*(.38+.21*bulk);
       add(px,py,radius,radius*stretch,dx,dy,alpha,phase);
-      if(run*length>radius*2.5 && bulk>.28){
-        const trail=Math.min(run*length,radius*6);
-        add(px-dx*trail*.5,py-dy*trail*.5,radius*.39,trail*.55,dx,dy,alpha*.29,phase);
+      if(travel>radius*2.5 && bulk>.28){
+        // Residue follows the path already covered, even under hard braking.
+        const trail=Math.min(travel,radius*6),ux=tx/travel,uy=ty/travel;
+        add(px-ux*trail*.5,py-uy*trail*.5,radius*.39,trail*.55,ux,uy,alpha*.29,phase);
         for(let j=1;j<=2;j++){
           const offset=trail*(.48+j*.34);
-          add(px-dx*offset,py-dy*offset,radius*.26,radius*.33,dx,dy,alpha*.61,phase+j);
+          add(px-ux*offset,py-uy*offset,radius*.26,radius*.33,ux,uy,alpha*.61,phase+j);
         }
       }
     }
@@ -210,7 +225,7 @@ export function createRain(gl,shader){
     gl.drawArrays(gl.TRIANGLES,0,cursor/10);
     gl.enable(gl.DEPTH_TEST);
   }
-  return (vp,eye,time,amount,speed,heading,showLens)=>{
+  return (vp,eye,time,amount,speed,heading,{showLens,seekable,airflow})=>{
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.CULL_FACE);
@@ -229,7 +244,7 @@ export function createRain(gl,shader){
     attribute(streak,'particle',4,6,0);
     attribute(streak,'corner',2,6,4);
     gl.drawArrays(gl.TRIANGLES,0,6*Math.round(maxParticles*amount));
-    if(showLens)drawWater(w,h,time,amount,Math.min(1,Math.abs(speed)/70));
+    if(showLens)drawWater(w,h,time,amount,airflow,seekable);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   };
