@@ -9,7 +9,7 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=9';
+  frame.src='./silverstone-race.html?graphicsLab=11';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -42,7 +42,7 @@ window.addEventListener('resize',()=>{
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
- const url=new URL('./silverstone-race.html?v=lab9',location.href);
+ const url=new URL('./silverstone-race.html?v=lab11',location.href);
  for(const key of ['paintReflection','lightContrast','motionBlur']){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';

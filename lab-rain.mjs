@@ -78,20 +78,22 @@ void main(){
   // Gradient of a smooth cap, flattening into the dry glass at the rim.
   vec2 slope=normal*(1.-r2);
   vec2 uv=gl_FragCoord.xy/size;
-  vec2 lens=uv-slope*1.92*optics.z/size;
+  // Slightly offset the focal point so even a level horizon bends in a drop.
+  vec2 lens=uv-(slope*3.15+vec2(0.,.18)*(1.-r2))*optics.z/size;
   vec2 blur=vec2(.55+.21*optics.z)/size;
   vec3 color=texture2D(scene,lens).rgb*.36;
   color+=.16*(texture2D(scene,lens+blur).rgb+texture2D(scene,lens-blur).rgb+
               texture2D(scene,lens+vec2(blur.x,-blur.y)).rgb+
               texture2D(scene,lens+vec2(-blur.x,blur.y)).rgb);
   // Let the scene supply the light. Avoid a painted glint on uniform skies.
-  float coverage=1.-smoothstep(.04,1.,r2);
-  color*=1.-.055*slope.y;
+  float coverage=1.-smoothstep(.13,1.,r2);
+  float body=smoothstep(2.,11.,optics.z*820./size.y);
+  color*=1.-mix(.21,.48,body)*slope.y-.032*(1.-r2);
   gl_FragColor=vec4(color,optics.x*coverage);
 }`;
 
 const maxParticles=5600;
-const maxBeads=240;
+const maxBeads=320;
 const corners=[-1,-1,1,-1,1,1,-1,-1,1,1,-1,1];
 function random(n){
   const value=Math.sin(n*127.1+311.7)*43758.5453;
@@ -156,15 +158,26 @@ export function createRain(gl,shader){
     lastTime=time;
     const scale=Math.min(w/1.5,h)/820;
     cursor=0;
-    const count=Math.min(maxBeads,Math.round((12+98*amount)*w/h));
+    // Reserve part of the budget for medium and large drops away from the
+    // driving line. Interleave them so changing rain intensity keeps old seeds.
+    const count=Math.min(maxBeads,Math.round((12+98*amount)*w/h*1.2));
     for(let i=0;i<count;i++){
       const period=2.4+random(i+80)*6;
       const age=time/period+random(i+130);
       const seed=13*i+Math.floor(age)*7907;
       const life=age-Math.floor(age);
-      const x=random(seed+1),y=random(seed+2);
-      const bulk=random(seed+3)**3;
-      const radius=Math.max(1.1,(1.9+bulk*(7+3.2*amount))*scale);
+      const outer=i%6===5;
+      let x=random(seed+1),y=random(seed+2);
+      if(outer){
+        if(random(seed+6)<.45)y=.73+.24*y;
+        else{
+          x=x<.5 ? .03+.48*x : .97-.48*(1-x);
+          y=.12+.70*y;
+        }
+      }
+      const sizeSeed=random(seed+3);
+      const bulk=outer ? .45+.55*sizeSeed : sizeSeed**3;
+      const radius=Math.max(1.1,(1.9+bulk*(7+3.2*amount))*scale*(outer?1.16:1));
       const phase=random(seed+4)*6.28;
       const slide=Math.max(0,life-.24-.23*random(seed+5));
       const run=slide*slide*(.09+.91*bulk);
@@ -187,10 +200,10 @@ export function createRain(gl,shader){
       const travel=Math.hypot(tx,ty);
       if(px<-radius*2||py<-radius*2||px>w+radius*2||py>h+radius*2)continue;
       const center=Math.hypot((px/w-.5)*1.55,py/h-.56);
-      const focus=Math.min(1,.22+center*3.5);
+      const focus=Math.min(1,.15+center*3.1);
       const fade=Math.min(1,life*18,(1-life)*6)*focus;
       const stretch=1+.13*Math.sin(phase)+Math.min(.8,slide*length*bulk*2.1);
-      const alpha=fade*(.38+.21*bulk);
+      const alpha=fade*(.42+.31*bulk);
       add(px,py,radius,radius*stretch,dx,dy,alpha,phase);
       if(travel>radius*2.5 && bulk>.28){
         // Residue follows the path already covered, even under hard braking.

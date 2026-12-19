@@ -1,4 +1,4 @@
-import {createRain} from './lab-rain.mjs?v=10';
+import {createRain} from './lab-rain.mjs?v=11';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
