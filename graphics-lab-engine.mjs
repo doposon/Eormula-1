@@ -2,7 +2,7 @@ export const orbitHome={orbitYaw:-.72,orbitPitch:.66,orbitDistance:15};
 export const ranges={motionBlur:[0,1],paintReflection:[0,2],lightContrast:[0,1.6],speed:[0,340],orbitYaw:[-Math.PI,Math.PI],orbitPitch:[.025,1.54],orbitDistance:[2.9,55]};
 const defaults = {...orbitHome,motionBlur:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:.55,paintReflection:1,lightContrast:1,lighting:true,selfShadow:true,occlusion:true,lod:true,reflections:true,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:true,shadow:true,rain:true};
 const choices = {fixture:['grid','corner'],camera:['chase','cockpit','halo','frontwing','rear','orbit','broadcast'],weather:['sunny','cloudy','light','medium','heavy'],sun:[0,1,2],scale:[.5,.75,1]};
-export function installLab(gl,canvas,lens,paint){
+export function installLab(gl,canvas,paint){
   let options={...defaults},tick=0,calls=0,triangles=0,last={};
   for(const method of ['drawArrays','drawElements']){
     const original=gl[method].bind(gl);
@@ -43,7 +43,6 @@ export function installLab(gl,canvas,lens,paint){
     copy.width=canvas.width;copy.height=canvas.height;
     const ctx=copy.getContext('2d');
     ctx.drawImage(canvas,0,0);
-    if(options.rain && lens.width && lens.height && lens.style.display!=='none')ctx.drawImage(lens,0,0,copy.width,copy.height);
     return {metrics,png:copy.toDataURL('image/png')};
   }
   return {configure,seek,step:(count=1)=>seek(tick+count),renderOnce,capture,metrics:()=>structuredClone(last)};

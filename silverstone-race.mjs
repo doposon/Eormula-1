@@ -1,3 +1,4 @@
+import {createRain} from './lab-rain.mjs?v=9';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
@@ -2038,57 +2039,21 @@ function weatherFragment(source){
  float fog=(1.0-exp(-max(0.0,1.0/gl_FragCoord.w-25.0)*r*.0025));
  gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0-uWeather.x*.13-r*.16),vec3(.56,.62,.67),min(.83,fog));}`);
 }
-// Two vertices per streak, one static buffer; motion is calculated entirely on GPU.
-const rainVs=`attribute vec4 aDrop;uniform mat4 uRainVP;uniform vec3 uRainEye;uniform float uRainTime;uniform mediump float uRainAmount;
-void main(){float y=mod(aDrop.y-uRainTime*(14.0+uRainAmount*12.0),32.0)-8.0;
- vec3 p=uRainEye+vec3(aDrop.x,y,aDrop.z);p+=vec3(-.18,1.0,.08)*aDrop.w*(.45+uRainAmount*.65);
- gl_Position=uRainVP*vec4(p,1.0);}`;
-const rainFs=`precision mediump float;uniform mediump float uRainAmount;void main(){gl_FragColor=vec4(.73,.84,.92,.25+uRainAmount*.22);}`;
-const rainProg=gl.createProgram();gl.attachShader(rainProg,shader(gl.VERTEX_SHADER,rainVs));gl.attachShader(rainProg,shader(gl.FRAGMENT_SHADER,rainFs));gl.linkProgram(rainProg);
-if(!gl.getProgramParameter(rainProg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(rainProg));
-const rainLoc={drop:gl.getAttribLocation(rainProg,'aDrop'),vp:gl.getUniformLocation(rainProg,'uRainVP'),eye:gl.getUniformLocation(rainProg,'uRainEye'),time:gl.getUniformLocation(rainProg,'uRainTime'),amount:gl.getUniformLocation(rainProg,'uRainAmount')};
-const rainBuffer=gl.createBuffer(),rainData=new Float32Array(1600*8);
-let labRainSeed=731;
-const rainRandom=labMode?()=>((labRainSeed=(Math.imul(labRainSeed,1664525)+1013904223)>>>0)/4294967296):Math.random;
-for(let i=0;i<1600;i++){const x=rainRandom()*70-35,y=rainRandom()*32,z=rainRandom()*70-35;rainData.set([x,y,z,0,x,y,z,1],i*8);}
-gl.bindBuffer(gl.ARRAY_BUFFER,rainBuffer);gl.bufferData(gl.ARRAY_BUFFER,rainData,gl.STATIC_DRAW);
-// Small cached lens sprites: no full-screen blur, readback or per-drop DOM nodes.
-const lensRain=document.createElement('canvas');lensRain.id='lensRain';lensRain.setAttribute('aria-hidden','true');lensRain.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;display:none';document.body.append(lensRain);
-const lensCtx=lensRain.getContext('2d'),dropSprite=document.createElement('canvas');dropSprite.width=64;dropSprite.height=96;
-{
- const c=dropSprite.getContext('2d');c.translate(32,48);c.scale(1,1.4);
- let g=c.createRadialGradient(-5,-8,1,0,0,21);g.addColorStop(0,'rgba(220,239,250,.03)');g.addColorStop(.65,'rgba(120,155,170,.02)');g.addColorStop(.88,'rgba(15,30,42,.26)');g.addColorStop(1,'rgba(160,205,225,0)');c.fillStyle=g;c.beginPath();c.ellipse(0,0,23,24,0,0,Math.PI*2);c.fill();
- c.lineWidth=1.1;c.strokeStyle='rgba(225,246,255,.65)';c.beginPath();c.ellipse(0,0,19,21,-.2,3.55,4.95);c.stroke();c.strokeStyle='rgba(220,243,255,.3)';c.beginPath();c.ellipse(0,0,19,21,-.2,.45,1.4);c.stroke();
- g=c.createRadialGradient(-7,-13,0,-7,-13,5);g.addColorStop(0,'rgba(255,255,255,.8)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(-13,-19,12,12);
-}
-function lensRandom(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);}
-function renderLensRain(amount){
- if(!amount||!gameStarted&&!replayView){lensRain.style.display='none';return;}lensRain.style.display='block';
- const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio||1,1.5);if(lensRain.width!==Math.round(w*dpr)||lensRain.height!==Math.round(h*dpr)){lensRain.width=Math.round(w*dpr);lensRain.height=Math.round(h*dpr);}
- const c=lensCtx;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const count=Math.round(12+72*amount),speed=Math.min(1,Math.abs(carSpeed)/MAX_WORLD_SPEED);
- for(let i=0;i<count;i++){
-  const duration=5+lensRandom(i+1)*9,age=rainClock/duration+lensRandom(i+180),cycle=Math.floor(age),life=age-cycle,seed=i+cycle*137;
-  const slide=Math.pow(Math.max(0,life-.25)/.75,2),x=lensRandom(seed+21)*w+Math.sin(i)*slide*(15+speed*55),y=lensRandom(seed+54)*h+slide*h*.55;
-  const size=7+lensRandom(seed+87)*17,fade=Math.min(1,life*12,(1-life)*8);
-  c.globalAlpha=fade*(.55+.35*amount);
-  if(slide>.02){c.strokeStyle='rgba(193,220,232,.12)';c.lineWidth=Math.max(1,size*.12);c.beginPath();c.moveTo(x,y-size);c.quadraticCurveTo(x-3,y-size-20,x-slide*8,y-size-55*slide);c.stroke();}
-  c.drawImage(dropSprite,x-size/2,y-size*.75,size,size*1.5);
- }
- c.globalAlpha=1;
-}
-
 let rainClock=0;
+let drawRain;
 function renderWeather(vp,eye,dt){
- const r=WEATHER[weatherKey].rain;if(!r){renderLensRain(0);return;}
+ const amount=WEATHER[weatherKey].rain;
+ if(!amount || cameraMode==='track')return;
  if(replayView)rainClock=replayView.time/1000;
  else if(!gamePaused&&!resumeCountdownActive)rainClock+=dt;
- renderLensRain(r);
- gl.useProgram(rainProg);gl.uniformMatrix4fv(rainLoc.vp,false,vp);gl.uniform3fv(rainLoc.eye,eye);gl.uniform1f(rainLoc.time,rainClock);gl.uniform1f(rainLoc.amount,r);
- gl.bindBuffer(gl.ARRAY_BUFFER,rainBuffer);gl.enableVertexAttribArray(rainLoc.drop);gl.vertexAttribPointer(rainLoc.drop,4,gl.FLOAT,false,0,0);
- gl.disable(gl.STENCIL_TEST);gl.enable(gl.DEPTH_TEST);gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
- gl.drawArrays(gl.LINES,0,Math.round((180+1420*r)/2)*4);
- gl.depthMask(true);gl.disable(gl.BLEND);gl.useProgram(prog);
+ const stationary=labMode && window.labBroadcast;
+ const kmh=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
+ const scale=selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:
+   selectedTrack==='oval'?1:SILVERSTONE_MOTION_SCALE;
+ const speed=stationary?0:carSpeed*motionMultiplier(kmh)*scale;
+ drawRain??=createRain(gl,shader);
+ drawRain(vp,eye,rainClock,amount,speed,travelHeading,labMode||gameStarted||!!replayView);
+ gl.useProgram(prog);
 }
 
 // Atmospheric sky: world-locked clouds over a pale-blue gradient.
@@ -5094,7 +5059,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=7');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=9');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
@@ -5103,7 +5068,7 @@ if(labMode){
    carShadows.draw(vp,grandPrix.field,labOptions.field,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,labOptions.shadow);
    gl.useProgram(prog);
   }
-  return installLab(gl,canvas,lensRain,(options,tick)=>{
+  return installLab(gl,canvas,(options,tick)=>{
    labOptions=options;
    const travel=silverstoneGroundSpeed(options.speed)*tick/50;
    const startDistance=options.fixture==='corner'?480:0;
@@ -5132,7 +5097,7 @@ if(labMode){
    renderRealCarShadows=options.lighting
     ? (options.shadow||options.selfShadow?fieldShadows:skip)
     : (options.shadow?renderPasses.shadow:skip);
-   renderWeather=options.rain?renderPasses.rain:()=>renderLensRain(0);
+   renderWeather=options.rain?renderPasses.rain:skip;
    rainClock=tick/50;
    draw(tick*20,0);
   });
