@@ -109,7 +109,7 @@ function createLightMap(gl, bytes) {
   return texture;
 }
 
-function makeGrain(gl) {
+export function aggregateBytes() {
   // A repeatable, mip-filtered aggregate texture anchored to the circuit.
   let seed = 8221;
   const bytes = new Uint8Array(256*256*4);
@@ -117,6 +117,10 @@ function makeGrain(gl) {
     seed = (Math.imul(seed,1664525)+1013904223)>>>0;
     bytes[i] = seed>>>24;
   }
+  return bytes;
+}
+function makeGrain(gl) {
+  const bytes=aggregateBytes();
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);

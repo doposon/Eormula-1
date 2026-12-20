@@ -1,6 +1,8 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=9';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=13';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
+const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',
+ sprayDensity:'水雾浓度',spraySpread:'横向扩散',sprayHeight:'扬水高度',sprayLife:'留存时间'};
 const specs=[
  ['fixture','场景',{grid:'发车格',corner:'首弯'}],['camera','机位',{chase:'追尾',cockpit:'驾驶舱',halo:'T-Cam',broadcast:'赛道旁转播',orbit:'环绕 · Orbit Car',frontwing:'前翼',rear:'后视'}],
  ['weather','天气',{sunny:'晴',cloudy:'多云',light:'微雨',medium:'中雨',heavy:'大雨'}],['sun','太阳',['正午','下午','傍晚']],['scale','分辨率',{'.5':'50%','.75':'75%','1':'100%'}]
@@ -9,7 +11,7 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=12';
+  frame.src='./silverstone-race.html?graphicsLab=13';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -42,8 +44,9 @@ window.addEventListener('resize',()=>{
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
- const url=new URL('./silverstone-race.html?v=lab12',location.href);
- for(const key of ['paintReflection','lightContrast','motionBlur']){
+ const url=new URL('./silverstone-race.html?v=lab13',location.href);
+ url.searchParams.set('spray',+m.options.spray);
+ for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
   url.searchParams.set(key,m.options[key]);
@@ -66,10 +69,13 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒']]){
+for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒'],['spray','扬水']]){
  const el=document.createElement('input');el.type='checkbox';el.checked=true;control(key,name,el,x=>x.checked);
 }
-for(const [key,title] of [['paintReflection','整车反光'],['lightContrast','明暗对比'],['motionBlur','动态模糊']]){
+const panel=document.createElement('details');
+panel.id='sprayPanel';
+panel.innerHTML='<summary>扬水调节</summary><p>雨天行驶时生效。点击「大雨扬水」预览，播放可查看尾流。进入游戏会带上这组设置。</p>';
+for(const [key,title] of Object.entries(tuning)){
  const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
  label.className='tuning';value.id=key+'Value';value.htmlFor.add(key);
  Object.assign(slider,{id:key,type:'range',min:ranges[key][0],max:ranges[key][1],step:.05,value:key==='motionBlur'?.55:1});
@@ -80,8 +86,9 @@ for(const [key,title] of [['paintReflection','整车反光'],['lightContrast','�
   if(!next)next=requestAnimationFrame(()=>{next=0;show(api.configure({[key]:requested}));});
  };
  if(key==='motionBlur')label.title='银石车载、追尾和环绕机位，车速超过 60 km/h 开始生效。0% 关闭。';
- label.append(title,value,slider);controls.append(label);
+ label.append(title,value,slider);(key.startsWith('spray')?panel:controls).append(label);
 }
+controls.append(panel);
 let request;
 function pause(){if(pending)show(applyOrbit());playing=false;cancelAnimationFrame(request);$('play').textContent='播放';intervals=[];lastTime=null;}
 function animate(now){
@@ -129,6 +136,17 @@ function resetOrbit(){
  show(api.configure(orbitHome));
 }
 $('home').onclick=resetOrbit;
+$('wetRun').onclick=()=>{
+ pause();pointers.clear();
+ const shot={fixture:'corner',camera:'orbit',weather:'heavy',speed:235,field:false,spray:true,
+   orbitYaw:2.36,orbitPitch:.25,orbitDistance:5.45};
+ for(const key of ['fixture','camera','weather','speed'])$(key).value=shot[key];
+ $('field').checked=false;$('spray').checked=true;
+ if(api.metrics().options.sprayDensity===0)shot.sprayDensity=1;
+ panel.open=true;
+ $('mix').value=0;$('overlay').hidden=true;
+ api.configure(shot);show(api.seek(0));
+};
 $('tail').onclick=()=>{
  pause();pointers.clear();
  $('fixture').value='grid';$('camera').value='orbit';

@@ -238,7 +238,7 @@ export function createRain(gl,shader){
     gl.drawArrays(gl.TRIANGLES,0,cursor/10);
     gl.enable(gl.DEPTH_TEST);
   }
-  return (vp,eye,time,amount,speed,heading,{showLens,seekable,airflow})=>{
+  return (vp,eye,time,amount,speed,heading,{showLens,seekable,airflow,wake=0})=>{
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.CULL_FACE);
@@ -257,7 +257,7 @@ export function createRain(gl,shader){
     attribute(streak,'particle',4,6,0);
     attribute(streak,'corner',2,6,4);
     gl.drawArrays(gl.TRIANGLES,0,6*Math.round(maxParticles*amount));
-    if(showLens)drawWater(w,h,time,amount,airflow,seekable);
+    if(showLens)drawWater(w,h,time,amount+.46*wake,airflow,seekable);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   };

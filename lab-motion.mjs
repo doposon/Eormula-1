@@ -12,12 +12,13 @@ export function createTrackBlur(gl,shader){
     precision highp float;
     uniform sampler2D scene;
     uniform vec3 deltaClip;
+    uniform float depthScale;
     uniform vec2 size;
     varying highp vec2 uv;
     void main(){
       vec4 center=texture2D(scene,uv);
-      // a = viewDepth/(viewDepth+3); sky and the far plane approach 1.
-      float invZ=(1.-center.a)/max(3.*center.a,.5);
+      // The spray pass gives mid-distance depths more precision.
+      float invZ=(1.-center.a)/max(depthScale*center.a,.5);
       vec2 flow=.5*((uv*2.-1.)*deltaClip.z-deltaClip.xy)*invZ;
       float pixels=length(flow*size);
       if(pixels<.75){gl_FragColor=vec4(center.rgb,1.);return;}
@@ -42,6 +43,7 @@ export function createTrackBlur(gl,shader){
   const pos=gl.getAttribLocation(program,'pos');
   const size=gl.getUniformLocation(program,'size');
   const delta=gl.getUniformLocation(program,'deltaClip');
+  const scale=gl.getUniformLocation(program,'depthScale');
   const sampler=gl.getUniformLocation(program,'scene');
   const triangle=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,triangle);
@@ -54,7 +56,7 @@ export function createTrackBlur(gl,shader){
   gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
   gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   let width=0,height=0;
-  return (vp,heading,travel)=>{
+  return (vp,heading,travel,depthScale=3)=>{
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(target,tex);
@@ -67,6 +69,7 @@ export function createTrackBlur(gl,shader){
     gl.disable(gl.STENCIL_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
     gl.useProgram(program);
     const x=travel*Math.cos(heading),z=travel*Math.sin(heading);
+    gl.uniform1f(scale,depthScale);
     gl.uniform3f(delta,vp[0]*x+vp[8]*z,vp[1]*x+vp[9]*z,vp[3]*x+vp[11]*z);
     gl.uniform2f(size,w,h);
     gl.uniform1i(sampler,0);

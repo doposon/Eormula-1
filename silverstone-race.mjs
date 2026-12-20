@@ -1,4 +1,4 @@
-import {createRain} from './lab-rain.mjs?v=11';
+import {createRain} from './lab-rain.mjs?v=13';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
@@ -1612,7 +1612,10 @@ function finishSetting(name,max,fallback=1){
  return raw&&Number.isFinite(+raw)?Math.min(max,Math.max(0,+raw)):fallback;
 }
 const defaultBlur=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:.55;
-const liveOptions={motionBlur:finishSetting('motionBlur',1,defaultBlur),paintReflection:finishSetting('paintReflection',2),lightContrast:finishSetting('lightContrast',1.6),lighting:true,lod:true,shadow:true,selfShadow:true,occlusion:true,reflections:true,field:true,sun:1};
+// Trial only: the Lab link opts into spray. Direct game launches keep their defaults.
+const liveOptions={spray:finishSetting('spray',1,0)>0,sprayDensity:finishSetting('sprayDensity',2),
+ sprayHeight:Math.max(.4,finishSetting('sprayHeight',2)),spraySpread:Math.max(.4,finishSetting('spraySpread',2)),sprayLife:Math.max(.4,finishSetting('sprayLife',2)),
+ motionBlur:finishSetting('motionBlur',1,defaultBlur),paintReflection:finishSetting('paintReflection',2),lightContrast:finishSetting('lightContrast',1.6),lighting:true,lod:true,shadow:true,selfShadow:true,occlusion:true,reflections:true,field:true,sun:1};
 const motionControl=document.createElement('label');
 motionControl.className='weather-control motion-control';
 const blurSlider=document.createElement('input'),blurValue=document.createElement('output');
@@ -1824,6 +1827,7 @@ varying highp vec4 vReceiver;
 varying float vFinishMask;
 varying highp vec3 vWorld;
 uniform sampler2D uCarTexture;
+uniform bool uSprayDepth;
 uniform float uCarAlphaMode;
 uniform float uCarAlphaCutoff;
 uniform vec4 uCarBaseColor;
@@ -1932,10 +1936,11 @@ void main(){
   radiance*=(peak-excess+excess/(1.+excess/.32))/max(peak,.00001);
   rgb=air(sqrt(max(radiance,vec3(0.))),vWorld);
  }
- gl_FragColor=vec4(rgb,t.a);
+ gl_FragColor=vec4(rgb,(uSprayDepth && uCarAlphaMode<1.5)?1./(1.+18.*gl_FragCoord.w):t.a);
 }`;
 const carProg=gl.createProgram();gl.attachShader(carProg,shader(gl.VERTEX_SHADER,carVs));gl.attachShader(carProg,shader(gl.FRAGMENT_SHADER,weatherFragment(carFs)));gl.linkProgram(carProg);if(!gl.getProgramParameter(carProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(carProg));
 const carLoc={pos:gl.getAttribLocation(carProg,'aCarPos'),normal:gl.getAttribLocation(carProg,'aCarNormal'),uv:gl.getAttribLocation(carProg,'aCarUV'),vp:gl.getUniformLocation(carProg,'uCarVP'),position:gl.getUniformLocation(carProg,'uCarPosition'),heading:gl.getUniformLocation(carProg,'uCarHeading'),camera:gl.getUniformLocation(carProg,'uCarCameraPosition'),gloss:gl.getUniformLocation(carProg,'uCarGloss'),sun:gl.getUniformLocation(carProg,'uCarSunDir'),alphaMode:gl.getUniformLocation(carProg,'uCarAlphaMode'),alphaCutoff:gl.getUniformLocation(carProg,'uCarAlphaCutoff'),baseColor:gl.getUniformLocation(carProg,'uCarBaseColor'),group:gl.getUniformLocation(carProg,'uWheelGroup'),center:gl.getUniformLocation(carProg,'uWheelCenter'),axis:gl.getUniformLocation(carProg,'uWheelAxis'),spin:gl.getUniformLocation(carProg,'uWheelSpin'),steer:gl.getUniformLocation(carProg,'uFrontWheelSteer'),front:gl.getUniformLocation(carProg,'uIsFront'),bodyRoll:gl.getUniformLocation(carProg,'uBodyRoll'),bodyPitch:gl.getUniformLocation(carProg,'uBodyPitch'),wheelLift:gl.getUniformLocation(carProg,'uWheelLift'),uvFlipMode:gl.getUniformLocation(carProg,'uCarUVFlipMode'),texture:gl.getUniformLocation(carProg,'uCarTexture')};
+const sprayDepth=gl.getUniformLocation(carProg,'uSprayDepth');
 const skyLocCar=gl.getAttribLocation(carProg,'aSky');
 gl.useProgram(carProg);
 gl.uniform2f(gl.getUniformLocation(carProg,'uFinish'),1,1);
@@ -2043,7 +2048,7 @@ function weatherFragment(source){
  gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0-uWeather.x*.13-r*.16),vec3(.56,.62,.67),min(.83,fog));}`);
 }
 let rainClock=0;
-let drawRain;
+let drawRain,sprayPass,labSprayPose,labOffset,wakeWater=0;
 function renderWeather(vp,eye,dt){
  const amount=WEATHER[weatherKey].rain;
  if(!amount || cameraMode==='track')return;
@@ -2058,7 +2063,7 @@ function renderWeather(vp,eye,dt){
  drawRain(vp,eye,rainClock,amount,stationary?0:speed,travelHeading,{
    showLens:labMode||gameStarted||!!replayView,
    seekable:labMode||!!replayView,
-   airflow:Math.min(1.2,kmh/265)
+   airflow:Math.min(1.2,kmh/265),wake:wakeWater
  });
  gl.useProgram(prog);
 }
@@ -3119,7 +3124,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  }
  // Pack view-space depth only during the track pass. The full-screen
  // resolve restores opaque alpha before cars and overlays are drawn.
- float alpha=uVelocityDepth>.5?1./(1.+3.*gl_FragCoord.w):1.;
+ float alpha=uVelocityDepth>.5?1./(1.+uVelocityDepth*gl_FragCoord.w):1.;
  gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:alpha);}`;
 const silverstoneProg=gl.createProgram();
 gl.attachShader(silverstoneProg,shader(gl.VERTEX_SHADER,silverstoneVs));
@@ -3483,7 +3488,7 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
     gl.uniform3fv(carLoc.axis,asset.wheelAxes?.[group]||[0,0,1]);gl.uniform1f(carLoc.group,group);gl.uniform3fv(carLoc.center,center);gl.uniform1f(carLoc.front,group===1||group===2?1:0);
     gl.uniform1f(carLoc.spin,asset.team==='redbull'?-spin:spin);gl.uniform1f(carLoc.steer,steer);
     gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&group?activeCarSuspension.wheels[group-1]*.45:0);
-    const alphaMode=batch.alphaMode==='BLEND'?2:(batch.alphaMode==='MASK'?1:0);gl.uniform1f(carLoc.alphaMode,alphaMode);gl.uniform1f(carLoc.alphaCutoff,batch.alphaCutoff==null?0.5:batch.alphaCutoff);const factor=batch.baseColorFactor||[1,1,1,1];gl.uniform4f(carLoc.baseColor,factor[0],factor[1],factor[2],factor[3]);if(alphaMode===2){gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
+    const alphaMode=batch.alphaMode==='BLEND'?2:(batch.alphaMode==='MASK'?1:0);gl.uniform1f(carLoc.alphaMode,alphaMode);gl.uniform1f(carLoc.alphaCutoff,batch.alphaCutoff==null?0.5:batch.alphaCutoff);const factor=batch.baseColorFactor||[1,1,1,1];gl.uniform4f(carLoc.baseColor,factor[0],factor[1],factor[2],factor[3]);if(alphaMode===2){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
     gl.bindTexture(gl.TEXTURE_2D,tex||asset.tex);
    bindCarSurface(batch);
    gl.bindBuffer(gl.ARRAY_BUFFER,batch.pb);gl.enableVertexAttribArray(carLoc.pos);gl.vertexAttribPointer(carLoc.pos,3,gl.FLOAT,false,0,0);
@@ -4080,7 +4085,7 @@ function setCameraView(mode){
 function syncCameraChoice(){document.querySelectorAll('.camera-choice').forEach(b=>{const active=b.dataset.view===cameraMode;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});}
 function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCameraView(CAMERA_SEQUENCE[(idx+1)%CAMERA_SEQUENCE.length]);}
 
-function resetCar(){tyreHealth.fill(100);if(selectedTrack==='silverstone'){
+function resetCar(){if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
     // Silverstone 2024: the imported GLB's grid heads in the opposite direction
     // from the previous build. Turn the car 180 degrees around the world-up axis.
     // Starting from the previous verified asphalt position, advance toward the
@@ -4410,6 +4415,17 @@ function draw(now,dt){
    drawMirror(mvp,eye,carX,carZ,wet?contact(carX,carZ):null,
      liveField||grandPrix?.field,labOptions.field,carShadows,contact,visibleImportedBounds);
  }
+ // Reuse the track's packed depth for soft spray, including car silhouettes.
+ const wetRun=sprayPass && selectedTrack==='silverstone' && labOptions?.spray &&
+    labOptions.sprayDensity>0 && WEATHER[weatherKey].rain>0 && (labMode || gameStarted || replayView);
+ if(!wetRun)sprayPass?.reset();
+ const spraying=wetRun && sprayPass.prepare({
+    field:liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
+    rain:WEATHER[weatherKey].rain,mode:window.labBroadcast?'broadcast':cameraMode,
+    sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
+    dt:gamePaused||resumeCountdownActive?0:dt,playerSpeed:carSpeed>0?silverstoneGroundSpeed(currentDisplayKmh):0,
+    ghostSpeed:silverstoneGroundSpeed(npcSpeedKmh)
+ });
  // Blur the moving circuit only. The angular view is frozen for map and
  // trackside cameras. A short shutter interval avoids frame-rate dependence.
  const motionEnabled=blurTrack && selectedTrack==='silverstone' && labOptions?.motionBlur>0 &&
@@ -4429,9 +4445,9 @@ function draw(now,dt){
   gl.stencilFunc(gl.ALWAYS,1,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
  }
  if(selectedTrack==='silverstone'){
-   gl.colorMask(true,true,true,!!motionEnabled);
+   gl.colorMask(true,true,true,!!(motionEnabled||spraying));
    gl.useProgram(silverstoneProg);
-   gl.uniform1f(velocityDepth,motionEnabled?1:0);
+   gl.uniform1f(velocityDepth,spraying?18:motionEnabled?3:0);
    renderOriginalSilverstone(mvp);
    gl.colorMask(true,true,true,false);
  }else if(selectedTrack==='spa'||selectedTrack==='singapore')renderImportedCircuit(selectedTrack,mvp);else{bindMesh(trackBuffers);gl.drawArrays(gl.TRIANGLES,0,trackBuffers.count);}
@@ -4454,13 +4470,17 @@ function draw(now,dt){
  if(motionEnabled){
    const ramp=Math.min(1,(currentDisplayKmh-60)/110);
    const travel=silverstoneGroundSpeed(currentDisplayKmh)*labOptions.motionBlur*ramp*ramp*(3-2*ramp)/85;
-   gl.colorMask(true,true,true,true);
-   blurTrack(mvp,travelHeading,travel);
+   gl.colorMask(true,true,true,!spraying);
+   blurTrack(mvp,travelHeading,travel,spraying?18:3);
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
  if(liveField)drawLiveShadows(mvp,liveField);
  else renderRealCarShadows(mvp);
+ if(spraying){
+   gl.colorMask(true,true,true,true);
+   gl.useProgram(carProg);gl.uniform1i(sprayDepth,1);gl.useProgram(prog);
+ }
  if (grandPrix) gpDrawField(mvp);
  else drawNpcCar(mvp);
   if((!grandPrix||grandPrix.player.active)&&!['frontwing','rear'].includes(cameraMode)&&!drawCustomCar(mvp)){
@@ -4469,6 +4489,12 @@ function draw(now,dt){
    bindMesh(wheelBuffers);
    const wheelSet=[{x:-1.337,z:-.96,front:false},{x:-1.337,z:.96,front:false},{x:1.093,z:-.96,front:true},{x:1.093,z:.96,front:true}];
    for(const wheel of wheelSet){let wm=multiply(carM,translationMatrix(wheel.x,.34,wheel.z));if(wheel.front)wm=multiply(wm,carModelMatrix(0,0,0,frontWheelSteer));wm=multiply(wm,rotationZMatrix(wheelSpin));gl.uniformMatrix4fv(locModel,false,wm);gl.drawArrays(gl.TRIANGLES,0,wheelBuffers.count);}
+ }
+ wakeWater=0;
+ if(spraying){
+   gl.useProgram(carProg);gl.uniform1i(sprayDepth,0);
+   wakeWater=sprayPass.draw();
+   gl.useProgram(prog);
  }
  renderWeather(mvp,eye,dt);
  gl.colorMask(true,true,true,true);
@@ -5095,10 +5121,19 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 // the two selected cars without decoding the seven extra team GLBs.
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=12');
+ const lighting=await import('./lab-lighting.mjs?v=13');
+ if((labMode||liveOptions.spray)&&!sprayPass&&gl.getContextAttributes().alpha){
+  try{
+   const {createSpray}=await import('./lab-spray.mjs?v=13');
+   sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed);
+  }catch(e){
+   if(labMode)throw e;
+   console.warn('Spray unavailable',e);
+  }
+ }
  if(blurTrack===undefined){
   try{
-   const {createTrackBlur}=await import('./lab-motion.mjs?v=7');
+   const {createTrackBlur}=await import('./lab-motion.mjs?v=13');
    blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader):null;
   }catch(e){blurTrack=null;console.warn('Motion blur unavailable',e);}
  }
@@ -5150,7 +5185,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=9');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=13');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
@@ -5164,6 +5199,9 @@ if(labMode){
    const travel=silverstoneGroundSpeed(options.speed)*tick/50;
    const startDistance=options.fixture==='corner'?480:0;
    const offset=travel+startDistance;
+   // The Lab can jump to any tick. Rebuild the trail from the same lane
+   // and progress as the fixture instead of recycling the previous shot.
+   labOffset=offset;labSprayPose=(car,back)=>circuit.poseAt(car.progress+offset-back,car.lane);
    window.labBroadcast=options.camera==='broadcast'?circuit.poseAt(anchor.progress+startDistance+40,11):null;
    for(const slot of grid){
     const car=slot.car;

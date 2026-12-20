@@ -36,6 +36,11 @@ button{cursor:pointer}
 #raceLink{color:#77f6d7;text-underline-offset:4px;margin-left:auto}
 button:hover{border-color:#68ead1}
 button:disabled{opacity:.45}
+#wetRun{border-color:#4cbfab;color:#77f6d7}
+#sprayPanel{grid-column:1/-1;border-top:1px solid #38454e;padding-top:8px}
+#sprayPanel summary{cursor:pointer;color:#77f6d7;font-weight:600}
+#sprayPanel label{margin-top:10px}
+#sprayPanel p{margin:6px 0;font-size:12px;color:#aebdc5}
 #play{background:#68ead1;color:#041d1c;min-width:76px;font-weight:700}
 output{font:13px monospace;color:#a5d8ce}
 input{accent-color:#68ead1;vertical-align:middle}
@@ -51,10 +56,10 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 <div id="orbitTip" hidden><button id="home">重置环绕</button>拖动画面旋转 · 滚轮或双指缩放 · 双击复位</div>
 <footer>
 <button id="play">播放</button><button id="step">前进一帧</button><button id="reset">回到起点</button>
-<button id="tail">车尾特写</button>
+<button id="wetRun">大雨扬水</button><button id="tail">车尾特写</button>
 <button id="save">设为 A</button><label>A/B <input id="mix" type="range" value="0" disabled></label>
 <button id="png">下载当前 PNG</button><button id="json">下载测量 JSON</button>
-<a id="raceLink" href="./silverstone-race.html?v=lab12">进入游戏 →</a>
+<a id="raceLink" href="./silverstone-race.html?v=lab13">进入游戏 →</a>
 </footer>
 </div>
 <nav id="controls"></nav>
@@ -65,7 +70,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 if(location.protocol==='file:'){
  document.getElementById('status').textContent='请在此文件夹双击 Start-Windows.cmd 启动。';
 }else{
- import('./graphics-lab.mjs?v=12').catch(error=>{
+ import('./graphics-lab.mjs?v=13').catch(error=>{
   document.getElementById('status').textContent='实验室脚本无法启动 · '+error.message;
  });
 }
