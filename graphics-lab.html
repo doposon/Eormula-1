@@ -59,7 +59,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 <button id="wetRun">大雨扬水</button><button id="tail">车尾特写</button>
 <button id="save">设为 A</button><label>A/B <input id="mix" type="range" value="0" disabled></label>
 <button id="png">下载当前 PNG</button><button id="json">下载测量 JSON</button>
-<a id="raceLink" href="./silverstone-race.html?v=lab13">进入游戏 →</a>
+<a id="raceLink" href="./silverstone-race.html?v=lab14">进入游戏 →</a>
 </footer>
 </div>
 <nav id="controls"></nav>
@@ -70,7 +70,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0 3px 0 0}
 if(location.protocol==='file:'){
  document.getElementById('status').textContent='请在此文件夹双击 Start-Windows.cmd 启动。';
 }else{
- import('./graphics-lab.mjs?v=13').catch(error=>{
+ import('./graphics-lab.mjs?v=14').catch(error=>{
   document.getElementById('status').textContent='实验室脚本无法启动 · '+error.message;
  });
 }

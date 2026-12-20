@@ -42,6 +42,26 @@ export function sampleTrail(samples,t){
     speed:lerp(a.speed,b.speed,f)};
 }
 
+// Each rear wheel sheds water on its own simulation clock. A packet's
+// velocity and strength belong to its birth time, not its current slot
+// in the ring. Seeking the Lab or a replay reconstructs the same spray.
+export function rearJets(now,seed,side,visit){
+  const wheel=seed+side*7.37;
+  const period=.014+.004*hash(wheel);
+  const clock=now/period+hash(wheel+9);
+  const latest=Math.floor(clock);
+  for(let k=0;k<9;k++){
+    const stamp=latest-k;
+    const t=(clock-stamp)/9;
+    const fade=smooth(0,.11,t)*(1-smooth(.39,1,t));
+    if(fade<.002)continue;
+    const key=wheel+stamp*3.17;
+    const kick=hash(key),fan=hash(key+1);
+    const weight=fade*(.38+.64*hash(key+2))*(1-.44*t);
+    visit(t*9*period,period,kick,fan,weight,hash(key+3));
+  }
+}
+
 const sprayVS=`
 attribute vec4 center; // world position, camera depth radius
 attribute vec4 axes;   // two half axes in screen UVs
@@ -295,47 +315,57 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const mid=circuit.poseAt(progress);
     const lane=(z-mid.z)*Math.cos(mid.heading)-(x-mid.x)*Math.sin(mid.heading);
     const line=circuit.line.at(progress);
-    // Pressure jets stay pinned to each tyre, shearing backwards. A low
-    // contact sheet and a looser, rising fan have different time scales.
+    // Short pressure sheets between the front and rear axles.
     if(detail>0 && power>0){
-      for(const side of [-1,1])for(const axle of [front,rear]){
-        const isFront=axle>0;
-        if(onboard&&!isFront)continue;
-        const offset=side*(isFront?.65:.64);
-        const px=x+axle*c-offset*s,pz=z+axle*s+offset*c;
+      for(const side of [-1,1]){
+        const offset=side*.65;
+        const px=x+front*c-offset*s,pz=z+front*s+offset*c;
         const wet=water(px,pz,rain,lane+offset-line);
         const alpha=detail*power*strength*wet*(follow?.54:onboard?.32:1);
         const floor=roadAt(px,pz);
-        const phase=seed+side*3+axle*5;
+        const phase=seed+side*3+front*5;
         const sheet=.3+.73*power;
         puff(px-sheet*c-.13*side*s,floor+.045,pz-sheet*s+.13*side*c,c,s,
           sheet*1.45,.245*spread,.085*lift,alpha*2.6,hash(phase));
         for(let k=0;k<5;k++){
           const t=(k+fract(now*19+phase))*.2,age=t*t;
           const rand=hash(phase+Math.floor(now*19+phase)-k);
-          const back=.13+age*(isFront?2.96:2.29)*(.55+power*.52);
+          const back=.13+age*2.96*(.55+power*.52);
           const out=side*(.085+(.15+.19*rand)*age*spread);
-          const rise=age*lift*(isFront?.49:.69)*(.57+rand*.66);
+          const rise=age*lift*.49*(.57+rand*.66);
           const fade=smooth(0,.16,t)*(1-smooth(.68,1,t));
           puff(px-c*back-s*out,floor+.092+rise,pz-s*back+c*out,c,s,.27+age*1.4,
-            (.19+.5*age)*spread,(.13+age*.67)*lift,alpha*fade*(isFront?.98:1.67),rand);
+            (.19+.5*age)*spread,(.13+age*.67)*lift,alpha*fade*.98,rand);
         }
       }
     }
     if(onboard)return;
-    // Narrow, dense spray just above the asphalt flaring into a diffuse
-    // tail. Keep it connected to the rear contact patches even at high speed.
-    if(power>0&&detail>0){
+    const poseAtAge=age=>labPose?labPose(car,age*speed):
+      sampleTrail(history,replay?(now-age)*1000:now-age);
+    const speedAt=pose=>labPose?speed:replay?groundSpeed(Math.max(0,pose.speed)*340/23):pose.speed;
+    // Start at the historical contact patch and carry a fraction of the
+    // tyre's forward motion. The jets break up before the broader wake.
+    if(detail>0 && power>0){
       for(const side of [-1,1]){
-        const base=water(x+c*rear-s*side*.64,z+s*rear+c*side*.64,rain,lane+side*.64-line);
-        for(let k=0;k<4;k++){
-          const r=hash(seed+side*5+k),dist=.72+k*.79;
-          const outward=side*(.72+dist*.19*spread);
-          const dx=x+c*(rear-dist)-s*outward,dz=z+s*(rear-dist)+c*outward;
-          const scale=power*lift*(.42+.2*k);
-          puff(dx,roadAt(dx,dz)+scale*.57,dz,c,s,1.66+dist*.31,(.46+.29*k)*spread,
-            scale*1.32,base*strength*detail*power*(follow?.19:1.37)/(1+k*.24),r);
-        }
+        const offset=side*.64;
+        rearJets(now,seed,side,(age,period,kick,fan,weight,rand)=>{
+          const pose=poseAtAge(age);
+          if(!pose)return;
+          const velocity=speedAt(pose);
+          if(velocity<=1)return;
+          const cos=Math.cos(pose.heading),sin=Math.sin(pose.heading);
+          const px=pose.x+cos*rear-sin*offset,pz=pose.z+sin*rear+cos*offset;
+          const run=velocity*age;
+          const wet=water(px,pz,rain,lane+offset-circuit.line.at(progress-run));
+          const carry=run*(.10+.13*rand)-.09;
+          const out=side*(.035+run*(.014+.112*fan)*spread);
+          const dx=px+cos*carry-sin*out,dz=pz+sin*carry+cos*out;
+          const rise=run*(.026+.115*kick)*lift;
+          const alpha=power*detail*strength*wet*weight*(follow?.46:1);
+          puff(dx,roadAt(dx,dz)+.05+rise,dz,cos,sin,
+            .23+velocity*period*.7+run*.14,(.12+run*.096)*spread,
+            (.078+run*(.08+.075*fan))*lift,alpha,rand);
+        });
       }
     }
     // World-locked wakes, emitted at fixed simulation times. Coarser
@@ -353,10 +383,9 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       const skip=1-(1-far)*(1-sparse);
       const lod=stamp%2===0?1+skip:1-skip;
       if(lod<.01)continue;
-      const pose=labPose ? labPose(car,age*speed) :
-        sampleTrail(history,replay?(now-age)*1000:now-age);
+      const pose=poseAtAge(age);
       if(!pose)break;
-      const velocity=labPose?speed:replay?groundSpeed(Math.max(0,pose.speed)*340/23):pose.speed;
+      const velocity=speedAt(pose);
       if(velocity<1)continue;
       const speedFactor=smooth(1,19,velocity)*(.35+.65*sat(velocity/43));
       const back=2.16+age*Math.min(4.5,velocity*.13);

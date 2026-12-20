@@ -1,7 +1,7 @@
 // Run from release root with node tools/check-spray.mjs.
 import assert from 'node:assert/strict';
 import {aggregateBytes} from '../lab-lighting.mjs';
-import {sampleTrail,waterSampler} from '../lab-spray.mjs';
+import {rearJets,sampleTrail,waterSampler} from '../lab-spray.mjs';
 import {makeSilverstoneCircuit} from '../src/silverstone-gp.mjs';
 import {readFileSync} from 'node:fs';
 
@@ -32,3 +32,32 @@ for(let s=0;s<road.length;s+=5){
 }
 assert.ok(high-low>.5);
 console.log('Spray sampling checks passed', {low,high});
+
+// Compare by birth time. Emissions must move between slots without
+// rerolling their shape or locking to the opposite wheel's clock.
+function packets(t,side,seed=35){
+  const result=[];
+  rearJets(t,seed,side,(age,period,kick,fan,weight,noise)=>{
+    assert.ok(age>0 && age<9*period);
+    assert.ok(weight>0 && weight<=1.02);
+    for(const n of [kick,fan,noise])assert.ok(n>=0 && n<1);
+    result.push({birth:t-age,kick,fan,weight,noise});
+  });
+  assert.ok(result.length>=7 && result.length<=9);
+  return result;
+}
+for(let i=0;i<22;i++){
+  const seed=35+13*i;
+  const left=packets(0,-1,seed),right=packets(0,1,seed);
+  assert.notEqual(left[0].birth,right[0].birth);
+  const next=packets(.02,-1,seed);
+  assert.ok(next[0].birth>left[0].birth);
+  for(const p of left.slice(0,5)){
+    const q=next.find(q=>Math.abs(q.birth-p.birth)<1e-8);
+    assert.ok(q);
+    assert.deepEqual([q.kick,q.fan,q.noise],[p.kick,p.fan,p.noise]);
+    assert.ok(q.weight<p.weight || p===left[0]);
+  }
+  assert.deepEqual(packets(0,-1,seed),left);
+}
+console.log('Independent rear tyre emission and seek checks passed');
