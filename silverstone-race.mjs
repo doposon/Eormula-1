@@ -1630,7 +1630,7 @@ function modelRoadHeight(team,x,z){
 }
 // Keep the physical pose and timing data untouched. Real qualifying traffic
 // omits the player, and replays temporarily replace the driving pose.
-function drawLiveShadows(vp){
+function liveRenderField(){
  const field=[];
  if(!grandPrix||grandPrix.player.active){
   playerReceiver.team=selectedPlayerTeam;
@@ -1647,6 +1647,9 @@ function drawLiveShadows(vp){
   ghostReceiver.pose={x:npcX,z:npcZ,heading:npcHeading};
   field.push(ghostReceiver);
  }
+ return field;
+}
+function drawLiveShadows(vp,field){
  carShadows.draw(vp,field,true,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,true);
  gl.useProgram(prog);
 }
@@ -2955,12 +2958,43 @@ function semanticTrackHeight(x,z){return selectedTrack==='spa'?spaPreciseHeightA
 
 // Silverstone 2024: draw directly from the uploaded GLB, with its original indices,
 // UVs, textures and materials. No mesh decimation or vertex-colour baking.
-const silverstoneVs=`attribute vec3 aP;attribute vec2 aUV;attribute vec3 aN;
+// Signed distance to the planned racing line at each tarmac vertex. Build once
+// in local bins. Interpolate across the triangles before evaluating tyre bands.
+function drainageLanes(positions){
+ const bins=new Map(),step=20;
+ const key=(x,z)=>x+z*1024;
+ for(let i=0;i<circuit.center.length;i+=2){
+  const pose=circuit.poseAt(i*circuit.step,circuit.line.at(i*circuit.step));
+  const id=key(Math.floor(pose.x/step),Math.floor(pose.z/step));
+  if(!bins.has(id))bins.set(id,[]);
+  bins.get(id).push(pose);
+ }
+ const lanes=new Float32Array(positions.length/3);
+ for(let i=0;i<lanes.length;i++){
+  const x=positions[3*i],z=positions[3*i+1];
+  const bx=Math.floor(x/step),bz=Math.floor(z/step);
+  let nearest=step*step,lane=32;
+  for(let j=bz-1;j<=bz+1;j++)for(let k=bx-1;k<=bx+1;k++){
+   const segment=bins.get(key(k,j));
+   if(!segment)continue;
+   for(const point of segment){
+    const dx=x-point.x,dz=z-point.z,d2=dx*dx+dz*dz;
+    if(d2>=nearest)continue;
+    nearest=d2;
+    lane=dz*Math.cos(point.heading)-dx*Math.sin(point.heading);
+   }
+  }
+  lanes[i]=lane;
+ }
+ return silverstoneBuffer(lanes,gl.ARRAY_BUFFER);
+}
+const silverstoneVs=`attribute float aLane;varying float vLane;
+attribute vec3 aP;attribute vec2 aUV;attribute vec3 aN;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
 uniform mat4 uVP;uniform vec3 uSun;varying vec2 vUV;varying float vLit;varying float vRoadUp;
 void main(){vec3 p=vec3(aP.x,-aP.z,aP.y);vec3 n=normalize(vec3(aN.x,-aN.z,aN.y));
- vTrackPosition=p;
+ vTrackPosition=p;vLane=aLane;
  vTrackNormal=n;
  vRoadUp=abs(n.y);gl_Position=uVP*vec4(p,1.0);vUV=aUV;vLit=0.67+0.33*max(dot(n,normalize(uSun)),0.0);}`;
 // Surface-specific correction for the authored Silverstone textures. Mesh geometry, UVs,
@@ -2969,6 +3003,7 @@ const silverstoneFs=`precision highp float;
 uniform float uVelocityDepth;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
+varying float vLane;
 uniform sampler2D uGrain;
 uniform sampler2D uMirror;
 uniform float uMirrorActive;
@@ -3007,28 +3042,63 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    vec3 base=mix(c.rgb,vec3(value),.77)*vec3(.88,.92,.96);
    base*=.91+.13*macro+.4*fleck;
    float wet=uWeather.y;
-   float water=wet*(.48+.52*smoothstep(.27,.75,macro));
+   // Film coats the aggregate first. Deeper water spreads across low
+   // patches and flattens micro-normals. All samples stay fixed in metres.
+   float pool=0.,film=0.,stone=0.;
+   vec2 ripple=vec2(0.);
+   if(wet>0.){
+    // Different rotations and a warped domain break the texture lattice.
+    // At 256 texels the footprints run from ~9 m down to ~1.5 cm.
+    vec2 basin=texture2D(uGrain,mat2(.8,.6,-.6,.8)*uv*.00044).gb-.5;
+    vec2 q=mat2(.93,-.37,.37,.93)*uv+basin*3.3;
+    vec4 patch=texture2D(uGrain,q*.00135);
+    vec4 edge=texture2D(uGrain,mat2(.6,.8,-.8,.6)*q*.0057+patch.gb*.006);
+    vec4 chips=texture2D(uGrain,uv*.0237+edge.gb*.004);
+    vec4 pores=texture2D(uGrain,mat2(.72,-.69,.69,.72)*uv*.093);
+    float hollows=.50+.32*basin.x+.30*(patch.r-.5)+.22*(edge.b-.5)
+                         +.14*(chips.r-.5)+.095*(pores.g-.5);
+    // A broken, slightly drier path where tyres commonly displace water.
+    float lane=abs(vLane+.32*basin.y+.16*(patch.b-.5));
+    float tracks=1.-smoothstep(.12,.68,abs(lane-.71));
+    float drained=(.030*(1.-smoothstep(.6,2.6,lane))+.061*tracks)*(.55+patch.a);
+    float level=hollows+.31*wet-drained;
+    pool=smoothstep(.624,.89,level);
+    film=wet*(.69+.31*smoothstep(.38,.76,hollows)-drained);
+    stone=(pores.a-.5)*.59+fleck*.93+(chips.a-.5)*.23;
+    ripple=(chips.gb-.5)*.46+(pores.rb-.5)*.62+(grit.gb-.5)*.72;
+    // Break up the base atlas while preserving rough grain on high spots.
+    base*=1.+wet*((.5-macro)*.13+stone*.44*(1.-pool*.67));
+   }
+   float water=film*.39+pool*.61;
    vec3 normal=normalize(vec3(n.x,abs(n.y),n.z)+vec3(grit.g-.5,0.,grit.b-.5)*(.12-.084*water));
    vec3 ray=reflect(-view,normal);
-   float grazing=pow(1.-clamp(dot(view,normal),0.,1.),4.);
-   float reflection=(.012+.062*grazing+water*(.13+.61*grazing))*uLighting.z;
+   float ndv=clamp(dot(view,normal),0.,1.);
+   float grazing=pow(1.-ndv,4.);
+   float reflection=.012+.062*grazing;
+   if(wet>0.){
+    float fresnel=.02+.98*grazing*(1.-ndv);
+    float gloss=clamp(.34*film+.65*pool+stone*wet*.45,0.,1.);
+    reflection+=gloss*(.13+.55*fresnel+.27*(1.-ndv));
+   }
+   reflection*=uLighting.z;
    // The paint probe belongs to another viewpoint. Asphalt reflects only
    // the sky gradient and local geometry projected by this frame's camera.
    float vertical=smoothstep(-.025,.65,max(0.,ray.y));
    vec3 clear=mix(mix(vec3(.78,.86,.94),vec3(1.,.69,.45),uEvening),
                   mix(vec3(.085,.35,.67),vec3(.26,.34,.57),uEvening),pow(vertical,.54));
    vec3 storm=mix(vec3(.66,.72,.77),vec3(.22,.29,.38),vertical)*(1.-wet*.27);
+   // The horizon is the brightest part of the overcast sky. Integrate a
+   // broader lobe on rough aggregate so it still picks up diffuse skylight.
+   storm=mix(storm,mix(vec3(.74,.78,.84),vec3(.43,.49,.58),vertical),wet);
    vec3 env=mix(clear,storm,uWeather.x);
    if(uMirrorActive>.5){
     vec4 clip=uVP*vec4(p,1.);
     vec2 coord=.5+.5*clip.xy/clip.w;
     float slopeError=abs(dot(vec4(p,1.),uRoadPlane));
     float fade=(1.-smoothstep(.075,.48,slopeError))*(1.-smoothstep(25.,75.,length(uLightEye-p)));
-    vec2 grain=texture2D(uGrain,uv*.031).gb;
-    vec2 ripple=(grain+grit.gb-1.)*vec2(.004,.016)*water;
-    vec2 sampleUV=coord+ripple;
-    // Five-tap anisotropic tent on the premultiplied wet reflection.
-    vec2 blur=vec2(1.15/512.,1.42/288.)*(1.57-.72*water);
+    vec2 sampleUV=coord+ripple*vec2(.007,.024)*(1.-.53*pool);
+    // Softer, more fragmented reflections at the edge of a puddle.
+    vec2 blur=vec2(1.02/512.,1.58/288.)*(1.55-.95*pool);
     vec2 a=blur*vec2(.924,.383),b=blur*vec2(-.383,.924);
     vec4 local=texture2D(uMirror,sampleUV)*.32+.17*(
        texture2D(uMirror,sampleUV+a)+texture2D(uMirror,sampleUV-a)+
@@ -3036,9 +3106,14 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
     env=env*(1.-local.a*fade)+local.rgb*fade;
    }
    reflection*=.84-.16*smoothstep(30.,110.,length(uLightEye-p));
-   vec3 diffuse=base*base*incident*(1.-.69*wet);
+   float paint=smoothstep(.418,.734,value);
+   vec3 diffuse=base*base*incident*(1.-(.38*film+.25*pool)*(1.-.7*paint));
+   // White start boxes and boundary lines share the same albedo atlas.
+   // Keep them legible where shallow angles pick up the bright overcast sky.
+   diffuse+=vec3(.54,.57,.59)*paint*wet;
+   reflection*=1.-.77*paint*wet;
    float spec=pow(max(dot(ray,uLightDir),0.),10.+water*80.);
-   rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.43));
+   rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.28*uLighting.z));
   }
   rgb=air(rgb,p);
  }
@@ -3052,7 +3127,7 @@ gl.attachShader(silverstoneProg,shader(gl.FRAGMENT_SHADER,weatherFragment(silver
 gl.linkProgram(silverstoneProg);
 if(!gl.getProgramParameter(silverstoneProg,gl.LINK_STATUS))throw new Error('Silverstone shader: '+gl.getProgramInfoLog(silverstoneProg));
 const velocityDepth=gl.getUniformLocation(silverstoneProg,'uVelocityDepth');
-const silverstoneLoc={p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass')};
+const silverstoneLoc={lane:gl.getAttribLocation(silverstoneProg,'aLane'),p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass')};
 let silverstoneOriginalDraws=[];
 let silverstoneOriginalTextures=[];
 function silverstoneAccessor(glb,bin,accessorId,asIndex){
@@ -3122,7 +3197,8 @@ async function loadSilverstoneTrack(){
    if(indices.componentType===5125&&!ext)throw new Error('Browser requires OES_element_index_uint to draw original Silverstone geometry');
    const material=doc.materials[prim.material]||{},pbr=material.pbrMetallicRoughness||{},texInfo=pbr.baseColorTexture;
    const texEntry=texInfo?doc.textures[texInfo.index]:null;
-   result.push({bounds:authoredBounds(doc.accessors[attrs.POSITION]),p:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),uv:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,n:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,
+   result.push({lane:prim.material===55?drainageLanes(p.array):null,
+    bounds:authoredBounds(doc.accessors[attrs.POSITION]),p:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),uv:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,n:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,
     index:silverstoneBuffer(indices.array,gl.ELEMENT_ARRAY_BUFFER),indexType:indices.componentType,count:indices.count,material,
     color:pbr.baseColorFactor||[1,1,1,1],image:texEntry?texEntry.source:-1,doubleSided:!!material.doubleSided,
     // GLB material IDs: 4-6 are translucent tyre-mark decals, 53 transparent grass overlay;
@@ -3160,6 +3236,14 @@ function renderOriginalSilverstone(vp){
   gl.uniform1f(silverstoneLoc.cutoff,(d.material.alphaMode==='MASK')?(d.material.alphaCutoff||.5):0.002);
   gl.uniform1f(silverstoneLoc.useTex,d.image>=0?1:0);
   gl.uniform1f(silverstoneLoc.surfaceClass,d.surfaceClass);
+  if(d.lane){
+   gl.bindBuffer(gl.ARRAY_BUFFER,d.lane);
+   gl.enableVertexAttribArray(silverstoneLoc.lane);
+   gl.vertexAttribPointer(silverstoneLoc.lane,1,gl.FLOAT,false,0,0);
+  }else{
+   gl.disableVertexAttribArray(silverstoneLoc.lane);
+   gl.vertexAttrib1f(silverstoneLoc.lane,32);
+  }
   gl.bindTexture(gl.TEXTURE_2D,d.image>=0?silverstoneOriginalTextures[d.image]:null);
   gl.bindBuffer(gl.ARRAY_BUFFER,d.p);gl.enableVertexAttribArray(silverstoneLoc.p);gl.vertexAttribPointer(silverstoneLoc.p,3,gl.FLOAT,false,0,0);
   if(d.uv){gl.bindBuffer(gl.ARRAY_BUFFER,d.uv);gl.enableVertexAttribArray(silverstoneLoc.uv);gl.vertexAttribPointer(silverstoneLoc.uv,2,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(silverstoneLoc.uv);gl.vertexAttrib2f(silverstoneLoc.uv,0,0);}
@@ -4319,9 +4403,12 @@ function draw(now,dt){
    labLight(labOptions,sunDirection,eye,carX,carZ);
    gl.useProgram(carProg);gl.uniform1f(useAoLoc,+labOptions.occlusion);
  }
+ const liveField=!labMode&&labOptions?.lighting ? liveRenderField() : null;
  if(drawMirror&&selectedTrack==='silverstone'){
    const wet=labOptions.lighting && labOptions.reflections && WEATHER[weatherKey].rain>0;
-   drawMirror(mvp,eye,carX,carZ,wet?venueContactAt('silverstone','road',carX,carZ,playerRideY,true):null);
+   const contact=(x,z)=>venueContactAt('silverstone','road',x,z,playerRideY,true);
+   drawMirror(mvp,eye,carX,carZ,wet?contact(carX,carZ):null,
+     liveField||grandPrix?.field,labOptions.field,carShadows,contact,visibleImportedBounds);
  }
  // Blur the moving circuit only. The angular view is frozen for map and
  // trackside cameras. A short shutter interval avoids frame-rate dependence.
@@ -4372,7 +4459,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
- if(!labMode&&labOptions?.lighting)drawLiveShadows(mvp);
+ if(liveField)drawLiveShadows(mvp,liveField);
  else renderRealCarShadows(mvp);
  if (grandPrix) gpDrawField(mvp);
  else drawNpcCar(mvp);
@@ -4724,7 +4811,7 @@ const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');
 // Collect the wet-road reflection mesh during the one existing GLB decode.
 const silverstoneReady=labMode?null:(async()=>{
  try{
-  const {makeMirror}=await import('./lab-mirror.mjs?v=7');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=12');
   labMirror=makeMirror(gl,shader);
  }catch(e){console.warn('Mirror unavailable',e);}
  await loadSilverstoneTrack();
@@ -5008,7 +5095,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 // the two selected cars without decoding the seven extra team GLBs.
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=7');
+ const lighting=await import('./lab-lighting.mjs?v=12');
  if(blurTrack===undefined){
   try{
    const {createTrackBlur}=await import('./lab-motion.mjs?v=7');
@@ -5040,7 +5127,7 @@ async function prepareLiveGraphics(status,fullGrid){
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
-  const {makeMirror}=await import('./lab-mirror.mjs?v=7');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=12');
   labMirror=makeMirror(gl,shader);
   await loadSilverstoneTrack();
   drawMirror=labMirror.upload(silverstoneProg);

@@ -204,7 +204,12 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
 // Each car gets a separate 8 x 6 m patch in a sun-space atlas. The player
 // gets twice the linear resolution. The same texture serves all cameras.
 export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg) {
-  const bytes=await inflate('lab-casters');
+  const [bytes,colors]=await Promise.all([
+    inflate('lab-casters'),
+    inflate('lab-mirror-colors').catch(()=>null)
+  ]);
+  const paint=colors && new DataView(colors);
+  let colorOffset=0;
   const models=new Map();
   const receivers=new Map();
   const projection=gl.getUniformLocation(carProg,'uProjection');
@@ -251,7 +256,17 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const pos=buffer(gl.ARRAY_BUFFER,new Int16Array(bytes,offset,size*3));offset+=size*6;
       const ids=buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(bytes,offset,count));offset+=count*2;
       offset=(offset+3)&~3;
-      levels.push({pos,ids,count});
+      // The reflection shares the far shadow geometry, including its wheel
+      // contact datum. Colour data is optional for an older local installation.
+      let color;
+      if(i===1 && paint && colorOffset+20+size*3<=paint.byteLength){
+        const team=new TextDecoder().decode(new Uint8Array(colors,colorOffset,16)).replace(/\0+$/,'');
+        if(team===name && paint.getUint32(colorOffset+16,true)===size){
+          color=buffer(gl.ARRAY_BUFFER,new Uint8Array(colors,colorOffset+20,size*3));
+          colorOffset+=20+size*3;
+        }
+      }
+      levels.push({pos,ids,count,color});
     }
     models.set(name,{bottom,levels,row});
   }
@@ -472,5 +487,5 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     gl.disable(gl.BLEND);gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
-  return {draw,bind,bottom:team=>models.get(team).bottom};
+  return {draw,bind,bottom:team=>models.get(team).bottom,mirrorMesh:team=>models.get(team)?.levels[1]};
 }

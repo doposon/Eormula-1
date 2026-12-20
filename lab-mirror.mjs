@@ -88,7 +88,67 @@ export function makeMirror(gl, shader) {
     const vpLoc=gl.getUniformLocation(program,'uVP');
     const plane=gl.getUniformLocation(program,'uPlane');
     const camera=gl.getUniformLocation(program,'uEye');
-    return (vp,eye,x,z,surface)=>{
+    // Use the same depth buffer as the static circuit. Reflect only nearby
+    // silhouettes, not the full material batches of a second starting grid.
+    const car=gl.createProgram();
+    gl.attachShader(car,shader(gl.VERTEX_SHADER,`
+      attribute vec3 aPoint, aColor;
+      uniform mat4 uVP;
+      uniform vec3 uCenter;
+      uniform vec2 uHeading;
+      uniform vec3 uNormal;
+      varying mediump vec3 tint;
+      void main(){
+        vec3 p=aPoint/8192.;
+        vec2 d=vec2(dot(p.xz,vec2(uHeading.x,-uHeading.y)),dot(p.xz,uHeading.yx));
+        vec3 offset=vec3(d.x,p.y,d.y);
+        vec3 reflected=uCenter+offset-2.*dot(offset,uNormal)*uNormal;
+        gl_Position=uVP*vec4(reflected,1.);
+        tint=aColor*(.38+.37*smoothstep(.02,.7,p.y))+.025;
+      }`));
+    gl.attachShader(car,shader(gl.FRAGMENT_SHADER,`
+      precision mediump float;
+      varying mediump vec3 tint;
+      uniform float uFade;
+      void main(){gl_FragColor=vec4(tint*uFade,uFade);}`));
+    gl.linkProgram(car);
+    if(!gl.getProgramParameter(car,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(car));
+    const point=gl.getAttribLocation(car,'aPoint'),color=gl.getAttribLocation(car,'aColor');
+    const loc=name=>gl.getUniformLocation(car,name);
+    const carVP=loc('uVP'),center=loc('uCenter'),heading=loc('uHeading'),normal=loc('uNormal'),fade=loc('uFade');
+    function drawCars(vp,eye,field,showField,shapes,contact,visible){
+      gl.useProgram(car);
+      gl.uniformMatrix4fv(carVP,false,vp);
+      gl.enableVertexAttribArray(point);
+      for(const entry of field){
+        if(entry.retired || (!entry.player && !showField))continue;
+        const {x,z,heading:yaw}=entry.pose;
+        const distance=Math.hypot(x-eye[0],z-eye[2]);
+        if(distance>=45)continue;
+        const mesh=shapes.mirrorMesh(entry.team);
+        const hit=contact(x,z);
+        if(!mesh||!hit||!visible(vp,[x,hit.height-.5,z,3.1]))continue;
+        const {height,gradX,gradZ}=hit;
+        const k=1/Math.hypot(gradX,1,gradZ);
+        gl.uniform3f(normal,-gradX*k,k,-gradZ*k);
+        gl.uniform3f(center,x,height,z);
+        gl.uniform2f(heading,Math.cos(yaw),Math.sin(yaw));
+        gl.uniform1f(fade,Math.min(1,(45-distance)/15));
+        gl.bindBuffer(gl.ARRAY_BUFFER,mesh.pos);
+        gl.vertexAttribPointer(point,3,gl.SHORT,false,0,0);
+        if(mesh.color){
+          gl.enableVertexAttribArray(color);
+          gl.bindBuffer(gl.ARRAY_BUFFER,mesh.color);
+          gl.vertexAttribPointer(color,3,gl.UNSIGNED_BYTE,true,0,0);
+        }else{
+          gl.disableVertexAttribArray(color);
+          gl.vertexAttrib3f(color,.13,.14,.16);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mesh.ids);
+        gl.drawElements(gl.TRIANGLES,mesh.count,gl.UNSIGNED_SHORT,0);
+      }
+    }
+    return (vp,eye,x,z,surface,field,showField,shapes,contact,visible)=>{
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(size,tex);
       gl.activeTexture(gl.TEXTURE0);
@@ -113,6 +173,7 @@ export function makeMirror(gl, shader) {
       gl.enableVertexAttribArray(vertex);
       gl.vertexAttribPointer(vertex,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,count);
+      if(shapes && field)drawCars(vp,eye,field,showField,shapes,contact,visible);
       gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       gl.clearColor(.69,.83,.97,1);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
