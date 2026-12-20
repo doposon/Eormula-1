@@ -69,15 +69,16 @@ function frontStream(time,side,progress,speed,spread=1,lift=1){
   const packets=[];
   frontJets(time,35,side,car,1.22,-1.615,speed,spread,lift,
     age=>road.poseAt(progress-speed*age),
-    (px,pz,back,x,z,angle,length,width,height,rise,weight,rand,curl,curlY)=>{
+    ({back,x,z,angle,length,width,weight,curl,curlY,curlWidth,tilt,lateral})=>{
       const along=(x-car.x)*c+(z-car.z)*s;
       const across=(z-car.z)*c-(x-car.x)*s;
       assert.ok(Math.abs(along+back-1.22)<1e-6);
       assert.ok(side*across>.4 && side*across<1.6);
-      assert.ok(along+Math.max(length,width,Math.min(.82*back,width+.055))<1.22);
-      assert.ok(curl>=0 && curl<weight && curlY>.59);
+      assert.ok(along+Math.max(length,width,curlWidth)<1.22);
+      assert.ok(curl>=0 && curl<=.75 && curlY>=.08 && curlY<1.04);
+      assert.ok(side*(across+lateral)>.35 && side*(across+lateral)<1.8);
       assert.ok(Math.abs(angle-car.heading)<.2);
-      packets.push({x,z,weight,curl,angle,back,length});
+      packets.push({x,z,weight,curl,curlY,tilt,lateral,angle,back,length});
     });
   return packets;
 }
@@ -88,12 +89,23 @@ for(const side of [-1,1]){
       const stream=frontStream(tick/50,side,progress,43,2,2);
       assert.ok(stream.some(p=>p.back<.7 && p.curl>0));
       assert.ok(stream.some(p=>p.back+p.length>2.835 && p.weight>.06));
-      assert.ok(stream.some(p=>p.curl===0));
+      // The fine spray rises just behind the wheel, rolls over next
+      // to the inlet and drops away before the rear axle.
+      assert.ok(stream.some(p=>p.back<.82 && p.tilt>0 && p.curl>0));
+      assert.ok(stream.some(p=>p.back<1.45 && p.curlY>.48 && p.curl>.15));
+      assert.ok(stream.some(p=>p.back>1.5 && p.tilt<0 && p.curl>.05));
+      assert.ok(stream.filter(p=>p.back>2.9).every(p=>p.curl<.12));
+      assert.ok(stream[0].curlY<.46);
     }
   }
   const a=frontStream(0,side,750,43);
   assert.notDeepEqual(a,frontStream(.02,side,750,43));
   assert.deepEqual(a,frontStream(0,side,750,43));
+  const slow=frontStream(0,side,750,5);
+  assert.ok(slow.every(p=>p.curlY<.2 && p.curl<.1));
+  const sameWheel=frontStream(.002,side,750,43);
+  assert.ok(a.some(p=>sameWheel.some(q=>q.back>p.back && q.back-p.back<.06 &&
+      q.curlY!==p.curlY && q.lateral!==p.lateral)));
   assert.ok(a.some(p=>Math.abs(p.angle-road.poseAt(750).heading)>.005));
 }
 console.log('Front spray bounds, wake overlap and cornering checks passed');

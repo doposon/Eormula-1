@@ -73,6 +73,9 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
   const reach=Math.min(front-rear+.36,speed*.195);
   const power=smooth(1,20,speed);
   const stride=reach/8;
+  // Only the fine spray bends upwards. At high settings allow it to
+  // spread instead of stretching the trajectory above the cockpit.
+  const plumeLift=lift<=1?lift:1+.32*(lift-1);
   for(let k=0;k<8;k++){
     const stamp=Math.floor(clock)-k;
     const t=(clock-stamp)/8;
@@ -90,7 +93,8 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
     const offset=side*(.646+(.025+(.085+.16*fan)*t)*spread)
       +bend*Math.max(-.18,Math.min(.27,drift*side*.65))*side;
     const x=car.x+c*(front-back)-s*offset,z=car.z+s*(front-back)+c*offset;
-    const angle=car.heading+.55*bend*Math.atan2(sin*c-cos*s,cos*c+sin*s);
+    const yaw=Math.atan2(sin*c-cos*s,cos*c+sin*s);
+    const angle=car.heading+.55*bend*yaw;
     // Limit the complete footprint, including the tips of elongated
     // particles, so no bright streak projects past the front contact.
     const length=Math.min(back*.82,stride*(1.28+.39*rand));
@@ -98,11 +102,28 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
     const height=(.065+(.065+.22*kick)*t)*lift;
     const rise=.048+(.045+.18*kick)*t*lift*power;
     const weight=fade*(.48+.46*rand);
-    // Lift a small part of the flow over the tyre, sharing the same
-    // water sample and ground height as the stream below it.
-    const curl=power*fade*(1-smooth(.25,.65,t))*(.12+.135*kick);
-    visit(px,pz,back,x,z,angle,length,width,height,rise,weight,rand,
-      curl,.61+(.09+.28*kick)*lift*t,.17+.26*t*lift,fan);
+    // Fine spray is entrained just aft of the contact patch, crests
+    // beside the inlet and sinks towards the rear. Each eddy keeps its
+    // phase as it advects. Steering biases the lateral roll of the mist.
+    const bias=Math.max(-1,Math.min(1,side*yaw*12));
+    const phase=wheel+stamp*.47+Math.sin(stamp*.16+wheel);
+    const roll=phase+back*4.2;
+    const swirl=Math.sin(roll),lobe=Math.cos(roll);
+    const start=.17+.08*fan,peak=1.01+.16*Math.sin(phase);
+    const up=sat((back-start)/(peak-start));
+    const down=sat((back-peak)/(front-rear+.28-peak));
+    const arc=smooth(0,1,up)-.75*smooth(0,1,down);
+    const slope=6*up*(1-up)/(peak-start)-4.5*down*(1-down)/(front-rear+.28-peak);
+    const level=power*plumeLift*(.42+.16*kick+.038*Math.sin(phase));
+    const curlY=.08+level*arc*(1+.16*swirl);
+    const tilt=level*slope;
+    const lateral=side*arc*Math.sqrt(spread)*(.093+.064*lobe+.04*bias);
+    const curlHeight=plumeLift*(.11+arc*(.185+.15*fan)+.1*t)+.17*level*arc;
+    const curl=power*fade*smooth(.12,.53,back)*(1-smooth(.63,.98,t))*
+      (.355+.205*rand+.095*Math.cos(phase))*(1+.12*bias);
+    const curlWidth=Math.min(.82*back,width+.12*spread);
+    visit({px,pz,back,x,z,angle,length,width,height,rise,weight,rand,
+      curl,curlY,curlHeight,curlWidth,fan,lateral,tilt});
   }
 }
 
@@ -292,7 +313,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   // Project an ellipsoid aligned with the road and car onto the image plane.
   // The two screen axes are obtained from its projected covariance, so they
   // stay continuous even when looking exactly down the tail of a car.
-  function puff(x,y,z,c,s,length,wide,tall,density,seed){
+  function puff(x,y,z,c,s,length,wide,tall,density,seed,tilt=0){
     if(density<.004||cursor>=data.length)return;
     const {vp,view}=frame;
     const depth=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
@@ -301,12 +322,14 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/depth;
     const dx=vp[0],dy=vp[4],dz=vp[8];
     const ex=vp[1],ey=vp[5],ez=vp[9];
-    const a=(dx*c+dz*s)*length,b=(dz*c-dx*s)*wide,d=dy*tall;
-    const e=(ex*c+ez*s)*length,f=(ez*c-ex*s)*wide,g=ey*tall;
+    // Shear the long axis along the vertical velocity of the wake.
+    // Positive tilt rises towards the tail, opposite the forward axis.
+    const a=(dx*c+dz*s-dy*tilt)*length,b=(dz*c-dx*s)*wide,d=dy*tall;
+    const e=(ex*c+ez*s-ey*tilt)*length,f=(ez*c-ex*s)*wide,g=ey*tall;
     const xx=a*a+b*b+d*d,yy=e*e+f*f+g*g;
     const rx=Math.sqrt(xx),ry=Math.sqrt(yy);
     if(Math.abs(u)>1+rx/depth||Math.abs(v)>1+ry/depth)return;
-    const thick=Math.sqrt(((view[2]*c+view[10]*s)*length)**2+
+    const thick=Math.sqrt(((view[2]*c+view[10]*s-view[6]*tilt)*length)**2+
       ((view[10]*c-view[2]*s)*wide)**2+(view[6]*tall)**2);
     const shear=(a*e+b*f+d*g)/Math.max(.001,rx);
     const scale=.5/Math.max(depth,thick*.94);
@@ -365,12 +388,16 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       const alpha=detail*power*strength*(follow?.54:onboard?.32:1);
       for(const side of [-1,1]){
         frontJets(now,seed,side,car.pose,front,rear,speed,spread,lift,poseAtAge,
-          (px,pz,back,dx,dz,angle,length,width,height,rise,weight,rand,curl,curlY,curlHeight,fan)=>{
+          ({px,pz,back,x:dx,z:dz,angle,length,width,height,rise,weight,rand,
+            curl,curlY,curlHeight,curlWidth,fan,lateral,tilt})=>{
             const wet=water(px,pz,rain,lane+side*.646-circuit.line.at(progress-back));
             const ground=roadAt(dx,dz),cos=Math.cos(angle),sin=Math.sin(angle);
             puff(dx,ground+rise,dz,cos,sin,length,width,height,alpha*wet*weight,rand);
-            if(curl>0)puff(dx,ground+curlY,dz,cos,sin,length,
-              Math.min(.82*back,width+.055),curlHeight,alpha*wet*curl,fan);
+            if(curl>0){
+              const extent=length/Math.sqrt(1+tilt*tilt);
+              puff(dx-s*lateral,ground+curlY,dz+c*lateral,cos,sin,extent,
+                curlWidth,curlHeight,alpha*wet*curl,fan,tilt);
+            }
           });
       }
     }
