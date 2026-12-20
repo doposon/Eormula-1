@@ -1,7 +1,7 @@
 // Run from release root with node tools/check-spray.mjs.
 import assert from 'node:assert/strict';
 import {aggregateBytes} from '../lab-lighting.mjs';
-import {rearJets,sampleTrail,waterSampler} from '../lab-spray.mjs';
+import {frontJets,rearJets,sampleTrail,waterSampler} from '../lab-spray.mjs';
 import {makeSilverstoneCircuit} from '../src/silverstone-gp.mjs';
 import {readFileSync} from 'node:fs';
 
@@ -61,3 +61,39 @@ for(let i=0;i<22;i++){
   assert.deepEqual(packets(0,-1,seed),left);
 }
 console.log('Independent rear tyre emission and seek checks passed');
+
+// Resolve the full footprint into the current car frame, including the
+// upper mist. Check both lock directions and the wrap at the finish line.
+function frontStream(time,side,progress,speed,spread=1,lift=1){
+  const car=road.poseAt(progress),c=Math.cos(car.heading),s=Math.sin(car.heading);
+  const packets=[];
+  frontJets(time,35,side,car,1.22,-1.615,speed,spread,lift,
+    age=>road.poseAt(progress-speed*age),
+    (px,pz,back,x,z,angle,length,width,height,rise,weight,rand,curl,curlY)=>{
+      const along=(x-car.x)*c+(z-car.z)*s;
+      const across=(z-car.z)*c-(x-car.x)*s;
+      assert.ok(Math.abs(along+back-1.22)<1e-6);
+      assert.ok(side*across>.4 && side*across<1.6);
+      assert.ok(along+Math.max(length,width,Math.min(.82*back,width+.055))<1.22);
+      assert.ok(curl>=0 && curl<weight && curlY>.59);
+      assert.ok(Math.abs(angle-car.heading)<.2);
+      packets.push({x,z,weight,curl,angle,back,length});
+    });
+  return packets;
+}
+assert.equal(frontStream(0,1,0,0).length,0);
+for(const side of [-1,1]){
+  for(const progress of [0,240,490,744,775,888,932,road.length-1]){
+    for(let tick=0;tick<50;tick++){
+      const stream=frontStream(tick/50,side,progress,43,2,2);
+      assert.ok(stream.some(p=>p.back<.7 && p.curl>0));
+      assert.ok(stream.some(p=>p.back+p.length>2.835 && p.weight>.06));
+      assert.ok(stream.some(p=>p.curl===0));
+    }
+  }
+  const a=frontStream(0,side,750,43);
+  assert.notDeepEqual(a,frontStream(.02,side,750,43));
+  assert.deepEqual(a,frontStream(0,side,750,43));
+  assert.ok(a.some(p=>Math.abs(p.angle-road.poseAt(750).heading)>.005));
+}
+console.log('Front spray bounds, wake overlap and cornering checks passed');
