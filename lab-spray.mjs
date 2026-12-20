@@ -115,15 +115,19 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
     const arc=smooth(0,1,up)-.75*smooth(0,1,down);
     const slope=6*up*(1-up)/(peak-start)-4.5*down*(1-down)/(front-rear+.28-peak);
     const level=power*plumeLift*(.42+.16*kick+.038*Math.sin(phase));
-    const curlY=.08+level*arc*(1+.16*swirl);
+    const loft=level*arc*(1+.16*swirl);
     const tilt=level*slope;
     const lateral=side*arc*Math.sqrt(spread)*(.093+.064*lobe+.04*bias);
-    const curlHeight=plumeLift*(.11+arc*(.185+.15*fan)+.1*t)+.17*level*arc;
-    const curl=power*fade*smooth(.12,.53,back)*(1-smooth(.63,.98,t))*
+    const radius=plumeLift*(.11+arc*(.185+.15*fan)+.1*t)+.17*level*arc;
+    // Bound the full tilted puff, including its tips, below the tyre crown.
+    const ceiling=.54+.09*sat(lift-1);
+    const scale=Math.min(.47,(ceiling-.08)/(loft+Math.hypot(radius,tilt*length)));
+    const curlY=.08+loft*scale,curlHeight=radius*scale;
+    const curl=(1-.13*arc)*power*fade*smooth(.12,.53,back)*(1-smooth(.63,.98,t))*
       (.355+.205*rand+.095*Math.cos(phase))*(1+.12*bias);
     const curlWidth=Math.min(.82*back,width+.12*spread);
     visit({px,pz,back,x,z,angle,length,width,height,rise,weight,rand,
-      curl,curlY,curlHeight,curlWidth,fan,lateral,tilt});
+      curl,curlY,curlHeight,curlWidth,fan,lateral,tilt:tilt*scale});
   }
 }
 

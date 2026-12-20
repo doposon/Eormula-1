@@ -69,13 +69,13 @@ function frontStream(time,side,progress,speed,spread=1,lift=1){
   const packets=[];
   frontJets(time,35,side,car,1.22,-1.615,speed,spread,lift,
     age=>road.poseAt(progress-speed*age),
-    ({back,x,z,angle,length,width,weight,curl,curlY,curlWidth,tilt,lateral})=>{
+    ({back,x,z,angle,length,width,weight,curl,curlY,curlHeight,curlWidth,tilt,lateral})=>{
       const along=(x-car.x)*c+(z-car.z)*s;
       const across=(z-car.z)*c-(x-car.x)*s;
       assert.ok(Math.abs(along+back-1.22)<1e-6);
       assert.ok(side*across>.4 && side*across<1.6);
       assert.ok(along+Math.max(length,width,curlWidth)<1.22);
-      assert.ok(curl>=0 && curl<=.75 && curlY>=.08 && curlY<1.04);
+      assert.ok(curl>=0 && curl<=.75 && curlY>=.08 && curlY+Math.hypot(curlHeight,tilt*length)<=.630001);
       assert.ok(side*(across+lateral)>.35 && side*(across+lateral)<1.8);
       assert.ok(Math.abs(angle-car.heading)<.2);
       packets.push({x,z,weight,curl,curlY,tilt,lateral,angle,back,length});
@@ -92,7 +92,7 @@ for(const side of [-1,1]){
       // The fine spray rises just behind the wheel, rolls over next
       // to the inlet and drops away before the rear axle.
       assert.ok(stream.some(p=>p.back<.82 && p.tilt>0 && p.curl>0));
-      assert.ok(stream.some(p=>p.back<1.45 && p.curlY>.48 && p.curl>.15));
+      assert.ok(stream.some(p=>p.back<1.45 && p.curlY>.24 && p.curl>.15));
       assert.ok(stream.some(p=>p.back>1.5 && p.tilt<0 && p.curl>.05));
       assert.ok(stream.filter(p=>p.back>2.9).every(p=>p.curl<.12));
       assert.ok(stream[0].curlY<.46);
