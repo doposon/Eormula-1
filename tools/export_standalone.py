@@ -38,14 +38,14 @@ def export(destination, engine_source=None):
     script = "(()=>{\n'use strict';\n"+camera+'\n'+marked_audio+'\n'+language+'\n'+touch+'\n'+game+'\nstartGame({engineAudio:'+json.dumps(engine)+'});\n})();'
     if re.search(r'</script', script, re.I):
         raise ValueError('Inline script contains an HTML closing tag')
-    html = (ROOT/'index.html').read_text().replace('id="downloadOffline"', 'id="downloadOffline" hidden')
+    html = (ROOT/'classic.html').read_text().replace('id="downloadOffline"', 'id="downloadOffline" hidden')
     html = html.replace('href="src/ui.css?v=art19"','href="src/ui.css"')
     artwork = base64.b64encode((ROOT/'assets/main-menu.png').read_bytes()).decode('ascii')
     html = html.replace('src="assets/main-menu.png"', f'src="data:image/png;base64,{artwork}"')
     html = re.sub(r'<div id="studioSplash"[^>]*>[\s\S]*?</div>', '', html)
     for name in ['styles','ui']:
         html = html.replace(f'<link rel="stylesheet" href="src/{name}.css">', '<style>\n'+(ROOT/f'src/{name}.css').read_text()+'\n</style>')
-    html = html.replace('<script type="module" src="src/main.js?v=art19"></script>', '<script>\n'+script+'\n</script>')
+    html = html.replace('<script type="module" src="src/main.js?v=classic1"></script>', '<script>\n'+script+'\n</script>')
     destination.parent.mkdir(parents=True, exist_ok=True)
     with destination.open('x', encoding='utf-8', newline='\n') as output:
         output.write(html)

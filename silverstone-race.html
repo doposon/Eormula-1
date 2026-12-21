@@ -153,6 +153,8 @@
 
 .gear-stack{display:grid;justify-items:center;position:relative}#lockupAlert{position:absolute;top:100%;font-size:10px;font-weight:900;color:#ff775b;white-space:nowrap}#lockupAlert[hidden]{display:none}#replayPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:82px;z-index:10001;max-width:90vw;width:700px;padding:12px;background:#0b1829ee;border:1px solid #5d879a;border-radius:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}#replayPanel[hidden]{display:none}#replayPanel select{background:#172c38;color:white;padding:8px;border-radius:6px}#replaySeek{flex:1;min-width:150px}#replayPanel small{width:100%;color:#acc6ce}
 
+.motion-control input{min-width:60px;flex:1;width:95px;accent-color:#68f0f0}
+.motion-control output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
 .weather-control{display:flex;gap:10px;align-items:center;margin:12px 0;color:#bdd7e1;font-size:13px}.weather-control select{background:#13242f;color:white;border:1px solid #547584;border-radius:6px;padding:9px}#weatherStatus{display:block;font-size:10px;color:#9bd3e5;margin-top:8px}
 
 .loading-story{position:fixed;inset:0;z-index:10001;background:#06080b;color:#fff;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif}.loading-story-card{flex:1;min-height:0;width:100%;background:none;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;cursor:pointer;box-sizing:border-box}.loading-story-card:focus-visible{outline:2px solid #68f0f0;outline-offset:-6px}.loading-story-image{max-width:min(100%,1100px);max-height:58vh;object-fit:contain;min-height:0}.loading-story-fact{font-size:clamp(16px,2.2vw,26px);line-height:1.45;max-width:1000px;margin:0;text-align:center;text-wrap:balance}.loading-story-card small{font-size:10px;letter-spacing:2px;color:#9daab7}.loading-story-footer{flex:none;width:100%;box-sizing:border-box;padding:12px 24px max(20px,env(safe-area-inset-bottom));background:#06080b}.loading-story-footer p{font-size:11px;letter-spacing:1px;color:#aebbc8}.loading-story-footer progress{display:block;width:100%;height:6px;accent-color:#ed3343;border:0}.loading-story-footer progress::-webkit-progress-bar{background:#25303d}.loading-story-footer progress::-webkit-progress-value{background:#ed3343}
@@ -270,6 +272,10 @@ body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 
 .gp-lap strong{font-size:1.24em}
 #grandPrixRacePanel #grandPrixRaceStandings{max-height:none;overflow:visible}
 #grandPrixRacePanel .lap-history-row{position:relative;grid-template-columns:1.7em 1.75em 2.55em 4.1em 1.3em;gap:0;font:inherit;line-height:1.55em;height:1.55em;color:white;padding:0;align-items:center}
+#grandPrixRaceStandings{display:grid;grid-auto-rows:1.55em}
+#grandPrixRacePanel #grandPrixRaceStandings .lap-history-row{grid-template-rows:1.55em;white-space:nowrap;min-height:0}
+#grandPrixRaceStandings .lap-history-row> :not(em){grid-row:1;min-width:0;max-height:1.55em;overflow:hidden}
+#grandPrixRaceStandings .lap-history-row>em{top:0;height:100%}
 #grandPrixRaceStandings .lap-history-row>b{text-align:center;background:#080814b0;box-shadow:inset 0 -1px #ffffff0e;font-size:.85em;font-weight:500}
 #grandPrixRaceStandings .lap-history-row:first-child>b{background:#e10619;color:white;font-weight:800}
 #grandPrixRaceStandings svg{width:1.29em;height:1.29em;fill:white;justify-self:center}
@@ -348,7 +354,16 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: vi
 #story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
 #modeScreen .menu-hit:hover{transform:none;background:transparent}
 body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:auto}
-</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">MAIN MENU</button>
+
+.graphics{margin:12px 0;color:#d6e9ee;font:13px system-ui;letter-spacing:0;text-align:left}
+.graphics summary,.graphics a{color:#73eedc;cursor:pointer}
+.graphics div{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.graphics label{display:flex;align-items:center;gap:5px;margin:7px 0}
+.graphics input{accent-color:#63e6ce;min-width:0}
+.graphics input[type=range]{flex:1;width:70px}
+.graphics output{text-align:right;min-width:38px}
+html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{display:none}
+</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">K · TRACK SELECT</button>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
@@ -507,7 +522,7 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:a
 <div id="grandPrixRacePanel" class="timing-panel hidden">
   <div class="gp-mast"><svg viewBox="0 0 115 29" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 28 20 2H64L56 11H29L27 14H52L45 22H21L16 28ZM45 28 66 2H110Q117 2 112 9L103 19Q100 22 93 22L98 28H77L72 18H89L95 11H76L62 28Z"/></svg><b>FORMULA RACING</b></div>
   <div class="gp-lap">LAP <strong id="gpLap"></strong> / <b id="gpTotal"></b></div>
-  <div id="grandPrixRaceStandings"></div>
+  <div id="grandPrixRaceStandings" data-no-i18n></div>
   <div id="grandPrixPlayerStatus" role="status"></div>
   <button type="button" id="grandPrixEndRun" class="diff-back" hidden>RETIRE FROM RACE</button>
 </div>
@@ -528,4 +543,4 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:a
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=entry-brake1"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=lab17"></script></body></html>

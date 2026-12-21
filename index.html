@@ -3,12 +3,371 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Formula Racing 2.17.6 · Cockpit Camera</title>
-<link rel="stylesheet" href="src/styles.css">
-<link rel="stylesheet" href="src/ui.css?v=art19"></head><body>
-<div id="studioSplash" style="position:fixed;inset:0;background:black;z-index:20000;display:grid;place-items:center"><img src="assets/loading/studio.png?v=art19" alt="Studio" style="width:100%;height:100%;object-fit:contain"></div>
+<style>
+:root{color-scheme:dark;--cyan:#68f0f0;--panel:rgba(8,17,24,.88);--border:#304651}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0a151b;font-family:Arial,Helvetica,sans-serif;color:#edf6f7}
+#glcanvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#speedFx{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;mix-blend-mode:screen;background-image:repeating-linear-gradient(104deg,transparent 0 41px,rgba(200,240,255,.26) 42px,transparent 43px 86px),radial-gradient(ellipse at center,transparent 27%,rgba(4,12,18,.18) 100%);background-size:180px 100%,100% 100%;background-position:0 0,0 0;mask-image:radial-gradient(ellipse at center,transparent 24%,#000 86%);-webkit-mask-image:radial-gradient(ellipse at center,transparent 24%,#000 86%);animation:speedStreakFlow .30s linear infinite}
+@keyframes speedStreakFlow{from{background-position:0 0,0 0}to{background-position:-180px 0,0 0}}
+.topbar,.info,#telemetry{z-index:5}
+.topbar{position:fixed;left:18px;top:16px;right:18px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:none}
+.brand{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 15px;backdrop-filter:blur(6px)}
+.title{font-weight:900;letter-spacing:2.8px;font-size:14px;color:var(--cyan)}.sub{font-size:10px;letter-spacing:1.6px;color:#9aafb8;margin-top:5px}
+.actions{display:flex;gap:8px;pointer-events:auto}button{border:1px solid #4c737e;background:var(--panel);color:#dffcff;border-radius:8px;padding:11px 13px;font-weight:700;cursor:pointer;letter-spacing:.5px}button:hover{border-color:var(--cyan)}
+.info{position:fixed;left:18px;bottom:16px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:11px 14px;color:#b6c8cf;font-size:11px;line-height:1.6;max-width:min(520px,calc(100vw - 36px));pointer-events:none}
+.info b{color:var(--cyan)}#telemetry{position:fixed;right:18px;bottom:16px;min-width:158px;padding:12px 16px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 25px #0004;pointer-events:none} .telelabel{font-size:10px;letter-spacing:2px;color:#9aafb8}.speedline{font-size:30px;line-height:1.1;font-weight:900;font-variant-numeric:tabular-nums}.speedline small{font-size:11px;color:#9aafb8}.gearlines{display:flex;justify-content:space-between;gap:20px;margin-top:5px;color:var(--cyan);font-size:10px;letter-spacing:1px;font-weight:800}
+#error{display:none;position:fixed;inset:0;place-items:center;padding:24px;background:#071017;color:#fff;text-align:center}.errbox{max-width:480px;border:1px solid var(--border);border-radius:14px;padding:24px;background:#101e27}
+
+.mode-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 30%,rgba(22,53,62,.72),rgba(3,9,14,.94) 72%);backdrop-filter:blur(8px)}
+.mode-screen.hidden{display:none}
+.mode-panel{width:min(760px,100%);border:1px solid #395a66;border-radius:18px;padding:clamp(22px,4vw,42px);background:rgba(7,16,23,.96);box-shadow:0 24px 90px #0008}
+.mode-eyebrow{color:var(--cyan);font-size:10px;font-weight:900;letter-spacing:4px}
+.mode-panel h1{font-size:clamp(34px,6vw,58px);line-height:.96;letter-spacing:-1.8px;margin:17px 0 14px;font-weight:900}
+.mode-panel h1 span{color:var(--cyan)}.mode-intro{color:#b4c6ce;font-size:13px;line-height:1.7;margin:0 0 24px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.mode-card{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:12px;min-height:230px;padding:20px;border-radius:12px;border:1px solid #36535f;background:#0b1c25;color:#effbff;letter-spacing:0;white-space:normal;transition:border-color .18s,transform .18s,background .18s}
+.mode-card:hover{transform:translateY(-2px);border-color:var(--cyan)}.mode-active{background:linear-gradient(145deg,#102d36,#0b1a22);border-color:#5aa9b6}
+.mode-card strong{font-size:25px;letter-spacing:1.4px}.mode-index{font-size:9px;letter-spacing:2px;color:#9fb6c0;font-weight:800}.mode-desc{font-size:12px;line-height:1.65;color:#b6c7cf;font-weight:400}.mode-action{margin-top:auto;font-size:10px;font-weight:900;letter-spacing:1.2px;color:var(--cyan);display:flex;justify-content:space-between;gap:18px;width:100%}.mode-action b{font-size:16px}.mode-soon{cursor:pointer;background:linear-gradient(145deg,#151b22,#0b141a);border-color:#303e47}.mode-soon:hover{border-color:#667985}.mode-tag{display:inline-block;background:#25333b;color:#b0c0c8;padding:5px 8px;border-radius:5px;font-size:9px;font-weight:900;letter-spacing:1.5px}.mode-footer{margin-top:20px;font-size:9px;line-height:1.6;letter-spacing:1.5px;color:#68818d}
+@media(max-width:560px){.mode-grid{grid-template-columns:1fr}.mode-card{min-height:165px}.mode-panel h1{font-size:36px}.mode-panel{padding:22px}}
+@media(max-width:620px){.topbar{left:10px;right:10px;top:10px}.brand{padding:9px 10px}.title{font-size:11px;letter-spacing:1.5px}.sub{font-size:8px;letter-spacing:.8px}.actions{gap:5px}button{padding:9px;font-size:10px}.info{left:10px;bottom:10px;font-size:10px;max-width:calc(100vw - 20px);bottom:84px}#telemetry{right:10px;bottom:10px;min-width:118px;padding:8px 10px}.speedline{font-size:24px}.actions{flex-wrap:wrap;justify-content:flex-end;max-width:55vw}}
+
+.start-lights{position:fixed;z-index:12;top:82px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(#20252a,#090b0e);border:1px solid #505960;border-radius:12px;box-shadow:0 10px 30px #0007;pointer-events:none}
+.start-lights.hidden{display:none}
+.light-lamp{display:block;width:27px;height:27px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#49292d,#1c1114 67%);border:2px solid #4b353a;box-shadow:inset 0 2px 5px #000a}
+.light-lamp.lit{background:radial-gradient(circle at 35% 28%,#ff8d95,#ff203a 44%,#b80019 78%);border-color:#ff687a;box-shadow:0 0 12px #ff203a,0 0 25px #ff203a88,inset 0 1px 3px #ffd6da}
+.lights-label{position:absolute;left:0;right:0;top:-19px;text-align:center;color:#9fb3bf;font-size:9px;font-weight:900;letter-spacing:2px;white-space:nowrap;text-shadow:0 2px 4px #000}
+.diff-back{width:auto;margin-top:18px;padding:10px 14px;background:#0b1a22;color:#9fb6c0;border-color:#36535f}
+.diff-summary{display:flex;flex-wrap:wrap;gap:8px;margin-top:3px}
+.diff-chip{border:1px solid #2b454f;background:#0b171e;color:#9fb6c0;border-radius:6px;padding:6px 8px;font-size:10px;letter-spacing:.5px}
+.diff-chip b{color:var(--cyan)}
+
+.team-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:2px 0 16px}
+.team-select-card{display:flex;flex-direction:column;align-items:stretch;gap:10px;border:1px solid #36535f;border-radius:12px;padding:18px;background:#0b1c25;min-width:0}
+.team-select-card strong{font-size:20px;letter-spacing:1px;color:#effbff}
+.team-role{font-size:9px;letter-spacing:2px;font-weight:900;color:var(--cyan)}
+.team-select-card select{width:100%;min-width:0;padding:12px 10px;border-radius:7px;border:1px solid #426471;background:#101f28;color:#f0fbff;font-weight:700;font-size:13px;outline:none}
+.team-select-card select:focus{border-color:var(--cyan)}
+.team-select-card small{font-size:11px;line-height:1.55;color:#9fb6c0}
+.team-reserve-note{font-size:10px;line-height:1.6;letter-spacing:.4px;color:#8197a1;margin:4px 0 7px}
+.team-load-status{font-size:11px;line-height:1.5;color:#8ee8f0;min-height:18px;margin:0 0 12px}
+.team-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.team-actions button{flex:1;min-width:180px}
+.team-start{background:linear-gradient(135deg,#a7ffff,#51c9d2);color:#061217;border-color:#8bf5f5;font-weight:900}
+@media(max-width:560px){.team-grid{grid-template-columns:1fr}.team-select-card{padding:14px}.team-actions button{min-width:100%}}
+
+@media(max-width:620px){.start-lights{top:92px;gap:7px;padding:9px 12px}.light-lamp{width:22px;height:22px}}
+
+/* Practice stopwatch and lap history */
+#practiceTiming{position:fixed;right:18px;bottom:174px;z-index:6;width:250px;padding:12px 14px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 25px #0004;pointer-events:none;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
+#practiceTiming.hidden{display:none}
+.timing-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cyan);font-weight:900;letter-spacing:1.4px;font-size:10px;margin-bottom:8px}
+.timing-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:3px 0;color:#9eb3bd;font-size:10px;letter-spacing:.7px}
+.timing-row strong{color:#eefbff;font-size:13px;font-weight:800;letter-spacing:.2px}
+.timing-row.total strong{font-size:17px;color:#fff}
+#lapDelta.faster{color:#8be1a2}#lapDelta.slower{color:#ff9f96}
+.lap-history{border-top:1px solid #304651;margin-top:7px;padding-top:6px;max-height:110px;overflow-y:auto;pointer-events:auto;scrollbar-width:thin;scrollbar-color:#49616b transparent}
+.lap-history-row{display:grid;grid-template-columns:48px 1fr 1fr;gap:7px;align-items:center;padding:3px 0;color:#b8cbd2;font-size:10px}
+.lap-history-row .lap-time{color:#f0fbff;text-align:right;font-weight:700}
+.lap-history-row .lap-delta{text-align:right}
+.lap-history-row .lap-delta.faster{color:#8be1a2}.lap-history-row .lap-delta.slower{color:#ff9f96}
+.lap-empty{color:#6f8791;font-size:10px;padding:3px 0}
+@media(max-width:620px){#practiceTiming{right:10px;bottom:164px;width:218px;padding:9px 10px}.timing-heading{font-size:9px}.timing-row{font-size:9px}.timing-row strong{font-size:12px}.timing-row.total strong{font-size:15px}.lap-history{max-height:76px}}
+
+
+/* 2.15.5: compact controls, settings drawer and collapsed help */
+.topbar{align-items:flex-start}.topbar .actions{position:relative;display:block;pointer-events:auto;max-width:none}
+.settings-toggle{font-size:12px;letter-spacing:1px;white-space:nowrap;box-shadow:0 5px 22px #0005}
+.settings-panel{position:absolute;right:0;top:calc(100% + 9px);width:min(355px,calc(100vw - 20px));max-height:min(74vh,650px);overflow:auto;padding:15px;border:1px solid #416474;border-radius:13px;background:rgba(7,19,27,.97);box-shadow:0 22px 60px #000b;z-index:30;backdrop-filter:blur(12px)}
+.settings-panel[hidden]{display:none!important}.settings-head{display:flex;align-items:center;justify-content:space-between;color:#89f1f3;font-size:12px;letter-spacing:1.5px}.settings-head button{padding:6px 9px}
+.settings-section{font-size:10px;color:#9fbcc7;letter-spacing:1.5px;font-weight:900;padding:14px 0 8px}.settings-section small{display:block;margin-top:4px;font-size:9px;letter-spacing:0;color:#8096a0;font-weight:400}
+.camera-choice-grid,.settings-old-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.camera-choice-grid button,.settings-old-buttons button{min-width:0;font-size:10px;line-height:1.35;padding:10px 6px;letter-spacing:0;white-space:normal}.camera-choice.selected{background:#13434b;color:#b6ffff;border-color:#71e4e8}
+.settings-old-buttons{border-top:1px solid #29434d;padding-top:12px}.settings-old-buttons #chaseView,.settings-old-buttons #topView{display:none} .full-track-setting{display:block;width:100%;background:#0d2d38;border-color:#477684;color:#b7f5fa;text-align:center;font-size:11px;padding:12px;margin:2px 0 5px}
+#helpToggle{position:fixed;bottom:16px;left:18px;z-index:7;padding:9px 12px;font-size:11px;background:rgba(8,17,24,.91);border-radius:9px}
+.info.help-collapsed{display:none!important}.info:not(.help-collapsed){bottom:58px;z-index:8;max-height:min(55vh,370px);overflow:auto;pointer-events:auto;box-shadow:0 10px 35px #0008}
+@media(max-width:620px){#helpToggle{left:10px;bottom:84px}.info:not(.help-collapsed){bottom:122px;max-height:43vh}.settings-panel{max-height:70vh}.topbar .actions{max-width:none}}
+
+/* Five circuit choices: preserve access to lower rows on shorter viewports. */
+#trackScreen{overflow-y:auto;place-items:start center}
+#trackScreen .mode-panel{margin:auto;max-height:none}
+#trackScreen .mode-card{min-height:147px;padding:14px;gap:7px}
+@media(max-width:620px){#trackScreen .mode-panel{margin:8px auto}#trackScreen .mode-card{min-height:125px;padding:12px}}
+</style>
+<style>/* Allow the original dialogs to scroll on shorter desktop screens. */
+.mode-screen {
+  overflow-y: auto;
+}
+.mode-panel {
+  box-sizing: border-box;
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+}
+.asset-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: #0a151b;
+  color: #68f0f0;
+  font: 700 16px Arial, sans-serif;
+}
+
+#pauseActions { display:flex; gap:12px; margin-top:24px; flex-wrap:wrap; justify-content:center; }
+#pauseActions[hidden], #pauseBack[hidden] { display:none; }
+#pauseBack { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:10000; }
+
+/* Compact bottom-centre driver instruments. Original telemetry stays available to code. */
+#telemetry { display:none; }
+#drivingHud { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:6; width:228px; padding:9px 16px 8px; border:1px solid #68808c99; border-radius:10px 10px 24px 24px; background:linear-gradient(#101820c9,#03070be8); color:white; pointer-events:none; font-family:Arial,sans-serif; box-shadow:0 5px 24px #0007; }
+#drivingHud[hidden] { display:none; }
+#shiftLights { display:flex; gap:4px; justify-content:center; margin-bottom:4px; }
+#shiftLights i { width:13px; height:5px; border-radius:2px; background:#26332f; }
+#shiftLights i.lit { background:#7bff53; box-shadow:0 0 6px #7bff5380; }
+#shiftLights i.lit:nth-child(n+6) { background:#ffdb49; }
+#shiftLights i.lit:nth-child(n+10) { background:#bca5ff; }
+.dash-values { display:flex; justify-content:space-around; align-items:center; gap:16px; font-variant-numeric:tabular-nums; }
+#hudGear { font-size:46px; line-height:1; min-width:40px; text-align:center; font-style:italic; }
+.dash-side { display:grid; gap:3px; text-align:center; }
+.dash-side span { font-size:12px; color:#b3bfcb; }
+.dash-side small { font-size:9px; letter-spacing:1.4px; color:#b3bfcb; }
+#hudSpeed { font-size:24px; }
+@media(max-width:620px) { #drivingHud { width:190px; bottom:10px; padding:7px 10px; } #hudGear { font-size:36px; } }
+
+#audioSetup { position:fixed; inset:0; z-index:10000; display:grid; place-items:center; padding:20px; background:rgba(4,10,16,.96); overflow:auto; }
+#audioSetup[hidden] { display:none; }
+.audio-setup-card { width:min(600px,100%); box-sizing:border-box; padding:30px; border:1px solid #385b6d; border-radius:20px; background:#101e29; color:#eef7fc; }
+.audio-setup-card h1 { margin-top:0; font-size:30px; }
+.audio-setup-card p { line-height:1.6; color:#b7cbd6; }
+.audio-setup-card input[type=file] { display:block; margin:18px 0; max-width:100%; }
+.audio-setup-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:24px; }
+.audio-setup-actions button { padding:12px 20px; }
+.audio-setup-actions button:disabled { opacity:.4; cursor:default; }
+
+#practiceTiming{right:12px;bottom:12px}
+#tyreHud{position:fixed;top:92px;left:18px;width:176px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--panel);z-index:6;pointer-events:none;font-variant-numeric:tabular-nums}
+#tyreHud[hidden]{display:none}#tyreHud header{color:var(--cyan);font-size:12px;font-weight:bold;margin-bottom:10px}.tyre-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tyre-grid small,.tyre-grid strong{display:block}.tyre-grid small{font-size:10px;color:#a9bec8}.tyre-grid strong{font-size:17px;margin:3px 0}.tyre-grid meter{width:100%;height:10px}.tyre-option{display:block;margin-top:16px;color:#dffcff}.tyre-option input{accent-color:#68f0f0;width:18px;height:18px;vertical-align:middle}.tyre-note{font-size:12px;color:#a9bec8;line-height:1.5}
+@media(max-width:760px){#practiceTiming{width:160px;right:8px;bottom:8px;padding:8px;box-sizing:border-box}#drivingHud{left:8px;bottom:8px;transform:none;width:150px;padding:8px;box-sizing:border-box}.dash-values{gap:4px}#hudGear{font-size:30px}#hudSpeed{font-size:20px}#tyreHud{left:10px;top:86px;width:142px;padding:8px}.tyre-grid{gap:7px}}
+
+.session-options{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px}.session-options label{display:grid;gap:6px;flex:1;min-width:160px;color:#dffcff}.session-options select{background:#122630;color:white;padding:10px;border:1px solid #476575;border-radius:6px}
+#sessionResult{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:20;background:#0a1728ed;border:1px solid #68f0f0;border-radius:12px;padding:16px 28px;text-align:center;pointer-events:none;animation:resultFade 2.6s forwards;font-variant-numeric:tabular-nums;max-width:80vw}#sessionResult[hidden]{display:none}#sessionResult strong{display:block;font-size:24px;color:#68f0f0;margin-bottom:8px}#sessionResult div{font-size:14px;margin:3px}#sessionResult small{display:block;margin-top:8px;color:#abbecb}@keyframes resultFade{0%,75%{opacity:1}100%{opacity:0}}
+
+.gear-stack{display:grid;justify-items:center;position:relative}#lockupAlert{position:absolute;top:100%;font-size:10px;font-weight:900;color:#ff775b;white-space:nowrap}#lockupAlert[hidden]{display:none}#replayPanel{position:fixed;left:50%;transform:translateX(-50%);bottom:82px;z-index:10001;max-width:90vw;width:700px;padding:12px;background:#0b1829ee;border:1px solid #5d879a;border-radius:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}#replayPanel[hidden]{display:none}#replayPanel select{background:#172c38;color:white;padding:8px;border-radius:6px}#replaySeek{flex:1;min-width:150px}#replayPanel small{width:100%;color:#acc6ce}
+
+.motion-control input{min-width:60px;flex:1;width:95px;accent-color:#68f0f0}
+.motion-control output{min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+.weather-control{display:flex;gap:10px;align-items:center;margin:12px 0;color:#bdd7e1;font-size:13px}.weather-control select{background:#13242f;color:white;border:1px solid #547584;border-radius:6px;padding:9px}#weatherStatus{display:block;font-size:10px;color:#9bd3e5;margin-top:8px}
+
+.loading-story{position:fixed;inset:0;z-index:10001;background:#06080b;color:#fff;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif}.loading-story-card{flex:1;min-height:0;width:100%;background:none;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;cursor:pointer;box-sizing:border-box}.loading-story-card:focus-visible{outline:2px solid #68f0f0;outline-offset:-6px}.loading-story-image{max-width:min(100%,1100px);max-height:58vh;object-fit:contain;min-height:0}.loading-story-fact{font-size:clamp(16px,2.2vw,26px);line-height:1.45;max-width:1000px;margin:0;text-align:center;text-wrap:balance}.loading-story-card small{font-size:10px;letter-spacing:2px;color:#9daab7}.loading-story-footer{flex:none;width:100%;box-sizing:border-box;padding:12px 24px max(20px,env(safe-area-inset-bottom));background:#06080b}.loading-story-footer p{font-size:11px;letter-spacing:1px;color:#aebbc8}.loading-story-footer progress{display:block;width:100%;height:6px;accent-color:#ed3343;border:0}.loading-story-footer progress::-webkit-progress-bar{background:#25303d}.loading-story-footer progress::-webkit-progress-value{background:#ed3343}
+
+.loading-story-card{display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;overflow:hidden;gap:14px;padding:20px 24px}.loading-story-visual{width:100%;height:100%;min-height:0;max-width:1100px;overflow:hidden}.loading-story-image{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}.loading-story-fact{flex:none}.loading-story-card small{margin:0}
+
+.loading-story.studio-card .loading-story-visual{max-width:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.loading-story.studio-card .loading-story-card{position:relative}.loading-story.studio-card .loading-story-fact{display:none}.loading-story.studio-card .loading-story-card small{position:absolute;bottom:12px;z-index:1}
+
+/* English / Chinese switch (start screen and settings panel). */
+.lang-switch{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}
+.lang-switch .lang-label{font-size:10px;font-weight:800;letter-spacing:2px;color:#9fb6c0;margin-right:4px}
+.lang-switch button{min-width:84px;padding:9px 16px;font-size:12px;letter-spacing:.5px;background:#0b1a22;border-color:#36535f;color:#b6c7cf}
+.lang-switch button[aria-pressed="true"]{background:#13434b;border-color:#71e4e8;color:#b6ffff;cursor:default}
+.settings-panel .lang-switch{margin:12px 0 4px;justify-content:flex-start}
+
+/* Chinese text: system CJK fonts, and no wide English-style letter spacing. */
+:lang(zh-CN) body,:lang(zh-CN) button,:lang(zh-CN) select,:lang(zh-CN) input{font-family:Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif}
+:lang(zh-CN) .mode-panel h1{letter-spacing:2px;line-height:1.15}
+:lang(zh-CN) .title,:lang(zh-CN) .sub,:lang(zh-CN) .mode-index,:lang(zh-CN) .mode-action,:lang(zh-CN) .mode-footer,:lang(zh-CN) .mode-card strong,:lang(zh-CN) .lights-label,:lang(zh-CN) .telelabel,:lang(zh-CN) .team-role,:lang(zh-CN) .settings-head,:lang(zh-CN) .loading-story-card small,:lang(zh-CN) .loading-story-footer p{letter-spacing:.8px}
+:lang(zh-CN) .camera-choice-grid button,:lang(zh-CN) .settings-old-buttons button,:lang(zh-CN) .mode-card,:lang(zh-CN) .mode-action{white-space:normal}
+:lang(zh-CN) .loading-story-fact{letter-spacing:.5px;line-height:1.6}
+:lang(zh-CN) .info{line-height:1.75}
+
+/* Touch controls (phones / tablets, landscape). Only active with body.touch-mode. */
+#touchControls,#touchExit,.tc-camera{display:none}
+body.touch-mode{--tc:clamp(52px,17vh,92px)}
+#touchControls{position:fixed;inset:0;z-index:9;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+body.touch-mode.in-session #touchControls{display:block}
+body.touch-mode.in-session #touchExit{display:flex}
+body.touch-mode.in-session .tc-camera{display:inline-flex}
+body.touch-mode:not(.drive-active) .tc-steer,body.touch-mode:not(.drive-active) .tc-pedals{display:none}
+.tc-steer{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:14px;display:flex;gap:12px;pointer-events:auto;touch-action:none}
+.tc-pedals{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:14px;display:flex;align-items:flex-end;gap:14px}
+.tc-btn,.tc-pedal{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;background:rgba(10,22,30,.55);color:#dffcff;border:2px solid rgba(180,230,240,.55);backdrop-filter:blur(3px);transition:transform .06s,background .06s,box-shadow .06s}
+.tc-btn{display:flex;align-items:center;justify-content:center;width:calc(var(--tc)*1.05);height:calc(var(--tc)*1.05);border-radius:22px}
+.tc-btn svg{width:48%;height:48%}
+.tc-pedal{display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;box-sizing:border-box;border-radius:20px;font-size:11px;font-weight:900;letter-spacing:1.5px;background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.12) 0 3px,transparent 3px 11px)}
+.tc-gas{width:calc(var(--tc)*1.15);height:calc(var(--tc)*1.8);border-color:#71e4e8;box-shadow:inset 0 0 18px rgba(113,228,232,.28),0 0 14px rgba(113,228,232,.18)}
+.tc-brake{width:calc(var(--tc)*1);height:calc(var(--tc)*1.35);border-color:#ff775b;color:#ffd3c8;box-shadow:inset 0 0 18px rgba(255,119,91,.25),0 0 14px rgba(255,119,91,.16)}
+.tc-btn.down,.tc-pedal.down{transform:scale(.94);background-color:rgba(113,228,232,.38);border-color:#b6ffff}
+.tc-brake.down{background-color:rgba(255,119,91,.42);border-color:#ffb3a3}
+.tc-exit{position:fixed;left:8px;top:8px;z-index:10002;align-items:center;gap:5px;padding:8px 11px;font-size:11px;touch-action:manipulation}
+.tc-exit svg,.tc-camera svg{display:block;width:19px;height:19px}
+.tc-camera{align-items:center;justify-content:center;margin-right:6px;padding:8px 10px;vertical-align:top;touch-action:manipulation}
+.tc-rotate{display:none;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:80vw;padding:12px 18px;text-align:center;font-weight:800;letter-spacing:1px;color:#dffcff;background:rgba(5,12,18,.88);border:1px solid #71e4e8;border-radius:12px}
+@media (orientation:portrait){body.touch-mode.in-session .tc-rotate{display:block}}
+/* While driving on a touch device, make room for the pads. */
+body.touch-mode.in-session #downloadOffline{display:none}
+body.touch-mode .topbar{left:66px;right:8px;top:8px}
+body.touch-mode .brand{padding:7px 10px}
+body.touch-mode .brand .sub{display:none}
+body.touch-mode .brand .title{font-size:11px;letter-spacing:1.2px}
+body.touch-mode #drivingHud{left:50%;transform:translateX(-50%);bottom:8px;width:170px;padding:8px}
+body.touch-mode #practiceTiming{top:58px;bottom:auto;right:8px;width:170px}
+body.touch-mode #tyreHud{top:58px;left:8px;width:132px;padding:8px}
+body.touch-mode #helpToggle{left:12px;bottom:calc(var(--tc)*1.05 + 34px)}
+body.touch-mode .info:not(.help-collapsed){left:12px;bottom:calc(var(--tc)*1.05 + 76px);max-height:calc(100vh - var(--tc)*1.05 - 150px)}
+</style>
+<style>
+  #teamScreen:not(.gp-setup) .gp-only, #teamScreen.gp-setup .gp-practice-only { display: none; }
+  #grandPrixOverlay .lap-history { max-height: min(42vh, 28rem); overflow-y: auto; }
+  #grandPrixRaceStandings { max-height: min(38vh, 19rem); overflow-y: auto; }
+  #grandPrixRacePanel .lap-history-row, #grandPrixOverlay .lap-history-row {
+    display: grid; grid-template-columns: 1.25fr 1fr auto; gap: .5rem;
+  }
+  #grandPrixOverlay .gp-grid-line {
+    border-block-end: 1px solid rgb(143 202 217 / .2); padding: .55rem .65rem;
+    font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums;
+  }
+  .lap-history-row.gp-player, #grandPrixOverlay .gp-player { color: #83f5ef; font-weight: 700; }
+  #grandPrixEndRun:not([hidden]) { margin: .5rem 0 0; }
+  #quickLapSkip, #quickLapBanner {
+    position: fixed; color: #effaff; background: #0a151bef;
+    border: 1px solid #5b9bab; letter-spacing: .12em; font-weight: 800;
+  }
+  #quickLapSkip[hidden], #quickLapBanner[hidden] { display: none; }
+  #quickLapSkip {
+    z-index: 10001; inset: clamp(3.75rem, 10vh, 5rem) .75rem auto auto; min-height: 2.75rem;
+    padding: 0 .85rem; cursor: pointer; border-radius: .3rem;
+  }
+  #quickLapSkip:hover, #quickLapSkip:focus-visible { color: #031317; background: #83f5ef; }
+  #quickLapSkip kbd { margin-inline-start: .35rem; opacity: .7; }
+  #quickLapBanner {
+    z-index: 40; inset: clamp(5.75rem, 15vh, 7rem) auto auto 50%; transform: translateX(-50%);
+    padding: .6em 1.2em; font-size: clamp(1rem, 3vw, 1.5rem); white-space: nowrap; pointer-events: none;
+  }
+  #quickLapPanel {
+    position: fixed; right: .75rem; bottom: .75rem; z-index: 10;
+    box-sizing: border-box; width: min(235px, calc(100vw - 1.5rem));
+    padding: .75rem; border: 1px solid #68808c; border-radius: 10px;
+    background: #0a1728ed; color: #effaff; font: 12px Arial, sans-serif;
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  #quickLapPanel.hidden { display: none; }
+  #quickLapPanel:not(.hidden) { display: block; visibility: visible; opacity: 1; }
+  #quickLapPanel .timing-heading, #quickLapPanel .timing-row {
+    display: flex; justify-content: space-between; gap: .6rem;
+  }
+  #quickLapPanel .timing-heading {
+    margin-bottom: .5rem; color: #83f5ef; font-size: .65rem; font-weight: bold;
+  }
+  #quickLapPanel .timing-row { padding: .25rem 0; color: #b7cbd6; }
+  #quickLapPanel .timing-row strong { color: #fff; white-space: nowrap; }
+  #quickLapStatus { color: #83f5ef; font-size: .65rem; margin-block-start: .35rem; }
+  body.touch-mode #quickLapPanel { top: clamp(7rem, 20vh, 9rem); bottom: auto; right: .5rem; }
+  body.touch-mode #quickLapSkip kbd { display: none; }
+</style>
+<style>
+#grandPrixRacePanel.hidden{display:none}
+#grandPrixRacePanel{position:fixed;left:1.3vw;top:2vh;z-index:6;pointer-events:none;color:white;background:linear-gradient(115deg,#12121eee,#1e1e29e6 48%,#10101aed);width:11.4em;font:clamp(9px,min(2.35vh,2vw),21px) Arial,sans-serif;font-variant-numeric:tabular-nums;box-shadow:0 4px 18px #0005;border-bottom:2px solid #ff3438}
+.gp-mast{display:grid;place-items:center;gap:.24em;padding:.66em 0 .5em;border-bottom:1px solid #ffffff38}
+.gp-mast svg{width:4.15em;height:1.06em}
+.gp-mast b{font-size:.47em;letter-spacing:.17em}
+.gp-lap{font-weight:bold;text-align:center;line-height:1.85em;background:#0909126b;word-spacing:.08em}
+.gp-lap strong{font-size:1.24em}
+#grandPrixRacePanel #grandPrixRaceStandings{max-height:none;overflow:visible}
+#grandPrixRacePanel .lap-history-row{position:relative;grid-template-columns:1.7em 1.75em 2.55em 4.1em 1.3em;gap:0;font:inherit;line-height:1.55em;height:1.55em;color:white;padding:0;align-items:center}
+#grandPrixRaceStandings{display:grid;grid-auto-rows:1.55em}
+#grandPrixRacePanel #grandPrixRaceStandings .lap-history-row{grid-template-rows:1.55em;white-space:nowrap;min-height:0}
+#grandPrixRaceStandings .lap-history-row> :not(em){grid-row:1;min-width:0;max-height:1.55em;overflow:hidden}
+#grandPrixRaceStandings .lap-history-row>em{top:0;height:100%}
+#grandPrixRaceStandings .lap-history-row>b{text-align:center;background:#080814b0;box-shadow:inset 0 -1px #ffffff0e;font-size:.85em;font-weight:500}
+#grandPrixRaceStandings .lap-history-row:first-child>b{background:#e10619;color:white;font-weight:800}
+#grandPrixRaceStandings svg{width:1.29em;height:1.29em;fill:white;justify-self:center}
+#grandPrixRaceStandings strong{font-size:.94em;font-weight:900;letter-spacing:-.025em}
+#grandPrixRaceStandings span{text-align:right;font-size:.93em}
+#grandPrixRaceStandings i{font:700 .73em Arial;text-align:center}
+#grandPrixRaceStandings .S{color:#ff3457}#grandPrixRaceStandings .M{color:#ffe550}#grandPrixRaceStandings .W{color:#60b3ff}#grandPrixRaceStandings .I{color:#52e083}
+#grandPrixRaceStandings .gp-player{background:#1adbd524;box-shadow:inset .17em 0 #51fff5}
+#grandPrixRaceStandings .gp-player strong{color:#64fff4}
+#grandPrixRaceStandings .out{opacity:.52}
+#grandPrixRaceStandings .out i{visibility:hidden}
+#grandPrixRaceStandings em{position:absolute;left:100%;display:flex;gap:1px;align-items:center}
+#grandPrixRaceStandings .finished:before{content:"";width:1em;height:1.2em;background:conic-gradient(white 25%,#090918 0 50%,white 0 75%,#090918 0) 0 0/.5em .6em}
+#grandPrixRaceStandings .fast:after{content:"";width:1.25em;height:1.25em;background:#a113cb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2'%3E%3Ccircle cx='12' cy='14' r='7'/%3E%3Cpath d='M12 14l4-4M12 7V3M10 3h4M17 8l2-2'/%3E%3C/svg%3E") center/100%}
+body:has(#grandPrixRacePanel:not(.hidden)) .brand{visibility:hidden}
+body:has(#grandPrixRacePanel:not(.hidden)) #tyreHud{left:auto;right:12px;top:70px}
+#grandPrixRacePanel #grandPrixEndRun,#grandPrixPlayerStatus:not(:empty){position:fixed;right:12px;bottom:14px;pointer-events:auto;font-size:11px;letter-spacing:.08em;background:#12121fea;padding:9px;color:#eee;border-radius:4px}
+#grandPrixEndRun[hidden]{display:none}
+@media(max-height:550px),(max-width:760px){
+ #grandPrixRacePanel{font-size:min(2.23vh,2.45vw)}
+ .gp-mast{display:none}
+ body:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{left:auto;right:10px;bottom:60px}
+ body:has(#grandPrixRacePanel:not(.hidden)) #drivingHud{left:50%;transform:translateX(-50%)}
+ body:has(#grandPrixRacePanel:not(.hidden)) #tyreHud{transform:scale(.76);transform-origin:top right}
+}
+
+body:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{left:auto;right:12px;bottom:56px}
+body.touch-mode #grandPrixRacePanel{font-size:min(1.94vh,2.5vw)}
+body.touch-mode .gp-mast{display:none}
+body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #touchExit{left:calc(min(1.94vh,2.5vw)*12 + 3vw)}
+body.touch-mode #grandPrixRacePanel #grandPrixEndRun,body.touch-mode #grandPrixPlayerStatus:not(:empty){right:33%;bottom:auto;top:7px;font-size:9px;padding:6px}
+body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;top:8px;right:170px}
+@media(max-height:550px){
+ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{top:48px;right:12px;padding:4px 7px}
+ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #tyreHud{top:79px}
+ body.touch-mode #grandPrixRacePanel #grandPrixEndRun,body.touch-mode #grandPrixPlayerStatus:not(:empty){right:155px}
+}
+</style>
+<style>
+#gpNotice,#gpReturn{position:fixed;left:50%;transform:translateX(-50%);z-index:25;background:#121522ed;color:white;font:bold clamp(11px,2vw,22px) Arial;padding:.55em 1em;border-bottom:3px solid #e62836;text-align:center}
+#gpNotice{top:3vh;pointer-events:none}#gpNotice:empty{display:none}#gpReturn{bottom:16vh;cursor:pointer}
+</style><style>.loading-story{position:fixed;inset:0;z-index:10001;background:#06080b;color:#fff;display:flex;flex-direction:column;align-items:center;font-family:Arial,sans-serif}.loading-story-card{flex:1;min-height:0;width:100%;background:none;border:0;color:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;cursor:pointer;box-sizing:border-box}.loading-story-card:focus-visible{outline:2px solid #68f0f0;outline-offset:-6px}.loading-story-image{max-width:min(100%,1100px);max-height:58vh;object-fit:contain;min-height:0}.loading-story-fact{font-size:clamp(16px,2.2vw,26px);line-height:1.45;max-width:1000px;margin:0;text-align:center;text-wrap:balance}.loading-story-card small{font-size:10px;letter-spacing:2px;color:#9daab7}.loading-story-footer{flex:none;width:100%;box-sizing:border-box;padding:12px 24px max(20px,env(safe-area-inset-bottom));background:#06080b}.loading-story-footer p{font-size:11px;letter-spacing:1px;color:#aebbc8}.loading-story-footer progress{display:block;width:100%;height:6px;accent-color:#ed3343;border:0}.loading-story-footer progress::-webkit-progress-bar{background:#25303d}.loading-story-footer progress::-webkit-progress-value{background:#ed3343}
+
+.loading-story-card{display:grid;grid-template-rows:minmax(0,1fr) auto auto;justify-items:center;overflow:hidden;gap:14px;padding:20px 24px}.loading-story-visual{width:100%;height:100%;min-height:0;max-width:1100px;overflow:hidden}.loading-story-image{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;object-position:center}.loading-story-fact{flex:none}.loading-story-card small{margin:0}
+
+.loading-story.studio-card .loading-story-visual{max-width:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.loading-story.studio-card .loading-story-card{position:relative}.loading-story.studio-card .loading-story-fact{display:none}.loading-story.studio-card .loading-story-card small{position:absolute;bottom:12px;z-index:1}
+
+#modeScreen { background: #061219; padding: 0; }
+.menu-art { position: relative; width: min(100vw, calc(100dvh * 1672 / 941)); aspect-ratio: 1672 / 941; }
+.menu-art img { display: block; width: 100%; height: 100%; }
+.menu-art .menu-hit {
+ position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h);
+ padding: 0; border: 0; background: transparent; box-shadow: none;
+}
+.menu-hit::after {
+ content: ""; position: absolute; inset: 1% 5%; transform: skewX(-27deg);
+ border-radius: 10px; pointer-events: none;
+}
+.menu-hit[aria-pressed="true"]:is(#menuChinese,#practiceMode,#menuSettings)::after {
+ border: 2px solid #aaffff;
+ box-shadow: inset 0 0 12px #00dfee, 0 0 14px #00eaff;
+}
+.menu-hit[aria-pressed="false"]:is(#menuEnglish,#grandPrixMode)::after {
+ box-shadow: 0 0 0 5px #05121698, inset 0 0 11px 7px #051216;
+}
+.menu-hit:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+body:has(#modeScreen:not(.hidden)):has(#settingsPanel:not([hidden])) .topbar { z-index: 25; visibility: hidden; }
+body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: visible; top: 0; }
+
+#story{z-index:1000000}
+#story .loading-story-card{border-radius:0;box-shadow:none;background:transparent}
+#story .loading-story-card:hover{transform:none}
+#story .loading-story-visual{min-width:0}
+#story .loading-story-card{grid-template-columns:minmax(0,1fr)}
+#story.studio-card .loading-story-image{object-fit:contain}
+#story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
+#modeScreen .menu-hit:hover{transform:none;background:transparent}
+body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:auto}
+
+.graphics{margin:12px 0;color:#d6e9ee;font:13px system-ui;letter-spacing:0;text-align:left}
+.graphics summary,.graphics a{color:#73eedc;cursor:pointer}
+.graphics div{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.graphics label{display:flex;align-items:center;gap:5px;margin:7px 0}
+.graphics input{accent-color:#63e6ce;min-width:0}
+.graphics input[type=range]{flex:1;width:70px}
+.graphics output{text-align:right;min-width:38px}
+html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{display:none}
+</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><button hidden id="gpReturn">K · TRACK SELECT</button>
+
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
-<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline">DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button><div id="settingsPanel" class="settings-panel" hidden><div class="settings-head"><strong>GAME SETTINGS</strong><button id="settingsClose" aria-label="Close settings">✕</button></div><div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div><div class="settings-section">CAMERA VIEWS <small>V: Chase → Cockpit → Halo → Front wing → Rear</small></div><div class="camera-choice-grid"><button class="camera-choice" data-view="chase">CHASE</button><button class="camera-choice" data-view="cockpit">COCKPIT</button><button class="camera-choice" data-view="halo">HALO / T-CAM</button><button class="camera-choice" data-view="frontwing">FRONT WING</button><button class="camera-choice" data-view="rear">REAR VIEW</button></div><div class="settings-section">TRACK OVERVIEW <small>Orbit and overview are independent of V cycling</small></div><button class="camera-choice" data-view="orbit">ORBIT CAR</button><button id="fullTrackView" class="full-track-setting">FULL TRACK OVERVIEW</button><div class="settings-section">ADVANCED &amp; DEBUG</div><div class="settings-old-buttons"><button id="chaseView">CHASE CAM</button><button id="topView">ORBIT CAR</button><button id="resetView">RESET VIEW</button><button id="sunAngleButton" title="Change sunlight angle and real 3D projected shadows">SUN: AFTERNOON</button><button id="ferrariUvToggle" title="Cycles Ferrari texture orientation: normal, flip V, flip U, flip both">FERRARI UV: FLIP V</button><button id="renderQuality" title="Cycles render resolution only; physics and textures stay unchanged">RES: 100%</button><button id="resetCar">RESET GRID (R)</button></div></div></div></div>
+<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline" hidden>DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button><div id="settingsPanel" class="settings-panel" hidden><div class="settings-head"><strong>GAME SETTINGS</strong><button id="settingsClose" aria-label="Close settings">✕</button></div><div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div><div class="settings-section">CAMERA VIEWS <small>V: Chase → Cockpit → Halo → Front wing → Rear</small></div><div class="camera-choice-grid"><button class="camera-choice" data-view="chase">CHASE</button><button class="camera-choice" data-view="cockpit">COCKPIT</button><button class="camera-choice" data-view="halo">HALO / T-CAM</button><button class="camera-choice" data-view="frontwing">FRONT WING</button><button class="camera-choice" data-view="rear">REAR VIEW</button></div><div class="settings-section">TRACK OVERVIEW <small>Orbit and overview are independent of V cycling</small></div><button class="camera-choice" data-view="orbit">ORBIT CAR</button><button id="fullTrackView" class="full-track-setting">FULL TRACK OVERVIEW</button><div class="settings-section">ADVANCED &amp; DEBUG</div><div class="settings-old-buttons"><button id="chaseView">CHASE CAM</button><button id="topView">ORBIT CAR</button><button id="resetView">RESET VIEW</button><button id="sunAngleButton" title="Change sunlight angle and real 3D projected shadows">SUN: AFTERNOON</button><button id="ferrariUvToggle" title="Cycles Ferrari texture orientation: normal, flip V, flip U, flip both">FERRARI UV: FLIP V</button><button id="renderQuality" title="Cycles render resolution only; physics and textures stay unchanged">RES: 100%</button><button id="resetCar">RESET GRID (R)</button></div></div></div></div>
 <button id="helpToggle" title="Show controls and information" aria-controls="gameInfo" aria-expanded="false">ⓘ HELP</button><div class="info help-collapsed" id="gameInfo"><b>W</b> accelerate · <b>S</b> progressive brake / reverse · <b>A / D</b> steer · <b>ESC</b> pause menu · <b>SPACE</b> pause/resume (3-second restart) · <b>R</b> reset player + NPC grid · <b>V</b> cycle camera views.<br>Player model: <span id="modelStatus">LOADING CUSTOM CAR…</span><br>NPC model: <span id="npcModelStatus">LOADING AI CAR…</span><br>Ferrari model: <span id="ferrariModelStatus">LOADING FERRARI SF26…</span> · Mercedes model: <span id="mercedesModelStatus">LOADING MERCEDES…</span> · Williams, Alpine, Audi, Haas, Racing Bulls, Aston Martin and Cadillac load when selected · GHOST SPAWNS AFTER YOUR FIRST COMPLETE LAP; IT REPLAYS YOUR BEST RECORDED LAP<br>Tyre lockup requires a high-speed brake application: above 240 km/h it can happen sooner; from 210 km/h it requires a longer sustained brake. Low-speed braking will not lock the tyres. Track selection: Oval Circuit, Silverstone GP, Shanghai International, Spa-Francorchamps and Singapore. Spa and Singapore use your annotated original tracks; the original model is kept at full geometry / texture quality. Singapore uses its annotated FINISH .020 as a timing gate, and Spa uses its authored .026 finish marker. Silverstone uses a provisional virtual finish gate for lap timing; exact painted-line alignment still needs visual calibration. No independent NPC race line or difficulty selection: finish a valid lap to summon your best-lap ghost. Shanghai collisions use actual vertical geometry rather than an invisible raceline boundary. All eleven team models are available: McLaren, Red Bull, Ferrari, Mercedes, Aston Martin, Alpine, Williams, Haas, Racing Bulls, Audi and Cadillac. Green is grass; driving off-road causes strong speed loss and very weak acceleration. Road, edge lines and low red/white kerbs are prebuilt. Cars cast accurate sun-directed silhouettes instead of ellipse decals; the SUN button changes the light angle. Mouse drag orbits; scroll zooms. Chase camera pulls back smoothly and moves forward when braking. Ferrari UV test: use FERRARI UV to compare texture orientations.</div><div id="telemetry"><div class="telelabel">SPEED</div><div class="speedline"><span id="speed">000</span><small> km/h</small></div><div class="gearlines"><span id="gear">N</span><span id="surface">TRACK</span></div><div class="gearlines"><span>TURN RADIUS</span><span id="radius">—</span></div></div>
 <div id="drivingHud" hidden aria-label="Driving instruments"><div id="shiftLights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dash-values"><div class="dash-side"><span>AUTO</span><small>GEAR</small></div><div class="gear-stack"><strong id="hudGear">N</strong><span id="lockupAlert" hidden>LOCK-UP</span></div><div class="dash-side"><b id="hudSpeed">000</b><small>KM/H</small></div></div></div>
 <section id="sessionResult" hidden role="status" aria-live="polite"></section>
@@ -32,7 +391,6 @@
     <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
     <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
   </div>
-  <div class="mode-panel menu-tools"><span class="mode-footer" role="status"></span></div>
 </div>
 <div id="trackScreen" class="mode-screen hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
   <div class="mode-panel">
@@ -47,7 +405,7 @@
       </button>
       <button id="selectSilverstoneTrack" class="mode-card" disabled>
         <span class="mode-index">TRACK 02 / GRAND PRIX</span><strong>SILVERSTONE GP</strong>
-        <span class="mode-desc">New 2024-model Silverstone visual replacement. Free-drive preview; AI path and lap timing require route calibration.</span>
+        <span class="mode-desc">Silverstone 2024 · Grand Prix circuit</span>
         <span class="mode-action">SELECT SILVERSTONE PREVIEW <b>→</b></span>
       </button>
       <button id="selectShanghaiTrack" class="mode-card" disabled>
@@ -74,7 +432,8 @@
   <div class="mode-panel">
     <div class="mode-eyebrow">FORMULA RACING · GRID SELECTION</div>
     <h1 id="teamTitle">CHOOSE YOUR<br><span>TEAMS</span></h1>
-    <p class="mode-intro">Choose your team and the AI opponent team. All eleven team models are available; additional models load only when selected to save memory. Red Bull uses the detailed 2026 RB22 model.</p>
+    <p class="mode-intro gp-practice-only">Choose your team and the best-lap ghost team.</p>
+    <p class="mode-intro gp-only">Choose your team. You take one seat and an AI teammate takes the other.</p>
     <div class="team-grid">
       <label class="team-select-card" for="playerTeamSelect">
         <span class="team-role">PLAYER · YOU DRIVE</span>
@@ -96,7 +455,7 @@
         </select>
         <small>The selected team's model becomes your player car.</small>
       </label>
-      <label class="team-select-card" for="npcTeamSelect">
+      <label class="team-select-card gp-practice-only" for="npcTeamSelect">
         <span class="team-role">GHOST · BEST LAP</span>
         <strong>Ghost car</strong>
         <select id="npcTeamSelect" aria-label="Choose NPC team">
@@ -117,13 +476,65 @@
         <small>This car appears only after you complete your first valid lap, replaying your best lap. You may choose either available team.</small>
       </label>
     </div>
-    <div class="team-reserve-note">11 TEAMS · BEST-LAP GHOST REPLAY · NO AI DIFFICULTY</div>
+    <div class="team-reserve-note gp-practice-only">11 TEAMS · BEST-LAP GHOST REPLAY · NO AI DIFFICULTY</div>
     <div id="teamLoadStatus" class="team-load-status" aria-live="polite">Choose your player and future best-lap ghost car; the ghost stays hidden until a valid lap is completed.</div>
-    <div class="session-options"><label>Tyres <select id="tyreCompound"><option value="soft">Soft · High grip / Higher wear</option><option value="medium" selected>Medium · Balanced</option><option value="hard">Hard · Longer life / Lower grip</option><option value="inter">Intermediate · High wear in dry conditions</option><option value="wet">Full Wet · Low dry grip / High dry wear</option></select></label><label>Session Laps <select id="lapLimit"><option value="1">1 Lap</option><option value="2">2 Laps</option><option value="3">3 Laps</option><option value="4">4 Laps</option><option value="5">5 Laps</option><option value="0" selected>Unlimited</option></select></label></div><p class="tyre-note">Weather affects road grip and braking distance. Every lap is recorded. Timing stops at the selected lap count. Press R to restart.</p>
+    <div class="session-options"><label>Tyres <select id="tyreCompound"><option value="soft">Soft · High grip / Higher wear</option><option value="medium" selected>Medium · Balanced</option><option value="hard">Hard · Longer life / Lower grip</option><option value="inter">Intermediate · High wear in dry conditions</option><option value="wet">Full Wet · Low dry grip / High dry wear</option></select></label><label class="gp-practice-only">Session Laps <select id="lapLimit"><option value="1">1 Lap</option><option value="2">2 Laps</option><option value="3">3 Laps</option><option value="4">4 Laps</option><option value="5">5 Laps</option><option value="0" selected>Unlimited</option></select></label>
+      <label class="gp-only">Race Laps <select id="grandPrixRaceLaps"><option value="3">3 Laps</option><option value="5" selected>5 Laps</option><option value="10">10 Laps</option><option value="25">25 Laps</option></select></label>
+    </div><p class="tyre-note gp-practice-only">Weather affects road grip and braking distance. Every lap is recorded. Timing stops at the selected lap count. Press R to restart.</p>
 <label class="tyre-option"><input id="tyreWearEnabled" type="checkbox" checked> Enable Tyre Wear</label><p class="tyre-note">Tyres wear while moving. Off-track driving, braking and front-wheel lock-ups increase wear. Disable wear to keep fresh tyres. Restarting fits a new set.</p>
     <div class="team-actions">
       <button id="backToDifficulty" class="diff-back">← BACK TO TRACKS</button>
       <button id="confirmTeamSelection" class="team-start">START SESSION →</button>
+    </div>
+  </div>
+</div>
+<div id="grandPrixSessionScreen" class="mode-screen hidden" role="dialog" aria-modal="true" aria-labelledby="grandPrixSessionTitle">
+  <div class="mode-panel">
+    <div class="mode-eyebrow">FORMULA RACING · GRAND PRIX</div>
+    <h1 id="grandPrixSessionTitle">CHOOSE YOUR<br><span>CIRCUIT</span></h1>
+    <p class="mode-intro">Start at P7 at 100 km/h. Complete a full out lap before your flying-lap timer begins.</p>
+    <div class="mode-grid">
+      <button id="grandPrixQualifyingMode" class="mode-card mode-active">
+        <span class="mode-index">01 / QUALIFY &amp; RACE</span><strong>OVAL</strong>
+        <span class="mode-desc">Quick flying lap qualifying followed by the existing Grand Prix race.</span>
+        <span class="mode-action">CHOOSE TEAM <b>→</b></span>
+      </button>
+      <button id="grandPrixSilverstoneMode" class="mode-card" disabled>
+        <span class="mode-index">02 / QUALIFY &amp; RACE</span><strong>SILVERSTONE</strong>
+        <span class="mode-desc">Qualify or press K to start from the back of the 22-car grid.</span>
+        <span class="mode-action">LOADING TRACK MODEL…</span>
+      </button>
+    </div>
+    <div class="mode-footer">R · RESET RUN AND KEEP BEST LAP · K / SKIP · SHOW GRID</div>
+    <button id="backFromGrandPrixSession" class="diff-back">← BACK TO RACE MODE</button>
+  </div>
+</div>
+<div id="quickLapBanner" role="status" hidden></div>
+<button type="button" id="quickLapSkip" aria-keyshortcuts="K" hidden>SKIP <kbd aria-hidden="true">K</kbd></button>
+<div id="quickLapPanel" class="timing-panel hidden">
+  <div class="timing-heading"><span>QUICK QUALIFYING</span><span id="quickLapPhase">OUT LAP</span></div>
+  <div class="timing-row"><span>CURRENT LAP</span><strong id="quickLapClock">OUT LAP</strong></div>
+  <div class="timing-row"><span>PERSONAL BEST</span><strong id="quickLapBest">OUT LAP</strong></div>
+  <div class="timing-row"><span>VALID LAPS</span><strong id="quickLapCount">OUT LAP</strong></div>
+  <div class="timing-row"><span>RPM</span><strong id="quickLapRpm">OUT LAP</strong></div>
+  <div id="quickLapStatus"></div>
+</div>
+<div id="grandPrixRacePanel" class="timing-panel hidden">
+  <div class="gp-mast"><svg viewBox="0 0 115 29" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 28 20 2H64L56 11H29L27 14H52L45 22H21L16 28ZM45 28 66 2H110Q117 2 112 9L103 19Q100 22 93 22L98 28H77L72 18H89L95 11H76L62 28Z"/></svg><b>FORMULA RACING</b></div>
+  <div class="gp-lap">LAP <strong id="gpLap"></strong> / <b id="gpTotal"></b></div>
+  <div id="grandPrixRaceStandings" data-no-i18n></div>
+  <div id="grandPrixPlayerStatus" role="status"></div>
+  <button type="button" id="grandPrixEndRun" class="diff-back" hidden>RETIRE FROM RACE</button>
+</div>
+<div id="grandPrixOverlay" class="mode-screen hidden" role="dialog" aria-modal="true" aria-labelledby="grandPrixOverlayTitle">
+  <div class="mode-panel">
+    <div class="mode-eyebrow">FORMULA RACING · GRAND PRIX</div>
+    <h1 id="grandPrixOverlayTitle"></h1>
+    <p id="grandPrixOverlayStatus" class="mode-intro"></p>
+    <div id="grandPrixOverlayRows" class="lap-history"></div>
+    <div class="team-actions">
+      <button id="grandPrixExit" class="diff-back">← MAIN MENU</button>
+      <button id="grandPrixNext" class="team-start">CONTINUE →</button>
     </div>
   </div>
 </div>
@@ -132,4 +543,4 @@
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="src/main.js?v=art19"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=lab17"></script></body></html>

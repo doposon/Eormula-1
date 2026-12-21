@@ -10,7 +10,7 @@ export function enableOfflineDownload(assets) {
     button.textContent = 'PREPARING DOWNLOAD…';
     try {
       const root = new URL('../', import.meta.url);
-      const files = ['index.html', 'src/styles.css', 'src/ui.css', 'src/camera.mjs', 'src/game.js', 'src/marked-audio.mjs', 'src/i18n.mjs', 'src/touch-controls.mjs'];
+      const files = ['classic.html', 'src/styles.css', 'src/ui.css', 'src/camera.mjs', 'src/game.js', 'src/marked-audio.mjs', 'src/i18n.mjs', 'src/touch-controls.mjs'];
       const [template, styles, ui, camera, game, markedAudio, languageModule, touchModule] = await Promise.all(files.map(async path => {
         const response = await fetch(new URL(path, root), {cache:'no-cache'});
         if (!response.ok) throw new Error('Could not load '+path);
@@ -34,7 +34,7 @@ export function enableOfflineDownload(assets) {
         artwork.blob().then(blob => reader.readAsDataURL(blob), reject);
       });
       html = html.replace('src="assets/main-menu.png"', 'src="' + artworkURL + '"');
-      const marker = '<script type="module" src="src/main.js?v=art19"></script>';
+      const marker = '<script type="module" src="src/main.js?v=classic1"></script>';
       if (!html.includes(marker)) throw new Error('Unsupported page version');
       const [before, after] = html.split(marker);
       parts.push(before, '<script>\n');
