@@ -42,16 +42,17 @@ function section(from, to) {
   return game.slice(start,end);
 }
 const context = {
+  document:{getElementById:()=>({hidden:true})},
   circuit:track, prepareSilverstoneTraffic, advanceSilverstoneCar, selectedTrack:'silverstone',
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
   tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
-  venueContactAt:()=>0,orbitCar(){}, clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
+  venueContactAt:()=>0, gpCruise(){},orbitCar(){}, clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
 };
 runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
   section('function gpSetPace(', 'function gpCanDrive()') +
   section('function gpCanDrive()', 'function gpPrepareSession()') +
-  section('function gpStepOpponent(', 'function gpDrawField(') +
+  section('function gpStepOpponent(', 'let labOptions,') +
   section('const SILVERSTONE_FINISH_GEOMETRY =', 'function updateSilverstoneTiming(') +
   `
   globalThis.begin = (silverstone, place) => {
