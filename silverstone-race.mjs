@@ -3000,6 +3000,7 @@ uniform mat4 uVP;
 ${lightFunctions}
 varying vec2 vUV;varying float vLit;varying float vRoadUp;
 uniform sampler2D uTex;uniform vec4 uColor;uniform float uCutoff;uniform float uUseTex;uniform float uSurfaceClass;
+uniform sampler2D uGrass;uniform float uGrassOn;
 void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  if(c.a<uCutoff)discard;
  vec3 rgb=c.rgb*vLit;
@@ -3021,6 +3022,53 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   fill*=mix(1.-.59*(1.-uWeather.x),1.,visibility);
   vec3 incident=fill+sunColor()*direct*facing*.79;
   rgb=c.rgb*sqrt(incident);
+  if(uSurfaceClass>1.5&&uSurfaceClass<2.5){
+   // Runoff and landscaped ground. The authored atlas is far too coarse for the
+   // area it covers, so detail is re-introduced in world metres (not UVs).
+   vec2 gp=p.xz;
+   float gd=length(uLightEye-p);
+   if(uGrassOn>.5){
+    // Ground003 (ambientCG, CC0): RGB = colour, A = height. Two rotated scales hide the repeat.
+    vec2 uvA=gp*.46;                                   // one tile = 2.2 m
+    vec2 uvB=mat2(.8,.6,-.6,.8)*gp*.103+vec2(.37,.61); // one tile = 9.7 m
+    vec4 gA=texture2D(uGrass,uvA);
+    vec4 gB=texture2D(uGrass,uvB);
+    float nearK=1.-smoothstep(6.,48.,gd);
+    // Normal from the height channel, only near the camera (mips flatten it far away).
+    vec3 gn=n;
+    if(nearK>.01){
+     float e=1./1024.;
+     float hx=texture2D(uGrass,uvA+vec2(e,0.)).a-gA.a;
+     float hz=texture2D(uGrass,uvA+vec2(0.,e)).a-gA.a;
+     gn=normalize(n+vec3(-hx,0.,-hz)*6.*nearK);
+    }
+    vec3 ginc=fill+sunColor()*direct*max(dot(gn,uLightDir),0.)*.79;
+    float lumB=dot(gB.rgb,vec3(.30,.59,.11));
+    vec3 alb=gA.rgb*clamp(lumB/.443,.72,1.30);
+    // keep the atlas' large-scale hue (dry/yellow vs lush patches), not its blur
+    float al=dot(c.rgb,vec3(.30,.59,.11));
+    alb*=mix(vec3(1.),c.rgb/max(al,.06),.38);
+    alb*=1.+(gA.a-.258)*.9;                            // blade-tip / crevice shading
+    alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.34)*vec3(.88,.92,.78);
+    alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.30*uWeather.y);
+    alb*=mix(vec3(1.),vec3(.70,.74,.72),uWeather.y)*(1.-.12*uWeather.x);
+    rgb=alb*sqrt(ginc);
+   }else{
+    // Fallback when the grass texture is missing or there is no spare texture unit.
+    float macro=texture2D(uGrain,gp*.0013).r;
+    float mid=texture2D(uGrain,mat2(.8,.6,-.6,.8)*gp*.017).g;
+    float fine=texture2D(uGrain,gp*.31).b;
+    float micro=texture2D(uGrain,mat2(.6,-.8,.8,.6)*gp*1.7).r;
+    float nearFade=1.-smoothstep(8.,70.,gd);
+    float midFade=1.-smoothstep(40.,280.,gd);
+    float lum=dot(c.rgb,vec3(.30,.59,.11));
+    vec3 gbase=mix(c.rgb,vec3(lum),.52)*vec3(.86,.93,.74);
+    gbase=pow(max(gbase,vec3(0.)),vec3(1.18));
+    gbase*=mix(vec3(1.),vec3(.66,.71,.69),uWeather.y)*(1.-.12*uWeather.x);
+    float gv=1.+(macro-.5)*.46+(mid-.5)*.50*midFade+(fine-.5)*.58*nearFade+(micro-.5)*.42*nearFade;
+    rgb=gbase*gv*sqrt(incident);
+   }
+  }
   if(uSurfaceClass>.5 && uSurfaceClass<1.5){
    vec2 uv=p.xz;
    vec4 grit=texture2D(uGrain,uv*.42);
@@ -3115,7 +3163,32 @@ gl.attachShader(silverstoneProg,shader(gl.FRAGMENT_SHADER,weatherFragment(silver
 gl.linkProgram(silverstoneProg);
 if(!gl.getProgramParameter(silverstoneProg,gl.LINK_STATUS))throw new Error('Silverstone shader: '+gl.getProgramInfoLog(silverstoneProg));
 const velocityDepth=gl.getUniformLocation(silverstoneProg,'uVelocityDepth');
-const silverstoneLoc={lane:gl.getAttribLocation(silverstoneProg,'aLane'),p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass')};
+const silverstoneLoc={lane:gl.getAttribLocation(silverstoneProg,'aLane'),p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass'),grass:gl.getUniformLocation(silverstoneProg,'uGrass'),grassOn:gl.getUniformLocation(silverstoneProg,'uGrassOn')};
+// Ground003 by ambientCG (CC0). Needs a 9th texture unit; falls back to the procedural
+// detail in the shader when the device only exposes 8 units or the file is missing.
+const GRASS_UNIT=8;
+let grassTexture=null;
+if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>GRASS_UNIT){
+ (async()=>{
+  try{
+   const res=await fetch(new URL('./assets/grass/ground003_1k.png',import.meta.url));
+   if(!res.ok)throw new Error('HTTP '+res.status);
+   const bmp=await createImageBitmap(await res.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
+   const prevUnit=gl.getParameter(gl.ACTIVE_TEXTURE);
+   gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);
+   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bmp);
+   gl.generateMipmap(gl.TEXTURE_2D);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+   if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+   gl.activeTexture(prevUnit);
+   grassTexture=tex;
+  }catch(err){console.warn('Grass texture unavailable, using procedural ground detail:',err);}
+ })();
+}
 let silverstoneOriginalDraws=[];
 let silverstoneOriginalTextures=[];
 function silverstoneAccessor(glb,bin,accessorId,asIndex){
@@ -3210,6 +3283,8 @@ function renderOriginalSilverstone(vp){
  if(!silverstoneOriginalDraws.length)return;
  gl.useProgram(silverstoneProg);gl.uniformMatrix4fv(silverstoneLoc.vp,false,vp);
  gl.uniform3fv(silverstoneLoc.sun,sunDirection);gl.uniform1i(silverstoneLoc.tex,0);gl.activeTexture(gl.TEXTURE0);
+ gl.uniform1f(silverstoneLoc.grassOn,grassTexture?1:0);
+ if(grassTexture){gl.uniform1i(silverstoneLoc.grass,GRASS_UNIT);gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);gl.bindTexture(gl.TEXTURE_2D,grassTexture);gl.activeTexture(gl.TEXTURE0);}
  // Two passes are essential: draw base surfaces first, then subtle tyre decals.
  // Importantly, source textures are decoded WITHOUT alpha premultiplication;
  // asphalt RGB must remain intact even if its PNG happens to have alpha 30/255.
