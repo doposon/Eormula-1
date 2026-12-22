@@ -9,7 +9,6 @@ const {addVenueContact:add,venueContactAt:sample}=context.api;
 add('test','road',new Float32Array([0,0,0,16,4,0,0,0,16,16,4,16]),[0,1,2,1,3,2]);
 for(let x=.1;x<15.9;x+=.1)assert.ok(Math.abs(sample('test','road',x,8)-x/4)<1e-6);
 assert.equal(sample('test','road',-1,8),null);
-// Imported coordinates match the renderer's X,-Z,Y mapping and Singapore's scale.
 add('singapore','kerb',new Float32Array([0,0,-22.65,1,0,-22.65,0,1,-22.65]),[0,1,2],2.1,true);
 assert.ok(Math.abs(sample('singapore','kerb',.2,.2,47.54)-47.565)<1e-4);
 // Walls and roofs must not count as low kerbs.

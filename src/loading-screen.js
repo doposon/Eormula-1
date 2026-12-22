@@ -11,7 +11,6 @@ const cards = [
  ['09-ricciardo','Daniel Ricciardo','Daniel Ricciardo celebrates podiums by drinking champagne from his shoe. Yes, his actual racing shoe.'],
  ['10-sainz','Carlos Sainz','Carlos Sainz won the 2024 Australian Grand Prix just weeks after appendix surgery. That’s quite a comeback.']
 ];
-// Host calls this before starting resource requests; the splash is already in static HTML.
 export async function createLoadingScreen(root, imageRoot) {
  let index=0, disposed=false, request=0;
  const cache=new Map();
@@ -36,7 +35,6 @@ export async function createLoadingScreen(root, imageRoot) {
  async function show(){
   const target=index,token=++request;
   try{const img=await load(target);if(disposed||token!==request)return;
-   // Replace both in the same task, only after all image pixels are decoded.
    visual.replaceChildren(img);text.textContent=cards[target][2];root.classList.toggle('studio-card',target===0);
    hint.textContent='CLICK FOR ANOTHER F1 FACT';
    load((target+1)%cards.length).catch(()=>{});

@@ -34,7 +34,6 @@ try:
   assert page.locator('#practiceWeather').input_value()=='light'
   print('reloading',flush=True);page.reload();page.locator('.asset-loading').wait_for(state='detached');page.wait_for_function('!!window.weatherTest')
   assert page.locator('#practiceWeather').input_value()=='light'
-  # A generated silent recording verifies decoding/cache lifecycle, not source sound quality.
   wav=Path(tmp)/'engine.wav'
   with wave.open(str(wav),'wb') as f:
    f.setparams((1,2,8000,0,'NONE','not compressed'));f.writeframes(b'\0\0'*round(75.392*8000))

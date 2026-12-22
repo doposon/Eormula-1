@@ -30,8 +30,6 @@ def check(reconstruct_baseline=False):
     print(f"PASS: {len(manifest['assets'])} resource hashes, sizes and code references verified.")
     if not reconstruct_baseline:
         return
-    # Game code intentionally evolves. Verify the unchanged historical import,
-    # never replace the user's original hashes to accommodate a new feature.
     def historical(path):
         return subprocess.check_output(['git', 'show', f'{BASELINE_COMMIT}:{path}'], cwd=ROOT).decode()
     game = historical('src/game.js')

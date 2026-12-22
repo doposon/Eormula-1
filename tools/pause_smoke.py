@@ -10,7 +10,6 @@ server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietServer,directory=str(ROO
 threading.Thread(target=server.serve_forever,daemon=True).start()
 out=ROOT/'test-results/pause';out.mkdir(parents=True,exist_ok=True)
 source=(ROOT/'src/game.js').read_text()
-# Observe closure state for assertions, without adding production debug hooks.
 source=source.replace("const keys=Object.create(null);", "window.pauseTest=()=>({x:carX,z:carZ,paused:gamePaused,resuming:resumeCountdownActive,started:gameStarted,configured:practiceConfigured,camera:cameraMode,lap:lapStartedAt});\nconst keys=Object.create(null);")
 errors=[]
 try:
@@ -35,14 +34,12 @@ try:
   page.locator('#selectOvalTrack').click();page.locator('#playerTeamSelect').select_option('ferrari');page.locator('#confirmTeamSelection').click();page.wait_for_function('pauseTest().started')
   page.keyboard.press('Escape');page.keyboard.press('r');assert page.evaluate('pauseTest().paused');page.keyboard.press('Space');page.wait_for_function('!pauseTest().paused')
   print('PASS pause, frozen position, track/settings, resume timing, quit, new session',flush=True)
-  # Download unmodified production sources, not test-instrumented source.
   page.unroute('**/src/game.js')
   with page.expect_download(timeout=180000) as info:page.locator('#downloadOffline').click()
   path=out/'Formula-Racing-2.17.2.html';info.value.save_as(str(path));assert path.stat().st_size>300_000_000
   data=path.read_text();assert '__embeddedAssets["asset-' not in data;assert 'src="src/main.js"' not in data
   page.close()
   offline=browser.new_page();offline.set_default_timeout(180000);offline.on('pageerror',lambda e:errors.append(str(e)))
-  # HTTP transport only; file:// is prohibited by this cloud browser's admin policy.
   offline.goto(base+'test-results/pause/Formula-Racing-2.17.2.html',wait_until='domcontentloaded');offline.locator('#audioSetupSkip').click();offline.locator('#practiceMode').click();offline.locator('#selectOvalTrack').click();offline.locator('#confirmTeamSelection').click();offline.locator('#teamScreen.hidden').wait_for(state='attached');offline.locator('#startLights.hidden').wait_for(state='attached');offline.keyboard.press('Escape');offline.locator('#pauseQuit').wait_for(state='visible')
   assert not errors,errors
   print('PASS self-contained HTML download and exported-game pause menu; no JS errors',flush=True)

@@ -52,7 +52,6 @@
 
 @media(max-width:620px){.start-lights{top:92px;gap:7px;padding:9px 12px}.light-lamp{width:22px;height:22px}}
 
-/* Practice stopwatch and lap history */
 #practiceTiming{position:fixed;right:18px;bottom:174px;z-index:6;width:250px;padding:12px 14px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 25px #0004;pointer-events:none;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
 #practiceTiming.hidden{display:none}
 .timing-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cyan);font-weight:900;letter-spacing:1.4px;font-size:10px;margin-bottom:8px}
@@ -69,7 +68,6 @@
 @media(max-width:620px){#practiceTiming{right:10px;bottom:164px;width:218px;padding:9px 10px}.timing-heading{font-size:9px}.timing-row{font-size:9px}.timing-row strong{font-size:12px}.timing-row.total strong{font-size:15px}.lap-history{max-height:76px}}
 
 
-/* 2.15.5: compact controls, settings drawer and collapsed help */
 .topbar{align-items:flex-start}.topbar .actions{position:relative;display:block;pointer-events:auto;max-width:none}
 .settings-toggle{font-size:12px;letter-spacing:1px;white-space:nowrap;box-shadow:0 5px 22px #0005}
 .settings-panel{position:absolute;right:0;top:calc(100% + 9px);width:min(355px,calc(100vw - 20px));max-height:min(74vh,650px);overflow:auto;padding:15px;border:1px solid #416474;border-radius:13px;background:rgba(7,19,27,.97);box-shadow:0 22px 60px #000b;z-index:30;backdrop-filter:blur(12px)}
@@ -81,7 +79,6 @@
 .info.help-collapsed{display:none!important}.info:not(.help-collapsed){bottom:58px;z-index:8;max-height:min(55vh,370px);overflow:auto;pointer-events:auto;box-shadow:0 10px 35px #0008}
 @media(max-width:620px){#helpToggle{left:10px;bottom:84px}.info:not(.help-collapsed){bottom:122px;max-height:43vh}.settings-panel{max-height:70vh}.topbar .actions{max-width:none}}
 
-/* Five circuit choices: preserve access to lower rows on shorter viewports. */
 #trackScreen{overflow-y:auto;place-items:start center}
 #trackScreen .mode-panel{margin:auto;max-height:none}
 #trackScreen .mode-card{min-height:147px;padding:14px;gap:7px}

@@ -18,7 +18,6 @@ from scipy.sparse.csgraph import connected_components, shortest_path
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[1]
-# The existing timing plane, as marked on the GP reference map.
 GATE = np.array([-359.10570386064, 199.31944334999])
 FORWARD = np.array([np.cos(2.19 + np.pi), np.sin(2.19 + np.pi)])
 BASIS = np.column_stack((FORWARD, [-FORWARD[1], FORWARD[0]]))
@@ -55,8 +54,6 @@ def grid_nodes(xz, heights, labels):
             continue
         if abs(np.ptp(p[:, 0]) - 3.31) > .08:
             continue
-        # Use the two ends of the parallel paint strokes. The number printed
-        # next to the front line would bias a simple bounding-box centroid.
         ends = []
         for limit in [min(p[:, 0]), max(p[:, 0])]:
             side = p[abs(p[:, 0]-limit) < .05]
@@ -66,7 +63,6 @@ def grid_nodes(xz, heights, labels):
         x, z = center @ BASIS.T + GATE
         dx, dz = BASIS @ (ends[1] - ends[0])
         angle = np.arctan2(dz, dx)
-        # glTF node with no mesh, local +X along the car. Game Y is up.
         node = dict(translation=[round(x, 5), round(-float(heights[indexes].mean()), 5), round(z, 5)],
                     rotation=[0, round(-np.sin(angle/2), 8), 0, round(np.cos(angle/2), 8)])
         boxes.append((center[0], node))
@@ -80,8 +76,6 @@ def centerline(xz, faces, uv, labels, vertices, inverse):
     edges = faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2)
     main = labels == np.bincount(labels).argmax()
     edges = edges[main[edges].all(1)]
-    # Two atlas panels are used on the GP asphalt. Trace longitudinal edges
-    # along each panel's centre seam, excluding cross-track triangles.
     u = uv[edges, 0]
     span = np.linalg.norm(xz[edges[:, 0]] - xz[edges[:, 1]], axis=1)
     middle = np.minimum(abs(u[:, 0]-.168), abs(u[:, 0]-.505)) < .003
@@ -89,8 +83,6 @@ def centerline(xz, faces, uv, labels, vertices, inverse):
     graph = coo_matrix((np.ones(len(edges)), edges.T), shape=(len(vertices),)*2)
     graph = (graph+graph.T).tocsr()
     graph.data[:] = 1
-    # Sparse seam endpoints in race order. Select the full GP layout at
-    # each junction, excluding the National and International shortcuts.
     seams = [
         (-378.915,232.409, 8.605,-.414), (8.934,-.499, 176.748,-123.372),
         (176.993,-123.579, 339.476,-87.959), (339.559,-88.231, -329.199,-630.924),
@@ -125,7 +117,6 @@ def centerline(xz, faces, uv, labels, vertices, inverse):
 
 
 def verify(road, grid, triangles):
-    # Check containment using the actual asphalt triangles, including joins.
     a, b, c = triangles.transpose(1, 0, 2)
     def cross(u, v):
         return u[..., 0]*v[..., 1]-u[..., 1]*v[..., 0]

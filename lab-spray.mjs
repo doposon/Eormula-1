@@ -1,6 +1,3 @@
-// Silverstone spray. All distances and emission poses are in circuit space.
-// The Lab evaluates a moving history analytically, live driving records it,
-// and replays sample the saved lap without advancing simulation state.
 const sat=x=>Math.min(1,Math.max(0,x));
 const smooth=(a,b,x)=>{const f=sat((x-a)/(b-a));return f*f*(3-2*f);};
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -8,8 +5,6 @@ const fract=x=>x-Math.floor(x);
 const hash=n=>fract(Math.sin(n*73.16+512.37)*43758.5453);
 const maxLife=2.7;
 
-// Sample the same repeat-filtered noise as silverstoneFs at the tyre.
-// The large depressions control volume. Ignore sub-centimetre grain.
 export function waterSampler(bytes){
   function tex(u,v,c){
     const x=u*256-.5,y=v*256-.5,i=Math.floor(x),j=Math.floor(y);
@@ -30,8 +25,6 @@ export function waterSampler(bytes){
   };
 }
 
-// Bounded timeline. Interpolate between actual steering samples, never
-// extrude old spray along the car's current direction after a turn.
 export function sampleTrail(samples,t){
   if(!samples.length||t<samples[0].t)return null;
   let lo=0,hi=samples.length-1;
@@ -42,9 +35,6 @@ export function sampleTrail(samples,t){
     speed:lerp(a.speed,b.speed,f)};
 }
 
-// Each rear wheel sheds water on its own simulation clock. A packet's
-// velocity and strength belong to its birth time, not its current slot
-// in the ring. Seeking the Lab or a replay reconstructs the same spray.
 export function rearJets(now,seed,side,visit){
   const wheel=seed+side*7.37;
   const period=.014+.004*hash(wheel);
@@ -62,9 +52,6 @@ export function rearJets(now,seed,side,visit){
   }
 }
 
-// Carry a thin stream along the sidepod into the rear spray. The jet
-// follows the chassis. Older mist retains some lateral motion from the
-// actual tyre path but cannot flip sides, even when the car slides.
 export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtAge,visit){
   const c=Math.cos(car.heading),s=Math.sin(car.heading);
   if(speed<=1)return;
@@ -73,8 +60,6 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
   const reach=Math.min(front-rear+.36,speed*.195);
   const power=smooth(1,20,speed);
   const stride=reach/8;
-  // Only the fine spray bends upwards. At high settings allow it to
-  // spread instead of stretching the trajectory above the cockpit.
   const plumeLift=lift<=1?lift:1+.32*(lift-1);
   for(let k=0;k<8;k++){
     const stamp=Math.floor(clock)-k;
@@ -95,16 +80,11 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
     const x=car.x+c*(front-back)-s*offset,z=car.z+s*(front-back)+c*offset;
     const yaw=Math.atan2(sin*c-cos*s,cos*c+sin*s);
     const angle=car.heading+.55*bend*yaw;
-    // Limit the complete footprint, including the tips of elongated
-    // particles, so no bright streak projects past the front contact.
     const length=Math.min(back*.82,stride*(1.28+.39*rand));
     const width=Math.min(back*.82,(.103+.16*t)*spread);
     const height=(.065+(.065+.22*kick)*t)*lift;
     const rise=.048+(.045+.18*kick)*t*lift*power;
     const weight=fade*(.48+.46*rand);
-    // Fine spray is entrained just aft of the contact patch, crests
-    // beside the inlet and sinks towards the rear. Each eddy keeps its
-    // phase as it advects. Steering biases the lateral roll of the mist.
     const bias=Math.max(-1,Math.min(1,side*yaw*12));
     const phase=wheel+stamp*.47+Math.sin(stamp*.16+wheel);
     const roll=phase+back*4.2;
@@ -119,7 +99,6 @@ export function frontJets(now,seed,side,car,front,rear,speed,spread,lift,poseAtA
     const tilt=level*slope;
     const lateral=side*arc*Math.sqrt(spread)*(.093+.064*lobe+.04*bias);
     const radius=plumeLift*(.11+arc*(.185+.15*fan)+.1*t)+.17*level*arc;
-    // Bound the full tilted puff, including its tips, below the tyre crown.
     const ceiling=.54+.09*sat(lift-1);
     const scale=Math.min(.47,(ceiling-.08)/(loft+Math.hypot(radius,tilt*length)));
     const curlY=.08+loft*scale,curlHeight=radius*scale;
@@ -159,13 +138,9 @@ varying vec3 origin;
 void main(){
   vec2 uv=gl_FragCoord.xy*pixel;
   float a=texture2D(scene,uv).a;
-  // Same z/(z+18) encoding as track and car shaders. Dither the last
-  // half-step to hide 8-bit quantization at shallow road intersections.
   float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))))-.5;
   a+=dither/255.;
   float depth=18.*a/max(.001,1.-a);
-  // Soft volumetric intersection. Only integrate the portion of this
-  // puff between the lens and the nearest opaque object.
   float dz=(depth-data.x)/data.y;
   if(dz< -1.)discard;
   vec2 phase=vec2(data.w,fract(data.w*41.));
@@ -186,7 +161,6 @@ void main(){
 }`;
 
 // Low-resolution colour is premultiplied. Weight the four nearest samples
-// by full-resolution visibility so a distant cloud cannot halo the wing.
 const composeFS=`
 precision highp float;
 uniform sampler2D scene,fog;
@@ -210,8 +184,6 @@ void main(){
  tap(sum,weight,vec2(a.x,b.y),(1.-t.x)*t.y,base.a);
  tap(sum,weight,b,t.x*t.y,base.a);
  sum/=max(.0001,weight);
- // Keep the nearby silhouette legible through overlapping wakes, allowing
- // the distant pack to disappear into the haze. Preserve the lamp core.
  float near=1.-smoothstep(.30,.76,base.a);
  float red=smoothstep(.55,.92,base.r-max(base.g,base.b));
  float limit=mix(.97,.66,near*driving);
@@ -220,8 +192,6 @@ void main(){
  gl_FragColor=vec4(base.rgb*(1.-sum.a)+sum.rgb,1.);
 }`;
 
-// Rear-facing warning lamp. Depth-test the bulb on the actual car before
-// fog compositing, then let light scatter through the wake.
 const lampVS=`
 attribute vec4 point;
 uniform mat4 vp;
@@ -243,7 +213,6 @@ void main(){
 }`;
 
 function cloudNoise(bytes){
-  // Periodic fBm. Bake once, then advect two samples at different rates.
   const noise=new Uint8Array(256*256*4);
   for(let y=0;y<256;y++)for(let x=0;x<256;x++)for(let c=0;c<3;c++){
     let sum=0,total=0;
@@ -314,9 +283,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     return ok;
   }
 
-  // Project an ellipsoid aligned with the road and car onto the image plane.
-  // The two screen axes are obtained from its projected covariance, so they
-  // stay continuous even when looking exactly down the tail of a car.
   function puff(x,y,z,c,s,length,wide,tall,density,seed,tilt=0){
     if(density<.004||cursor>=data.length)return;
     const {vp,view}=frame;
@@ -326,8 +292,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const v=(vp[1]*x+vp[5]*y+vp[9]*z+vp[13])/depth;
     const dx=vp[0],dy=vp[4],dz=vp[8];
     const ex=vp[1],ey=vp[5],ez=vp[9];
-    // Shear the long axis along the vertical velocity of the wake.
-    // Positive tilt rises towards the tail, opposite the forward axis.
     const a=(dx*c+dz*s-dy*tilt)*length,b=(dz*c-dx*s)*wide,d=dy*tall;
     const e=(ex*c+ez*s-ey*tilt)*length,f=(ez*c-ex*s)*wide,g=ey*tall;
     const xx=a*a+b*b+d*d,yy=e*e+f*f+g*g;
@@ -366,7 +330,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const onboard=own && ['cockpit','halo','frontwing'].includes(mode);
     const detail=1-smooth(21,48,distance);
     const power=smooth(1,17,speed)*(.34+.66*sat(speed/42));
-    // Cars standing still have no history to emit in a grid launch.
     if(speed<=1 && !replay && !history?.some(p=>p.speed>1))return;
     const height=roadAt(x,z);
     if(speed>1 && distance<96 && rearView>.16 && !onboard && !(own&&mode==='rear')){
@@ -375,8 +338,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       lights[bulbs++]=x-c*back;lights[bulbs++]=height+.35;lights[bulbs++]=z-s*back;
       lights[bulbs++]=pulse*smooth(.16,.66,rearView)*smooth(1,5,speed);
     }
-    // Offset from the racing line for the same two drier tyre channels
-    // as the road. Use the local projection on live cars after the first fix.
     if(!labPose&&!replay && history.length){
       const prev=history.at(-2);
       history.at(-1).progress=circuit.project(x,z,prev?.progress).progress;
@@ -406,8 +367,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       }
     }
     if(onboard)return;
-    // Start at the historical contact patch and carry a fraction of the
-    // tyre's forward motion. The jets break up before the broader wake.
     if(detail>0 && power>0){
       for(const side of [-1,1]){
         const offset=side*.64;
@@ -431,8 +390,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
         });
       }
     }
-    // World-locked wakes, emitted at fixed simulation times. Coarser
-    // samples down the wake overlap as they swell and mix with air.
     const period=.032,life=(.65+.55*rain)*o.sprayLife;
     const phase=fract(now/period+hash(seed));
     const first=Math.floor(now/period+hash(seed));
@@ -473,7 +430,6 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       const alpha=amount*ownFade*start*lod*(.31+.91*Math.exp(-run*.15))/
         ((1+.53*skip)*(1+age*3.5));
       puff(wx,y,wz,cos,sin,along,width,tall,alpha,rand);
-      // Smaller vortices peel away from both edges of the diffuser.
       if(far<1 && age<.65){
         const side=stamp%2?1:-1;
         const lateral=side*(.49+width*(.2+rand*.27));

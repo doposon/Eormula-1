@@ -20,7 +20,6 @@ for (const [index, slot] of grid.entries()) {
   assert.ok(Math.abs(p.heading-slot.pose.heading) < .01);
   if (index) assert.ok(Math.abs(grid[index-1].progress-slot.progress-8) < .25);
 }
-// Full GP layout, including the Loop, Brooklands, Copse and Club.
 for (const [s,x,z] of [[0,-356,201],[500,39,-12],[1000,348,-119],
   [2000,-284,-505],[3000,360,-804],[4000,418,111],[5000,-132,809],[5500,-469,532]]) {
   const p = poseAt(s);
@@ -33,7 +32,6 @@ for (let s = hint; s < length+50; s += 2.5) {
   assert.ok(Math.abs(hint-s) < .2);
 }
 
-// Use the actual race's lap checks, sorting, and player projection.
 const game = read('silverstone-race.mjs');
 function section(from, to) {
   const start = game.indexOf(from);
@@ -201,8 +199,6 @@ for(const grip of [.82,1,1.08]){
 }
 assert.ok(Math.min(...state.field.filter(car=>!car.player).map(car=>car.bestLap))>=83000);
 
-// The optimized circuit should use both sides of the road and improve
-// on the centre line under the same acceleration and braking assumptions.
 assert.ok(track.line.seconds < track.line.baseline);
 assert.ok(Math.max(...track.line.offset)>2 && Math.min(...track.line.offset)<-2);
 assert.ok(Math.abs(track.line.at(-1)-track.line.at(length-1))<1e-6);
@@ -226,7 +222,6 @@ const matched=pair(0,55,9,55,0);
 matched.step();
 assert.ok(matched.follower.speed>=55);
 
-// A slower rival covers the inside, then runs wide on exit.
 const duel=pair(233,30,11,27,1.6);
 for(let i=0;i<105;i++) {
   duel.step();
@@ -239,8 +234,6 @@ for(let i=0;i<105;i++) {
 assert.ok(duel.follower.lane>2);
 console.log('PASS racing line, matched speed and switchback');
 
-// Village is a heavy braking zone after the straight. Test it in clear
-// air so a slowdown from the traffic controller cannot satisfy this check.
 for (const [grip, compound] of [[1,'M'],[.66,'W']]) {
   const car = {...grid[0], speed:0, pace:1.28, compound, slot:0, spin:0, finishAt:null};
   const session = {phase:'race', elapsed:0, silverstone:track, field:[car]};

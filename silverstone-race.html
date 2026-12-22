@@ -57,7 +57,6 @@
 
 @media(max-width:620px){.start-lights{top:92px;gap:7px;padding:9px 12px}.light-lamp{width:22px;height:22px}}
 
-/* Practice stopwatch and lap history */
 #practiceTiming{position:fixed;right:18px;bottom:174px;z-index:6;width:250px;padding:12px 14px;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 8px 25px #0004;pointer-events:none;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
 #practiceTiming.hidden{display:none}
 .timing-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--cyan);font-weight:900;letter-spacing:1.4px;font-size:10px;margin-bottom:8px}
@@ -74,7 +73,6 @@
 @media(max-width:620px){#practiceTiming{right:10px;bottom:164px;width:218px;padding:9px 10px}.timing-heading{font-size:9px}.timing-row{font-size:9px}.timing-row strong{font-size:12px}.timing-row.total strong{font-size:15px}.lap-history{max-height:76px}}
 
 
-/* 2.15.5: compact controls, settings drawer and collapsed help */
 .topbar{align-items:flex-start}.topbar .actions{position:relative;display:block;pointer-events:auto;max-width:none}
 .settings-toggle{font-size:12px;letter-spacing:1px;white-space:nowrap;box-shadow:0 5px 22px #0005}
 .settings-panel{position:absolute;right:0;top:calc(100% + 9px);width:min(355px,calc(100vw - 20px));max-height:min(74vh,650px);overflow:auto;padding:15px;border:1px solid #416474;border-radius:13px;background:rgba(7,19,27,.97);box-shadow:0 22px 60px #000b;z-index:30;backdrop-filter:blur(12px)}
@@ -86,7 +84,6 @@
 .info.help-collapsed{display:none!important}.info:not(.help-collapsed){bottom:58px;z-index:8;max-height:min(55vh,370px);overflow:auto;pointer-events:auto;box-shadow:0 10px 35px #0008}
 @media(max-width:620px){#helpToggle{left:10px;bottom:84px}.info:not(.help-collapsed){bottom:122px;max-height:43vh}.settings-panel{max-height:70vh}.topbar .actions{max-width:none}}
 
-/* Five circuit choices: preserve access to lower rows on shorter viewports. */
 #trackScreen{overflow-y:auto;place-items:start center}
 #trackScreen .mode-panel{margin:auto;max-height:none}
 #trackScreen .mode-card{min-height:147px;padding:14px;gap:7px}
@@ -116,7 +113,6 @@
 #pauseActions[hidden], #pauseBack[hidden] { display:none; }
 #pauseBack { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:10000; }
 
-/* Compact bottom-centre driver instruments. Original telemetry stays available to code. */
 #telemetry { display:none; }
 #drivingHud { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:6; width:228px; padding:9px 16px 8px; border:1px solid #68808c99; border-radius:10px 10px 24px 24px; background:linear-gradient(#101820c9,#03070be8); color:white; pointer-events:none; font-family:Arial,sans-serif; box-shadow:0 5px 24px #0007; }
 #drivingHud[hidden] { display:none; }
@@ -163,14 +159,12 @@
 
 .loading-story.studio-card .loading-story-visual{max-width:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.loading-story.studio-card .loading-story-card{position:relative}.loading-story.studio-card .loading-story-fact{display:none}.loading-story.studio-card .loading-story-card small{position:absolute;bottom:12px;z-index:1}
 
-/* English / Chinese switch (start screen and settings panel). */
 .lang-switch{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}
 .lang-switch .lang-label{font-size:10px;font-weight:800;letter-spacing:2px;color:#9fb6c0;margin-right:4px}
 .lang-switch button{min-width:84px;padding:9px 16px;font-size:12px;letter-spacing:.5px;background:#0b1a22;border-color:#36535f;color:#b6c7cf}
 .lang-switch button[aria-pressed="true"]{background:#13434b;border-color:#71e4e8;color:#b6ffff;cursor:default}
 .settings-panel .lang-switch{margin:12px 0 4px;justify-content:flex-start}
 
-/* Chinese text: system CJK fonts, and no wide English-style letter spacing. */
 :lang(zh-CN) body,:lang(zh-CN) button,:lang(zh-CN) select,:lang(zh-CN) input{font-family:Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif}
 :lang(zh-CN) .mode-panel h1{letter-spacing:2px;line-height:1.15}
 :lang(zh-CN) .title,:lang(zh-CN) .sub,:lang(zh-CN) .mode-index,:lang(zh-CN) .mode-action,:lang(zh-CN) .mode-footer,:lang(zh-CN) .mode-card strong,:lang(zh-CN) .lights-label,:lang(zh-CN) .telelabel,:lang(zh-CN) .team-role,:lang(zh-CN) .settings-head,:lang(zh-CN) .loading-story-card small,:lang(zh-CN) .loading-story-footer p{letter-spacing:.8px}
@@ -178,7 +172,6 @@
 :lang(zh-CN) .loading-story-fact{letter-spacing:.5px;line-height:1.6}
 :lang(zh-CN) .info{line-height:1.75}
 
-/* Touch controls (phones / tablets, landscape). Only active with body.touch-mode. */
 #touchControls,#touchExit,.tc-camera{display:none}
 body.touch-mode{--tc:clamp(52px,17vh,92px)}
 #touchControls{position:fixed;inset:0;z-index:9;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -201,7 +194,6 @@ body.touch-mode:not(.drive-active) .tc-steer,body.touch-mode:not(.drive-active) 
 .tc-camera{align-items:center;justify-content:center;margin-right:6px;padding:8px 10px;vertical-align:top;touch-action:manipulation}
 .tc-rotate{display:none;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:80vw;padding:12px 18px;text-align:center;font-weight:800;letter-spacing:1px;color:#dffcff;background:rgba(5,12,18,.88);border:1px solid #71e4e8;border-radius:12px}
 @media (orientation:portrait){body.touch-mode.in-session .tc-rotate{display:block}}
-/* While driving on a touch device, make room for the pads. */
 body.touch-mode.in-session #downloadOffline{display:none}
 body.touch-mode .topbar{left:66px;right:8px;top:8px}
 body.touch-mode .brand{padding:7px 10px}
@@ -545,4 +537,4 @@ html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{displa
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=groundmosaic"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=ground-shadow-2"></script></body></html>

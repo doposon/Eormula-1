@@ -7,9 +7,7 @@ export const APPROVED_AUDIO = {
  }
 };
 export function markedSegment(banks,state,gear){const b=banks[state];if(!b?.nodes)return null;const coast=state==='coast',source=coast?1:gear>b.count?5:gear,i=coast?0:state==='braking'?b.count-source:source-1;const start=b.nodes[i],end=b.nodes[i+1];return {start,end,duration:(end-start)*(!coast&&gear>b.count?(gear===6?1.25:1.5):1)};}
-// Each replay is followed by silence; the gaps grow by 0.15 seconds per replay.
 export function brakeRepeatStart(index,duration){return index*duration+.075*index*(index+1);}
-// Shared by the lab and game. Vehicle speed never drives this clock.
 export class MarkedTimeline {
  constructor(banks){this.banks=banks;this.reset();}
  reset(){this.gear=1;this.phase=this.banks.coast?.nodes?'coast':'silent';this.intent='coast';this.elapsed=0;this.coastArmed=false;this.revision=0;this.manualRevision=0;}
@@ -42,8 +40,6 @@ export class MarkedAudio {
   }else this.timeline.tick(dt,throttle,brake,auto);const t=this.timeline;
   this.master.gain.setTargetAtTime(volume*.8*(t.phase==='coast'?(.3+.7*Math.exp(-t.elapsed/6)):1),now,.03);
   const plan=`${t.intent}:${auto}:${t.manualRevision}`;if(this.plan===plan){this.scheduleRepeats(now);return;}this.stopNode();this.plan=plan;if(t.phase==='silent')return;
-  // Schedule all subsequent boundaries on the audio clock, even if a heavy
-  // track stalls rendering. The visual timeline catches up without skipping audio.
   let phase=t.phase,gear=t.gear,elapsed=t.elapsed,at=now;
   for(let i=0;i<9;i++){const s=markedSegment(t.banks,phase,gear);if(!s)break;if(phase==='coast'||phase==='braking'&&gear===1){this.repeatPlan={base:at-elapsed,spec:s,index:0,phase};break;}const finite=auto&&(phase==='braking'||gear<7),remaining=Math.max(0,s.duration-elapsed),n=this.ctx.createBufferSource();n.buffer=this.buffer;this.connectSource(n,phase);n.playbackRate.value=1;
    {const tail=Math.min(.2,s.end-s.start),loopStart=s.end-tail;const offset=elapsed<s.end-s.start?s.start+elapsed:loopStart+(elapsed-(s.end-s.start))%tail;n.loop=true;n.loopStart=loopStart;n.loopEnd=s.end;n.start(at,offset);if(finite)n.stop(at+remaining);}
@@ -52,7 +48,6 @@ export class MarkedAudio {
   this.scheduleRepeats(now);
  }
  scheduleRepeats(now){const p=this.repeatPlan;if(!p)return;const d=p.spec.duration;
-  // Jump past old repeats after a long pause without changing gap progression.
   p.index=Math.max(p.index,Math.max(0,Math.floor((-(d+.075)+Math.sqrt((d+.075)**2+.3*Math.max(0,now-p.base)))/.15)));
   while(true){const start=p.base+brakeRepeatStart(p.index,d);if(start>now+30)break;const repeat=p.index++;const end=start+d;if(end<=now)continue;const n=this.ctx.createBufferSource(),at=Math.max(now,start);n.buffer=this.buffer;n.playbackRate.value=1;this.connectSource(n,p.phase);
    if(repeat>0){const fade=Math.min(.09,d*.2),g=n.levelGain.gain,level=this.levels[p.phase]||1;

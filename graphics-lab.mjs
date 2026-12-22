@@ -105,8 +105,6 @@ function download(url,name){const a=document.createElement('a');a.href=url;a.dow
 $('png').onclick=()=>download(api.capture().png,'silverstone-frame.png');
 $('json').onclick=()=>download('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({current:api.metrics(),baseline:baseline?.metrics},null,2)),'silverstone-frame.json');
 
-// Handle gestures in the outer page. The render iframe and A/B overlay
-// intentionally ignore input. Merge movement into the next playback frame.
 const viewport=frame.parentElement,pointers=new Map();
 let pending=null,orbitRequest;
 function applyOrbit(advance=false){

@@ -15,7 +15,6 @@ hook='''window.bankTest={
  const p=venueContactAt('spa','road',x,z,0,true);
  for(const h of [0,.7,1.57])for(const team of ['redbull','ferrari']){
  const pose=spaGroundPose(x,z,h),frame=carBodyFrame(team,x,pose.y,z,h,pose);
- // Derive shader-transformed model up from the mounted camera's up vector.
  const up=cockpitCamera(frame).up,n=[-p.gradX,1,-p.gradZ],len=Math.hypot(...n);
  const error=1-up.reduce((sum,v,j)=>sum+v*n[j]/len,0);worst=Math.max(worst,error);count++;
  }}return {count,worst};},

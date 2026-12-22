@@ -25,7 +25,6 @@ try:
   for track in ['silverstone','singapore','spa']:
    page.evaluate("document.querySelector('#trackScreen').classList.remove('hidden');document.querySelector('#teamScreen').classList.add('hidden')")
    button=page.locator('#select'+track.title()+'Track');button.wait_for(state='visible')
-   # Locator click waits for enabled status while Silverstone loads in the background.
    button.click();page.locator('#teamScreen:not(.hidden)').wait_for()
    result=page.evaluate('''track=>{
     const t=surfaceTest,kind=track==='spa'?'road':'kerb',field=t.contacts[track]?.[kind];
@@ -40,7 +39,6 @@ try:
       const pose=t.pose(x,z,0);if(!Number.isFinite(pose.y)||pose.y<y-.01)throw Error('Spa clipping/invalid pose');
       maxY=Math.max(maxY,Math.abs(y));
      }else{
-      // Place the front left tyre at an actual kerb centroid.
       const st=t.kerb(x-1.30,z+.67);if(st.active){active++;roll=Math.max(roll,Math.abs(st.roll));if(examples.length<3)examples.push({x:x-1.30,z:z+.67});}
      }
     }

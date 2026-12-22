@@ -1,17 +1,7 @@
-// On-screen controls for phones and tablets (landscape).
 //
-// Nothing in the game's own input code is changed: every button fires the same
-// keyboard events the keyboard does (W throttle, S brake / reverse, A / D steer,
-// V camera, Esc pause / resume), so keyboard play keeps working exactly as before.
 //
-// Layout (landscape):  top-left EXIT  ·  top-right camera + settings
-//                      bottom-left steer ◀ ▶  ·  bottom-right BRAKE, GAS (rightmost)
 //
-// Enabled on touch devices (coarse pointer). Add ?touch=1 to the address to force
-// it on (for testing on a computer) or ?touch=0 to force it off.
 //
-// Everything lives in one exported object so the offline exporter can paste this
-// file into one script without top-level name clashes.
 export const touchControls = (() => {
   const REPEAT_MS = 90;     // re-send held keys, like keyboard auto-repeat
   const held = new Map();   // key -> { code, timer }
@@ -32,7 +22,6 @@ export const touchControls = (() => {
     return media('(pointer: coarse)') || ('ontouchstart' in window && !media('(hover: hover)'));
   }
 
-  // ---- Keyboard events the game already understands ----
   function fire(type, key, code, repeat = false) {
     window.dispatchEvent(new KeyboardEvent(type, { key, code, repeat, bubbles: true, cancelable: true }));
   }
@@ -59,7 +48,6 @@ export const touchControls = (() => {
     if (navigator.vibrate) navigator.vibrate(8);
   }
 
-  // ---- Buttons ----
   function holdButton(element, key, code) {
     const down = (event) => {
       event.preventDefault();
@@ -72,7 +60,6 @@ export const touchControls = (() => {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(type, up);
   }
 
-  // Left and right share one zone, so a thumb can slide from one side to the other.
   function setSteer(direction, zone) {
     if (direction === steerDirection) return;
     if (steerDirection) release(steerDirection);
@@ -115,7 +102,6 @@ export const touchControls = (() => {
       '<div class="tc-rotate">ROTATE YOUR PHONE TO LANDSCAPE</div>';
     document.body.append(controls);
 
-    // EXIT sits outside the controls layer so it stays above the pause menu.
     const exit = document.createElement('button');
     exit.id = 'touchExit';
     exit.type = 'button';
@@ -126,7 +112,6 @@ export const touchControls = (() => {
     exit.addEventListener('click', () => tap('Escape', 'Escape'));
     document.body.append(exit);
 
-    // Camera icon next to SETTINGS (top right).
     const camera = document.createElement('button');
     camera.id = 'touchCamera';
     camera.type = 'button';
@@ -145,7 +130,6 @@ export const touchControls = (() => {
     for (const element of [controls, exit, camera]) element.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
-  // Safe to call more than once.
   function init() {
     if (started) return enabled;
     started = true;
@@ -153,7 +137,6 @@ export const touchControls = (() => {
     if (!enabled) return false;
     document.body.classList.add('touch-mode');
     build();
-    // Let go of every key the moment driving stops (pause, replay, quit) or the tab loses focus.
     new MutationObserver(() => { if (!document.body.classList.contains('drive-active')) releaseAll(); })
       .observe(document.body, { attributes: true, attributeFilter: ['class'] });
     window.addEventListener('blur', releaseAll);

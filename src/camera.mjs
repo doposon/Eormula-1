@@ -1,5 +1,3 @@
-// Mounts are in the game's metre-scale chassis coordinates, not source GLB units.
-// Forward is always the driving direction, even for models authored facing -X.
 export const DRIVING_CAMERAS = Object.freeze(['chase', 'cockpit', 'halo', 'frontwing', 'rear']);
 
 export function carBodyFrame(team, x, groundY, z, heading, suspension) {
@@ -13,7 +11,6 @@ export function carBodyFrame(team, x, groundY, z, heading, suspension) {
   };
 }
 
-// Match carVs exactly: pitch about model Z, roll about model X, then heading.
 export function bodyDirection(frame, vector) {
   const [x, y, z] = vector;
   const cp = Math.cos(frame.pitch), sp = Math.sin(frame.pitch);
@@ -26,8 +23,6 @@ export function bodyDirection(frame, vector) {
 
 export function cockpitCamera(frame, mode = 'cockpit') {
   if (mode !== 'halo' && !['redbull', 'ferrari'].includes(frame.team)) return null;
-  // Ahead of the rear roll hoop and below the Halo: the existing steering
-  // wheel/dashboard, nose and front tyres remain in the driver's field of view.
   const mount = mode === 'halo'
     ? { forward: -.35, height: 1.12, lookDown: 8, fov: 75 }
     : { forward: -.10, height: .72, lookDown: 2, fov: 70 };

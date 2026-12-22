@@ -45,7 +45,6 @@ try:
     assert page.locator('#hudGear').inner_text()==gear,(speed,page.locator('#hudGear').inner_text())
     assert int(page.locator('#hudSpeed').inner_text())==round(abs(speed))
    page.evaluate('drivingTest.speed(0)')
-   # Return to normal pause state, then quit through the actual UI for the second team.
    page.evaluate('drivingTest.menu()');page.locator('#pauseQuit').wait_for(state='visible')
    print('PASS',team,'Spa tyre clearance, lower chase, Halo, V cycle, HUD N/1/3/7/R',flush=True)
   assert not errors,errors
