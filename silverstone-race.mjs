@@ -918,7 +918,7 @@ function createGrandPrixRoster(playerTeam) {
   const player = team === playerTeam && seat === 0;
   const slot = index*2+seat;
   const code = 'NOR PIA VER HAD LEC HAM RUS ANT ALO STR GAS COL ALB SAI OCO BEA LAW LIN HUL BOR PER BOT'.split(' ')[slot];
-  return { team, player, code, name: player ? 'YOU' : name, slot:index * 2 + seat, active:true, pace: 1 - ((index * 13 + seat * 5) % 23) * .006 };
+  return { team, player, code, name: player ? 'YOU' : name, slot:index * 2 + seat, active:true, finishAt:null, pace: 1 - ((index * 13 + seat * 5) % 23) * .006 };
  }));
 }
 
@@ -4023,7 +4023,7 @@ const keys=Object.create(null);
 const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','r',' ']);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
- if(grandPrix && (grandPrix.phase==='results'||grandPrix.player.finishAt!==null)){
+ if(grandPrix && (grandPrix.phase==='results'||(grandPrix.phase==='race'&&grandPrix.player.finishAt!==null))){
   if(k==='k'){e.preventDefault();if(!e.repeat)gpExitToTrackSelection();}
   return;
  }
