@@ -3029,15 +3029,18 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    float gd=length(uLightEye-p);
    if(uGrassOn>.5){
     // Ground003 (ambientCG, CC0): RGB = colour, A = height. Two rotated scales hide the repeat.
-    vec2 uvA=gp*.46;                                   // one tile = 2.2 m
-    vec2 uvB=mat2(.8,.6,-.6,.8)*gp*.103+vec2(.37,.61); // one tile = 9.7 m
+    // Slowly varying world-space offsets break up the larger mosaic repeat.
+    vec2 warp=vec2(sin(dot(gp,vec2(.13,.21)))+sin(dot(gp,vec2(-.32,.08))),
+                   sin(dot(gp,vec2(.27,-.14)))+sin(dot(gp,vec2(.07,.31))));
+    vec2 uvA=(gp+warp*.67)*.115;
+    vec2 uvB=mat2(.8,.6,-.6,.8)*(gp+warp)*.02575+vec2(.37,.61);
     vec4 gA=texture2D(uGrass,uvA);
     vec4 gB=texture2D(uGrass,uvB);
     float nearK=1.-smoothstep(6.,48.,gd);
     // Normal from the height channel, only near the camera (mips flatten it far away).
     vec3 gn=n;
     if(nearK>.01){
-     float e=1./1024.;
+     float e=1./2048.;
      float hx=texture2D(uGrass,uvA+vec2(e,0.)).a-gA.a;
      float hz=texture2D(uGrass,uvA+vec2(0.,e)).a-gA.a;
      gn=normalize(n+vec3(-hx,0.,-hz)*6.*nearK);
@@ -3171,7 +3174,7 @@ let grassTexture=null;
 if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>GRASS_UNIT){
  (async()=>{
   try{
-   const res=await fetch(new URL('./assets/grass/ground003_1k.png',import.meta.url));
+   const res=await fetch(new URL('./assets/grass/ground003-mosaic.webp',import.meta.url));
    if(!res.ok)throw new Error('HTTP '+res.status);
    const bmp=await createImageBitmap(await res.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
    const prevUnit=gl.getParameter(gl.ACTIVE_TEXTURE);
