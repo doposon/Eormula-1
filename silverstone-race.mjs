@@ -1233,6 +1233,7 @@ function gpStartRace() {
  state.phase = 'race';
  state.field = state.classified.map(row => row.car);
  state.winner = null;
+ state.matchReplay = {samples:[],duration:0};
  state.field.forEach((car,index) => {car.active = true; car.tieOrder = index;});
  gpPrepareSession();
  state.limitsCount=0; state.outside=false; state.notice='';
@@ -1265,7 +1266,7 @@ function gpBeginWeekend(team) {
 
 function gpReturnToMenu() {
  qflSetControls(false);
- gpElement('gpReturn').hidden=true;
+ gpElement('gpEndActions').hidden=true;
  grandPrix = null;
  grandPrixMode = 'practice';
  gameStarted = false; practiceConfigured = false; countdownActive = false; gamePaused = false; resumeCountdownActive = false;
@@ -1352,9 +1353,10 @@ function qflSkip() {
 function gpCompleteRace() {
  grandPrix.phase = 'results';
  gameStarted=false;
- clearDriveKeys(); orbitCar();
+ clearDriveKeys();
+ if(gpElement('gpEndActions').hidden)raceEndOrbit();
  gpRenderRaceHud();
- gpElement('gpReturn').hidden=false;
+ gpElement('gpEndActions').hidden=false;
 
 }
 
@@ -1592,7 +1594,7 @@ function gpStep(dt, frameMs) {
  observations.sort((a,b) => a[3] - b[3]).forEach(observation => gpTrackRaceLap(state,...observation));
  if (wasDriving && !gpCanDrive()) {
   state.finishPlace=gpRaceOrder(state.field).indexOf(player)+1;
-  clearDriveKeys(); orbitCar(); gpElement('gpReturn').hidden=false;
+  clearDriveKeys(); raceEndOrbit(); gpElement('gpEndActions').hidden=false;
  }
  if(player.finishAt!==null)gpCruise(state,dt);
  if (state.field.every(car => car.finishAt !== null || car.retired)) {gpCompleteRace();return;}
@@ -1621,8 +1623,8 @@ function liveRenderField(){
   playerReceiver.pose={x:carX,z:carZ,heading:carHeading};
   field.push(playerReceiver);
  }
- if(grandPrix&&!replayView){
-  for(const car of grandPrix.field){
+ if(grandPrix&&(!replayView||replayView.match)){
+  for(const car of replayView?.field??grandPrix.field){
    if(car.player||car.retired)continue;
    field.push(car);
   }
@@ -1638,9 +1640,9 @@ function drawLiveShadows(vp,field){
  gl.useProgram(prog);
 }
 function gpDrawField(viewProj) {
- if (!grandPrix || replayView) return;
+ if (!grandPrix || (replayView&&!replayView.match)) return;
  activeCarSuspension = null;
- for (const car of grandPrix.field) {
+ for (const car of replayView?.field??grandPrix.field) {
   if (car.player || car.retired) continue;
   const {x,y,z,heading} = car.pose;
   // Skip cars outside the camera frustum, allowing room for both wings.
@@ -4023,7 +4025,11 @@ const keys=Object.create(null);
 const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','r',' ']);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
- if(grandPrix && (grandPrix.phase==='results'||(grandPrix.phase==='race'&&grandPrix.player.finishAt!==null))){
+ if(replayView?.match){
+  if(k==='escape'&&!e.repeat){e.preventDefault();closeReplay();}
+  if(k!=='v')return;
+ }
+ if(!replayView?.match && grandPrix && (grandPrix.phase==='results'||(grandPrix.phase==='race'&&grandPrix.player.finishAt!==null))){
   if(k==='k'){e.preventDefault();if(!e.repeat)gpExitToTrackSelection();}
   return;
  }
@@ -4052,6 +4058,7 @@ window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 function fit(){distance=13;}
 function resetOrbit(){cameraMode='orbit';yaw=-.62;pitch=.55;distance=13;syncCameraChoice();}
+function raceEndOrbit(){orbitCar();distance=145;pitch=.58;}
 function orbitCar(){cameraMode='orbit';yaw=-.72;pitch=.66;distance=15;syncCameraChoice();}
 function fitTrack(){const aspect=Math.max(.45,canvas.clientWidth/Math.max(1,canvas.clientHeight));if(selectedTrack==='spa')distance=6900;else if(selectedTrack==='singapore')distance=4800;else if(selectedTrack==='shanghai')distance=Math.max(1750,(980/(Math.tan(21*rad)*aspect))*1.2);else if(selectedTrack==='silverstone')distance=Math.max(1600,(880/(Math.tan(21*rad)*aspect))*1.25);else distance=Math.max(126,78/(Math.tan(21*rad)*aspect));}
 function fullTrack(){cameraMode='track';yaw=-.28;pitch=1.20;fitTrack();syncCameraChoice();}
@@ -4402,7 +4409,7 @@ function draw(now,dt){
     labOptions.sprayDensity>0 && WEATHER[weatherKey].rain>0 && (labMode || gameStarted || replayView);
  if(!wetRun)sprayPass?.reset();
  const spraying=wetRun && sprayPass.prepare({
-    field:liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
+    field:replayView?.match?liveField?.filter(car=>car.player):liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
     rain:WEATHER[weatherKey].rain,mode:window.labBroadcast?'broadcast':cameraMode,
     sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
     dt:gamePaused||resumeCountdownActive?0:dt,playerSpeed:carSpeed>0?silverstoneGroundSpeed(currentDisplayKmh):0,
@@ -4576,20 +4583,47 @@ document.getElementById('pauseQuit').addEventListener('click',()=>{
 function showPauseOverlay(title,subtitle){document.getElementById('pauseTitle').textContent=title;document.getElementById('pauseSubtitle').textContent=subtitle;pauseActions.hidden=resumeCountdownActive;pauseOverlay.style.display='flex';}
 function hidePauseOverlay(){pauseOverlay.style.display='none';}
 const replayPanel=document.createElement('div');replayPanel.id='replayPanel';replayPanel.hidden=true;
-replayPanel.innerHTML='<strong>LAP REPLAY</strong><select id="replayLap" aria-label="Recorded lap"></select><span id="replayEmpty">Complete a lap to unlock replay.</span><button id="replayPlay">PAUSE</button><button id="replayRestart">RESTART</button><select id="replayCamera" aria-label="Replay camera"><option value="chase">Chase</option><option value="cockpit">Cockpit</option><option value="halo">Halo / T-Cam</option><option value="frontwing">Front Wing</option><option value="rear">Rear View</option><option value="orbit">Orbit Car</option><option value="track">Track Overview</option></select><input id="replaySeek" type="range" min="0" max="1000" value="0" aria-label="Replay position"><span id="replayTime"></span><small>Drag to orbit · Scroll to zoom · Esc to return</small>';
+replayPanel.innerHTML='<strong>LAP REPLAY</strong><select id="replayLap" aria-label="Recorded lap"></select><span id="replayEmpty">Complete a lap to unlock replay.</span><button id="replayPlay">PAUSE</button><button id="replayRestart">RESTART</button><select id="replayCamera" aria-label="Replay camera"><option value="chase">Chase</option><option value="cockpit">Cockpit</option><option value="halo">Halo / T-Cam</option><option value="frontwing">Front Wing</option><option value="rear">Rear View</option><option value="orbit">Orbit Car</option><option value="track">Track Overview</option></select><input id="replaySeek" type="range" min="0" max="1000" value="0" aria-label="Replay position"><span id="replayTime"></span><button id="replayMatchBack" hidden>BACK TO RESULTS</button><small>Drag to orbit · Scroll to zoom · Esc to return</small>';
 document.body.append(replayPanel);
-function closeReplay(){if(replayView){gameAudioEngine?.reset();if(gameAudioEngine&&replayView.savedAudio)Object.assign(gameAudioEngine.timeline,replayView.savedAudio);yaw=replayView.savedYaw;pitch=replayView.savedPitch;distance=replayView.savedDistance;}replayView=null;replayPanel.hidden=true;}
-function chooseReplayLap(){if(!recordedLaps.length)return;const lap=recordedLaps[Number(document.getElementById('replayLap').value)||0];replayView={lap,time:0,playing:true,savedAudio:replayView?.savedAudio??(gameAudioEngine?{gear:gameAudioEngine.timeline.gear,phase:gameAudioEngine.timeline.phase,intent:gameAudioEngine.timeline.intent,elapsed:gameAudioEngine.timeline.elapsed}:null),last:performance.now(),savedYaw:replayView?.savedYaw??yaw,savedPitch:replayView?.savedPitch??pitch,savedDistance:replayView?.savedDistance??distance};document.getElementById('replayPlay').textContent='PAUSE';}
+function closeReplay(){if(replayView?.match&&grandPrix){cameraMode='orbit';syncCameraChoice();gpElement('gpEndActions').hidden=false;gpElement('grandPrixRacePanel').classList.remove('hidden');}if(replayView){gameAudioEngine?.reset();if(gameAudioEngine&&replayView.savedAudio)Object.assign(gameAudioEngine.timeline,replayView.savedAudio);yaw=replayView.savedYaw;pitch=replayView.savedPitch;distance=replayView.savedDistance;}replayView=null;replayPanel.hidden=true;}
+function recordMatchFrame(){
+ const state=grandPrix,lap=state?.matchReplay;
+ if(labMode||state?.phase!=='race'||!gameStarted||gamePaused||resumeCountdownActive||replayView||state.player.finishAt!==null||!lap)return;
+ if(lap.samples.length&&state.elapsed-lap.duration<50)return;
+ const sample=makePlayerLapSample(state.elapsed);
+ sample.field=state.field.map(car=>[car.pose.x,car.pose.y??0,car.pose.z,car.pose.heading,car.spin,car.steer,car.speed,car.retired]);
+ lap.samples.push(sample);
+ lap.duration=sample.t;
+}
+function openMatchReplay(){
+ if(!grandPrix?.matchReplay?.duration)return;
+ gpElement('gpEndActions').hidden=true;
+ gpElement('grandPrixRacePanel').classList.add('hidden');
+ replayPanel.hidden=false;
+ replayPanel.querySelector('strong').textContent='MATCH REPLAY';
+ gpElement('replayMatchBack').hidden=false;
+ gpElement('replayLap').hidden=true;
+ gpElement('replayEmpty').hidden=true;
+ for(const id of ['replayPlay','replayRestart','replaySeek','replayCamera'])gpElement(id).disabled=false;
+ chooseReplayLap(grandPrix.matchReplay);
+ gpElement('replayCamera').value='chase';
+ setCameraView('chase');
+}
+function chooseReplayLap(match=null){
+ if(!match&&!recordedLaps.length)return;
+ const lap=match||recordedLaps[Number(document.getElementById('replayLap').value)||0];replayView={lap,match:!!match,time:0,playing:true,savedAudio:replayView?.savedAudio??(gameAudioEngine?{gear:gameAudioEngine.timeline.gear,phase:gameAudioEngine.timeline.phase,intent:gameAudioEngine.timeline.intent,elapsed:gameAudioEngine.timeline.elapsed}:null),last:performance.now(),savedYaw:replayView?.savedYaw??yaw,savedPitch:replayView?.savedPitch??pitch,savedDistance:replayView?.savedDistance??distance};document.getElementById('replayPlay').textContent='PAUSE';}
 document.getElementById('pauseReplay').onclick=()=>{
  pausePage='replay';hidePauseOverlay();pauseBack.hidden=false;replayPanel.hidden=false;closeSettings();
- const select=document.getElementById('replayLap');select.replaceChildren();recordedLaps.forEach((lap,i)=>{const option=document.createElement('option');option.value=i;option.textContent='LAP '+(i+1)+' · '+formatStopwatch(lap.duration);select.append(option);});
+ gpElement('replayMatchBack').hidden=true;
+ replayPanel.querySelector('strong').textContent='LAP REPLAY';
+ const select=document.getElementById('replayLap');select.hidden=false;select.replaceChildren();recordedLaps.forEach((lap,i)=>{const option=document.createElement('option');option.value=i;option.textContent='LAP '+(i+1)+' · '+formatStopwatch(lap.duration);select.append(option);});
  document.getElementById('replayEmpty').hidden=!!recordedLaps.length;
  for(const id of ['replayLap','replayPlay','replayRestart','replaySeek','replayCamera'])document.getElementById(id).disabled=!recordedLaps.length;
  chooseReplayLap();document.getElementById('replayCamera').value='chase';setCameraView('chase');
 };
-document.getElementById('replayLap').onchange=chooseReplayLap;
+document.getElementById('replayLap').onchange=()=>chooseReplayLap();
 document.getElementById('replayPlay').onclick=()=>{if(!replayView)return;replayView.playing=!replayView.playing;replayView.last=performance.now();document.getElementById('replayPlay').textContent=replayView.playing?'PAUSE':'PLAY';};
-document.getElementById('replayRestart').onclick=chooseReplayLap;
+document.getElementById('replayRestart').onclick=()=>chooseReplayLap(replayView?.match?replayView.lap:null);
 document.getElementById('replaySeek').oninput=e=>{if(replayView){replayView.time=Number(e.target.value)/1000*replayView.lap.duration;replayView.last=performance.now();}};
 document.getElementById('replayCamera').onchange=e=>setCameraView(e.target.value);
 function drawReplayFrame(now,dt){
@@ -4598,6 +4632,14 @@ function drawReplayFrame(now,dt){
  if(r.time>=r.lap.duration){r.playing=false;document.getElementById('replayPlay').textContent='PLAY';}
  const samples=r.lap.samples;let lo=0,hi=samples.length-1;while(lo+1<hi){const m=(lo+hi)>>1;if(samples[m].t<=r.time)lo=m;else hi=m;}
  const a=samples[lo],b=samples[hi]||a,u=Math.max(0,Math.min(1,(r.time-a.t)/Math.max(1,b.t-a.t))),mix=k=>(a[k]||0)+((b[k]||0)-(a[k]||0))*u;
+ if(r.match){
+  r.field=grandPrix.field.map((car,i)=>{
+   const from=a.field[i],to=b.field[i];
+   const at=j=>from[j]+(to[j]-from[j])*u;
+   return {...car,retired:from[7],pose:{x:at(0),y:at(1),z:at(2),heading:lerpAngle(from[3],to[3],u)},
+    spin:lerpAngle(from[4],to[4],u),steer:at(5),speed:at(6)};
+  });
+ }
  r.sample=a;r.audioState=a.audio?{...a.audio,elapsed:a.audio.elapsed+(r.time-a.t)/1000}:null;r.throttle=a.throttle??(b.speed>a.speed);r.brake=a.brake??(b.speed<a.speed);document.getElementById('replaySeek').value=String(r.time/r.lap.duration*1000);document.getElementById('replayTime').textContent=formatStopwatch(r.time)+' / '+formatStopwatch(r.lap.duration);
  const saved={carX,carZ,carHeading,travelHeading,carSpeed,playerRideY,wheelSpin,frontWheelSteer,tireLocked,npcGhostActive,displayGear,health:[...tyreHealth],suspension:{...playerVisualSuspension}};
  try{
@@ -4934,11 +4976,12 @@ function loop(t){
   if(!grandPrix){update(dt);samplePlayerForGhost(t);updateNpc(dt);updateRideHeights(dt);}
   else if(gpCanDrive()&&dt>0){update(dt);updateRideHeights(dt);}
  }
- gpStep(dt,frameMs);
+ recordMatchFrame();
+ if(!replayView?.match)gpStep(dt,frameMs);
  const finished=grandPrix && (grandPrix.phase==='results' || grandPrix.phase==='race' && grandPrix.player.finishAt!==null);
  let message='';
- if(finished){
-  if(cameraMode!=='orbit')orbitCar();
+ if(finished&&!replayView?.match){
+  if(cameraMode!=='orbit')raceEndOrbit();
   yaw+=dt*.22;
   const place=grandPrix.finishPlace??(gpRaceOrder(grandPrix.field).indexOf(grandPrix.player)+1);
   message='RACE END – '+(grandPrix.player.retired?'DNF':'P'+place);
@@ -5018,7 +5061,7 @@ canvas.addEventListener('pointerdown',e=>{if(cameraMode==='chase'||replayView&&c
 canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-lastX)*.006;pitch=Math.max(cameraMode==='orbit'&&selectedTrack==='silverstone'?.025:.12,Math.min(1.5,pitch+(e.clientY-lastY)*.005));lastX=e.clientX;lastY=e.clientY});
 canvas.addEventListener('pointerup',()=>drag=false);canvas.addEventListener('pointercancel',()=>drag=false);
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(cameraMode==='chase'){/* chase distance remains stable for consistent driving */}else distance=Math.max(cameraMode==='orbit'&&selectedTrack==='silverstone'?2.9:4.5,Math.min((['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?8500:260,distance*Math.exp(e.deltaY*.001)))},{passive:false});
-window.addEventListener('resize',()=>{if(cameraMode==='orbit'&&!drag)fit();else if(cameraMode==='track'&&!drag)fitTrack();});
+window.addEventListener('resize',()=>{if(cameraMode==='track'&&!drag)fitTrack();});
 document.getElementById('practiceMode').addEventListener('click',()=>{
  grandPrixMode='practice';practiceConfigured=true;
  document.getElementById('modeScreen').classList.add('hidden');
@@ -5217,6 +5260,8 @@ if(labMode){
 gpElement('grandPrixExit').addEventListener('click',gpReturnToMenu);
 gpElement('quickLapSkip').addEventListener('click',qflSkip);
 gpElement('gpReturn').onclick=gpExitToTrackSelection;
+gpElement('gpReplayMatch').onclick=openMatchReplay;
+gpElement('replayMatchBack').onclick=closeReplay;
 gpElement('grandPrixEndRun').addEventListener('click',()=>{
  if (grandPrix?.phase!=='race' || !gpCanDrive() || !gameStarted) return;
  const player=grandPrix.player;
