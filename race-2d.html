@@ -125,7 +125,6 @@ function randomStream(seed){
   return ()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 }
 
-// Centreline arc length and signed lateral displacement in metres.
 const anchors=[[0,0],[115,0],[180,20],[204,72],[180,120],[100,133],
  [61,176],[82,236],[59,278],[-10,278],[-85,210],[-161,205],
  [-239,273],[-331,267],[-376,197],[-357,127],[-300,108],[-239,137],
@@ -206,7 +205,6 @@ function predictSide(c,t){
   if(c===player)return clamp(c.d+c.lat*Math.min(t,.7),-10,10);
   return move(c.d,c.goal,t*4);
 }
-// Compare overtaking corridors. Cars already alongside own their space.
 function chooseLine(c){
   c.think=.12+.004*(c.id%5);
   if(elapsed<.65)return;
@@ -221,7 +219,6 @@ function chooseLine(c){
     nearby.push({other,dx,closing:c.rate-other.rate});
     if(dx>0 && dx<15+Math.max(0,c.rate-other.rate)*2.2 && Math.abs(c.d-other.d)<2.8)blocked=true;
   }
-  // Hold a pass through overlap, but recheck the corridor before moving.
   let best=-Infinity, line=c.d;
   for(const target of [c.goal,c.d,-6.6,-3.3,0,3.3,6.6,preferred]){
     const shift=Math.abs(target-c.d);
@@ -257,8 +254,6 @@ function aiControl(c,dt){
     if(dx< -35 || dx>85)continue;
     if(Math.abs(dx)<7.6 && Math.abs(dy)<3.05 && desired*dy>0)desired=0;
     if(dx<=0 || Math.abs(dy)>2.32 || closing<=0)continue;
-    // Required deceleration decreases with available space. A pulling-away car
-    // never induces braking just because the driver tucked in close behind it.
     const radiusFactor=clamp(1-road(c.s).k*c.d,.6,1.5);
     const space=Math.max(.2,dx-5.6/radiusFactor);
     const time=space/closing;
@@ -278,7 +273,6 @@ function aiControl(c,dt){
 function playerControl(c,dt){
   const steering=Number(keys.has('right'))-Number(keys.has('left'));
   const k=road(c.s).k;
-  // Steering assist follows gentle bends. Excess corner speed carries the car wide.
   const drift=-Math.sign(k)*Math.max(0,c.v*c.v*Math.abs(k)-27);
   const turn=steering*Math.min(12,c.v*.55)+clamp(drift*.65,-16,16);
   c.lat=move(c.lat,turn,(steering?30:22)*dt);
@@ -301,8 +295,6 @@ function advance(c,dt){
   c.s+=c.rate*dt;
   c.heading=move(c.heading,Math.atan2(c.lat,Math.max(5,along)),dt*1.6);
 }
-// Resolve only physical overlap. Share the correction instead of clamping
-// the trailing car to a fixed position behind a moving rival.
 function separate(a,b){
   if(a.finish!==null || b.finish!==null)return;
   const dx=gap(a,b),dy=b.d-a.d;
@@ -317,7 +309,6 @@ function separate(a,b){
   }else{
     const front=dx>0?b:a,back=dx>0?a:b;
     front.s+=length*.5;back.s-=length*.5;
-    // Resolve remaining closing velocity over successive simulation steps.
     if(back.v>front.v)back.v=move(back.v,front.v,step*8);
   }
 }
@@ -374,7 +365,6 @@ function paintTrack(){
     mark(g,x,-300,-.57,()=>rect(g,0,0,12,1250,'#ffffff09'));
   }
   const rng=randomStream(534);
-  // Shoreline with a stone breakwater and parallel wavelets.
   const shore=[];
   for(let x=-550;x<410;x+=5)shore.push({x,y:341+10*Math.sin(x/44)});
   for(const w of [198,192,184,178])stroke(g,shore.map(p=>({x:p.x,y:p.y+76})),w,
@@ -407,7 +397,6 @@ function paintTrack(){
       mark(g,p.x,p.y,p.h,()=>rect(g,0,-.35,7.5,.7,i%2?'#111d25':'#c7f952'));
     }
   }
-  // Pit straight, garages and grandstand.
   rect(g,-155,18,270,22,'#313b42');
   rect(g,-155,19,270,1,'#dde7dd');
   for(let x=-150;x<108;x+=12){

@@ -3,11 +3,8 @@ import startGame from './game.js?v=art19';
 import { enableOfflineDownload } from './offline.js?v=classic1';
 import { i18n } from './i18n.mjs?v=art19';
 
-// Apply the saved language before anything is drawn, so the loading screen is translated too.
 i18n.init();
 
-// Keep the original decoders and driving code intact. Binary files contain
-// exactly the bytes formerly embedded as base64 strings, including compression.
 export function encodeBase64(bytes) {
   const pieces = [];
   // Divisible by three: concatenated base64 chunks must not contain padding.

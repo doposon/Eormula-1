@@ -51,8 +51,6 @@ def main():
                 scenarios = [('oval', args.team)]
             for track, team in scenarios:
                 print(f'START camera {track}/{team}', flush=True)
-                # Expose the existing selection dialog between scenarios; this
-                # avoids downloading all resources fifteen times just for setup.
                 page.evaluate("document.querySelector('#trackScreen').classList.remove('hidden')")
                 page.locator('#select'+track.title()+'Track').click()
                 page.locator('#teamScreen:not(.hidden)').wait_for(timeout=240000)
@@ -69,8 +67,6 @@ def main():
                 hidden = page.screenshot()
                 page.evaluate('window.__testHidePlayer=false')
                 frame(page)
-                # Exclude animated HUD/timers; nearby car geometry must visibly
-                # occupy this lower-central viewport, rather than just the road.
                 roi = (190, 325, 995, 700)
                 diff = ImageChops.difference(Image.open(BytesIO(visible)).convert('RGB').crop(roi), Image.open(BytesIO(hidden)).convert('RGB').crop(roi))
                 changed = sum(max(pixel)>25 for pixel in diff.get_flattened_data()) / (diff.width*diff.height)

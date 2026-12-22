@@ -1,5 +1,3 @@
-// Camera-relative volume, world-anchored particles. Each quad follows the
-// projected relative velocity of an individual drop over a short exposure.
 const streakVertex = `
 attribute vec4 particle;
 attribute vec2 corner;
@@ -41,8 +39,6 @@ void main(){
   gl_FragColor=vec4(.77,.83,.86,profile*tip*strength);
 }`;
 
-// Draw only pixels covered by water. Use the resolved game frame for the
-// curved lens, keeping instrument overlays and HTML controls outside the pass.
 const lensVertex = `
 attribute vec4 bead;
 attribute vec4 direction;
@@ -68,24 +64,20 @@ varying mediump vec2 axis;
 void main(){
   float phase=optics.y;
   vec2 p=local;
-  // A pinched trailing edge and asymmetric meniscus break up round outlines.
   p.x+=.062*sin(phase+p.y*4.2);
   p.x*=1.+.14*p.y+.048*sin(phase*3.+p.y*6.);
   p.y+=.048*sin(phase*2.+p.x*4.);
   float r2=dot(p,p);
   if(r2>1.)discard;
   vec2 normal=vec2(axis.y,-axis.x)*p.x+axis*p.y;
-  // Gradient of a smooth cap, flattening into the dry glass at the rim.
   vec2 slope=normal*(1.-r2);
   vec2 uv=gl_FragCoord.xy/size;
-  // Slightly offset the focal point so even a level horizon bends in a drop.
   vec2 lens=uv-(slope*3.15+vec2(0.,.18)*(1.-r2))*optics.z/size;
   vec2 blur=vec2(.55+.21*optics.z)/size;
   vec3 color=texture2D(scene,lens).rgb*.36;
   color+=.16*(texture2D(scene,lens+blur).rgb+texture2D(scene,lens-blur).rgb+
               texture2D(scene,lens+vec2(blur.x,-blur.y)).rgb+
               texture2D(scene,lens+vec2(-blur.x,blur.y)).rgb);
-  // Let the scene supply the light. Avoid a painted glint on uniform skies.
   float coverage=1.-smoothstep(.13,1.,r2);
   float body=smoothstep(2.,11.,optics.z*820./size.y);
   color*=1.-mix(.21,.48,body)*slope.y-.032*(1.-r2);
@@ -147,8 +139,6 @@ export function createRain(gl,shader){
   }
   const scene=gl.createTexture();
   let width=0,height=0;
-  // Store travel in screen heights. Braking changes the next displacement
-  // without pulling an already moving drop back to its spawn point.
   const lastRun=new Float64Array(maxBeads);
   const windTravel=new Float64Array(maxBeads);
   const lastSeed=new Float64Array(maxBeads);
@@ -158,8 +148,6 @@ export function createRain(gl,shader){
     lastTime=time;
     const scale=Math.min(w/1.5,h)/820;
     cursor=0;
-    // Reserve part of the budget for medium and large drops away from the
-    // driving line. Interleave them so changing rain intensity keeps old seeds.
     const count=Math.min(maxBeads,Math.round((12+98*amount)*w/h*1.2));
     for(let i=0;i<count;i++){
       const period=2.4+random(i+80)*6;
@@ -206,7 +194,6 @@ export function createRain(gl,shader){
       const alpha=fade*(.42+.31*bulk);
       add(px,py,radius,radius*stretch,dx,dy,alpha,phase);
       if(travel>radius*2.5 && bulk>.28){
-        // Residue follows the path already covered, even under hard braking.
         const trail=Math.min(travel,radius*6),ux=tx/travel,uy=ty/travel;
         add(px-ux*trail*.5,py-uy*trail*.5,radius*.39,trail*.55,ux,uy,alpha*.29,phase);
         for(let j=1;j<=2;j++){

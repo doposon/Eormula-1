@@ -1,6 +1,4 @@
-// Touch controls test: runs src/touch-controls.mjs against the real index.html in jsdom.
 // Needs jsdom (not a runtime dependency):  npm i --no-save jsdom
-// Usage: node tools/touch.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +11,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(path.join(root, 'index.html'), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
 const flush = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// matches: which media queries answer true (jsdom has no matchMedia of its own).
 function setup(url, matches = {}) {
   const dom = new JSDOM(html, { url, pretendToBeVisual: true });
   dom.window.matchMedia = (query) => ({ matches: Boolean(matches[query]) });
@@ -143,7 +140,6 @@ test('keys are released when the page loses focus', () => {
 });
 
 test('the game keyboard handler sees the same events as real keys', () => {
-  // Mirrors game.js: keys[e.key.toLowerCase()] set on keydown, cleared on keyup.
   const keys = Object.create(null);
   window.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
   window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });

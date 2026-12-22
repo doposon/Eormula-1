@@ -14,8 +14,6 @@ export function loopBuffer(ctx,source,start,length){const rate=source.sampleRate
  for(let ch=0;ch<source.numberOfChannels;ch++){const input=source.getChannelData(ch),data=out.getChannelData(ch);data.set(input.subarray(offset+fade,offset+n));for(let i=0;i<fade;i++){const t=i/fade;data[size-fade+i]=input[offset+n-fade+i]*(1-t)+input[offset+i]*t;}let mean=0,peak=0;for(const v of data)mean+=v;mean/=size;for(let i=0;i<size;i++){data[i]-=mean;peak=Math.max(peak,Math.abs(data[i]));}const gain=Math.min(2,.65/Math.max(.05,peak));for(let i=0;i<size;i++)data[i]*=gain;}
  return out;
 }
-// Long marked ranges can contain recorded gear changes. Loop only the steadiest
-// short window inside the range, while keeping the original range editable.
 export function stableWindow(source,clip){if(clip.length<=.65)return {start:clip.start,length:clip.length};
  const rate=source.sampleRate,data=source.getChannelData(0),length=Math.min(.48,clip.length),frame=Math.floor(length*rate/4),step=Math.max(1,Math.floor(.08*rate));let best=null;
  for(let off=Math.floor(clip.start*rate);off+4*frame<=Math.min(data.length,Math.floor((clip.start+clip.length)*rate));off+=step){const pitch=[],levels=[];
@@ -25,7 +23,6 @@ export function stableWindow(source,clip){if(clip.length<=.65)return {start:clip
  }
  return best?{start:best.start,length:best.length}:{start:clip.start,length};
 }
-// Relative zero-crossing rate is only a coarse candidate selector, not an RPM measurement.
 export function candidates(buffer){const data=buffer.getChannelData(0),rate=buffer.sampleRate,window=Math.floor(rate*.6),hop=Math.max(window,Math.floor(data.length/500)),frames=[];
  for(let off=0;off+window<data.length;off+=hop){let energy=0,cross=0,ea=0,eb=0;for(let i=0;i<window;i+=4){const v=data[off+i];energy+=v*v;if(i<window/2)ea+=v*v;else eb+=v*v;if(i&&v*data[off+i-4]<0)cross++;}const rms=Math.sqrt(energy/(window/4));if(rms>.008)frames.push({start:off/rate,length:.6,pitch:cross,stability:Math.abs(ea-eb)/(ea+eb+.0001),rms});}
  if(!frames.length)throw Error('没有检测到足够清晰的声音');const sorted=frames.sort((a,b)=>a.pitch-b.pitch),pick=(a,b)=>sorted.slice(Math.floor(sorted.length*a),Math.max(1,Math.ceil(sorted.length*b))).sort((a,b)=>a.stability-b.stability)[0]||sorted[0];

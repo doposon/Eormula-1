@@ -1,6 +1,4 @@
-// Language layer test: runs src/i18n.mjs against the real index.html in jsdom.
 // Needs jsdom (not a runtime dependency):  npm i --no-save jsdom
-// Usage: node tools/i18n.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +16,6 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const $ = (selector) => document.querySelector(selector);
 const text = (selector) => $(selector).textContent.trim();
 
-// Text that may legitimately stay in Latin letters (units, keys, codes).
 const ALLOWED = /^(?:[A-Z]{1,3}|KM\/H|km\/h|m|ESC|WASD|A \/ D|\d.*)$/;
 const hasChinese = (value) => /[\u4e00-\u9fff]/.test(value);
 function leftovers() {
@@ -76,7 +73,6 @@ test('every screen is fully translated (no English left over)', () => {
 });
 
 test('text the game writes later is translated', async () => {
-  // These mirror the strings game.js writes while playing.
   if (!$('#weatherStatus')) { const status = document.createElement('span'); status.id = 'weatherStatus'; $('#telemetry').append(status); }
   const cases = [
     ['#timingLapNumber', 'LAP 3 / 5', '第 3 / 5 圈'],
@@ -151,7 +147,6 @@ test('switching back restores every English original', async () => {
   assert.equal(document.title, 'Formula Racing 2.17.6 · Cockpit Camera');
   assert.equal($('#tyreHud').getAttribute('hidden'), '');
   assert.equal($('[aria-label="Choose your team"]') !== null, true);
-  // Text written while in Chinese mode that was English at the time returns to English too.
   assert.equal(text('#timingLapNumber'), 'FINISHED · 5 / 5');
   assert.equal(text('#teamLoadStatus'), 'ALPINE MODEL READY');
   assert.equal(localStorage.getItem('formulaLanguage'), 'en');

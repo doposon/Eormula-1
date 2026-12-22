@@ -1,5 +1,3 @@
-// Build the same self-contained HTML as tools/export_standalone.py, using
-// assets already loaded in memory. No server or separate files are needed later.
 export function enableOfflineDownload(assets) {
   const button = document.getElementById('downloadOffline');
   const menuButton = button.cloneNode(true);menuButton.id='downloadOfflineMenu';
@@ -19,7 +17,6 @@ export function enableOfflineDownload(assets) {
       const statement = "import { DRIVING_CAMERAS, carBodyFrame, cockpitCamera } from './camera.mjs';";
       if (!game.includes(statement)) throw new Error('Unsupported game version');
       const source = game.replace(statement, '').replace("import { MarkedAudio, APPROVED_AUDIO } from './marked-audio.mjs?v=art19';", '').replace("import { i18n } from './i18n.mjs?v=art19';", '').replace("import { touchControls } from './touch-controls.mjs?v=art19';", '').replace('export default function startGame', 'function startGame');
-      // Blob parts avoid creating a second giant concatenated source string.
       const parts = [];
       const script = "(()=>{\n'use strict';\n"+camera.replaceAll('export ', '')+'\n'+markedAudio.replaceAll('export ', '')+'\n'+languageModule.replaceAll('export ', '')+'\n'+touchModule.replaceAll('export ', '')+'\n'+source+'\nstartGame({engineAudio:'+JSON.stringify(window.__engineSourceBase64||null)+'});\n})();';
       let html = template.replace('href="src/ui.css?v=art19"','href="src/ui.css"').replace(/<div id="studioSplash"[^>]*>[\s\S]*?<\/div>/, '').replace('<link rel="stylesheet" href="src/styles.css">', '<style>'+styles+'</style>')

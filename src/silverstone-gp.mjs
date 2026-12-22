@@ -1,5 +1,3 @@
-// Coordinates use the same X,Z plane as silverstoneVs. The signed distance
-// of each start box is negative until its car passes the timing gate.
 const wrap = (value, period) => ((value % period) + period) % period;
 const headingDelta = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const approach = (v, goal, amount) => v + Math.max(-amount, Math.min(goal - v, amount));
@@ -22,7 +20,6 @@ export function silverstoneGroundSpeed(kmh) {
   return kmh * (23/340) * 2.45 * motionMultiplier(kmh);
 }
 
-// Invert the speedometer mapping using adjacent km/h samples.
 const indicatedSpeeds = Array.from({length:341}, (_, kmh) => silverstoneGroundSpeed(kmh));
 function indicatedSpeed(speed) {
   let lo=0, hi=340;
@@ -45,9 +42,6 @@ export function fullThrottleSpeed(speed,dt,grip=1) {
   return silverstoneGroundSpeed(Math.min(340,next));
 }
 
-// Search a family of smooth lines inside the asphalt corridor validated by
-// silverstone_geometry.py. Work in the road normal frame to keep timing,
-// grid and lap distances identical for every driver.
 function planLine(center, tangents, step, curvature) {
   const n = center.length;
   const lowPass = (values, radius) => {
@@ -90,8 +84,6 @@ function planLine(center, tangents, step, curvature) {
   }
   let best=evaluate(new Float64Array(n));
   const baseline=best.seconds;
-  // Subtract the wider bend trend to move out before turn-in and back
-  // inside at the apex. Score linked bends as one continuous lap.
   for (const radius of [19,27,35]) {
     const smooth=lowPass(lowPass(lowPass(curvature,radius),radius),radius);
     const wide=lowPass(smooth,radius*4);
@@ -144,8 +136,6 @@ export function makeSilverstoneCircuit({center, nodes}) {
     return {x, z, heading, curvature: curvature[i], speedLimit: limits[i]};
   }
 
-  // Project onto segments, including those before the gate. Preserve lap number
-  // and limit the search around the car to avoid jumping onto a nearby straight.
   function project(x, z, hint) {
     const first = hint === undefined ? 0 : Math.floor(hint / step) - 60;
     const end = hint === undefined ? count : first + 121;
@@ -183,8 +173,6 @@ export function makeSilverstoneCircuit({center, nodes}) {
   return {line, speedLimitAt, length, step, center, tangents, curvature, grid, gate, poseAt, project, lapMs};
 }
 
-// Snapshot once per simulation step so a car's apparent gap never depends
-// on which driver happened to be updated first.
 export function prepareSilverstoneTraffic(state) {
   const field = state.phase==='qualifying' ? [...state.field,state.player] : state.field;
   state.traffic = [];
@@ -224,8 +212,6 @@ function choosePass(car,nearby,track) {
   const preferred=line.at(car.progress+lead);
   const blocker=nearby.find(({gap,closing,rival})=>gap>0 &&
     gap<16+Math.max(0,closing)*2 && Math.abs(rival.lane-car.lane)<2.7);
-  // If an opponent covers the apex, delay turn-in and cross behind them
-  // on exit. The second move is still subject to the overlap veto below.
   if (blocker && Math.abs(bend)>.011 && blocker.rival.lane*inside>1 &&
       blocker.gap>6.8 && blocker.closing>0 && !car.switchback) {
     car.switchback={side:inside,apex:car.progress+lead};
@@ -259,9 +245,6 @@ function choosePass(car,nearby,track) {
   car.passing=Math.abs(goal-preferred)>.7;
 }
 
-// A tight corner must be reachable at its target speed using a normal
-// brake application. Keep the frame-by-frame limit independent of traffic
-// so a pass or a change of line cannot bypass the braking zone.
 function cornerApproachSpeed(car, track, grip, tyreGrip) {
   const brakeDeceleration = 26 * grip * tyreGrip;
   const reactionDistance = car.speed * .12;
@@ -310,7 +293,6 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
       nextLane=car.lane;
     }
     if(gap<=0 || side>2.45)continue;
-    // Reserve a car length plus a closing-speed buffer. In particular,
     // matching the leader's speed must not collapse the follower's speed.
     const clearance=gap-7.4;
     const factor=bound(1-here.curvature*car.lane,.7,1.3);
@@ -325,8 +307,6 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     const look=Math.min(time,.9);
     const clear=Math.abs(approach(car.lane,goal,4.5*look)-predictedLane(rival,look))>2.7;
     if(clear && time>.93)continue;
-    // Only reduce speed if the gap is shrinking. Match a small closing
-    // speed by lifting; reserve heavy braking for an imminent collision.
     acceleration=Math.min(acceleration,-closing*closing/(2*space)-.72*closing);
   }
   const powered=fullThrottleSpeed(car.speed,dt,grip*tyreGrip);

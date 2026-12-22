@@ -1,6 +1,3 @@
-// Silverstone camera-translation blur. Resolve the browser's MSAA buffer
-// once, before cars, rain and overlays. Keep its depth/stencil attachments
-// intact, so foreground cars are still occluded by circuit geometry.
 export function createTrackBlur(gl,shader){
   const program=gl.createProgram();
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
@@ -17,13 +14,10 @@ export function createTrackBlur(gl,shader){
     varying highp vec2 uv;
     void main(){
       vec4 center=texture2D(scene,uv);
-      // The spray pass gives mid-distance depths more precision.
       float invZ=(1.-center.a)/max(depthScale*center.a,.5);
       vec2 flow=.5*((uv*2.-1.)*deltaClip.z-deltaClip.xy)*invZ;
       float pixels=length(flow*size);
       if(pixels<.75){gl_FragColor=vec4(center.rgb,1.);return;}
-      // Limit the footprint at very low ride heights. Reject samples
-      // across large depth discontinuities to avoid dragging sky onto walls.
       flow*=min(1.,(.026*size.y)/pixels);
       vec3 sum=center.rgb;
       float total=1.;

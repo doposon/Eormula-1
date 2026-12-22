@@ -1,4 +1,3 @@
-/* Allow the original dialogs to scroll on shorter desktop screens. */
 .mode-screen {
   overflow-y: auto;
 }
@@ -22,7 +21,6 @@
 #pauseActions[hidden], #pauseBack[hidden] { display:none; }
 #pauseBack { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:10000; }
 
-/* Compact bottom-centre driver instruments. Original telemetry stays available to code. */
 #telemetry { display:none; }
 #drivingHud { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); z-index:6; width:228px; padding:9px 16px 8px; border:1px solid #68808c99; border-radius:10px 10px 24px 24px; background:linear-gradient(#101820c9,#03070be8); color:white; pointer-events:none; font-family:Arial,sans-serif; box-shadow:0 5px 24px #0007; }
 #drivingHud[hidden] { display:none; }
@@ -67,14 +65,12 @@
 
 .loading-story.studio-card .loading-story-visual{max-width:none;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.loading-story.studio-card .loading-story-card{position:relative}.loading-story.studio-card .loading-story-fact{display:none}.loading-story.studio-card .loading-story-card small{position:absolute;bottom:12px;z-index:1}
 
-/* English / Chinese switch (start screen and settings panel). */
 .lang-switch{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}
 .lang-switch .lang-label{font-size:10px;font-weight:800;letter-spacing:2px;color:#9fb6c0;margin-right:4px}
 .lang-switch button{min-width:84px;padding:9px 16px;font-size:12px;letter-spacing:.5px;background:#0b1a22;border-color:#36535f;color:#b6c7cf}
 .lang-switch button[aria-pressed="true"]{background:#13434b;border-color:#71e4e8;color:#b6ffff;cursor:default}
 .settings-panel .lang-switch{margin:12px 0 4px;justify-content:flex-start}
 
-/* Chinese text: system CJK fonts, and no wide English-style letter spacing. */
 :lang(zh-CN) body,:lang(zh-CN) button,:lang(zh-CN) select,:lang(zh-CN) input{font-family:Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif}
 :lang(zh-CN) .mode-panel h1{letter-spacing:2px;line-height:1.15}
 :lang(zh-CN) .title,:lang(zh-CN) .sub,:lang(zh-CN) .mode-index,:lang(zh-CN) .mode-action,:lang(zh-CN) .mode-footer,:lang(zh-CN) .mode-card strong,:lang(zh-CN) .lights-label,:lang(zh-CN) .telelabel,:lang(zh-CN) .team-role,:lang(zh-CN) .settings-head,:lang(zh-CN) .loading-story-card small,:lang(zh-CN) .loading-story-footer p{letter-spacing:.8px}
@@ -82,7 +78,6 @@
 :lang(zh-CN) .loading-story-fact{letter-spacing:.5px;line-height:1.6}
 :lang(zh-CN) .info{line-height:1.75}
 
-/* Touch controls (phones / tablets, landscape). Only active with body.touch-mode. */
 #touchControls,#touchExit,.tc-camera{display:none}
 body.touch-mode{--tc:clamp(52px,17vh,92px)}
 #touchControls{position:fixed;inset:0;z-index:9;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -105,7 +100,6 @@ body.touch-mode:not(.drive-active) .tc-steer,body.touch-mode:not(.drive-active) 
 .tc-camera{align-items:center;justify-content:center;margin-right:6px;padding:8px 10px;vertical-align:top;touch-action:manipulation}
 .tc-rotate{display:none;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:80vw;padding:12px 18px;text-align:center;font-weight:800;letter-spacing:1px;color:#dffcff;background:rgba(5,12,18,.88);border:1px solid #71e4e8;border-radius:12px}
 @media (orientation:portrait){body.touch-mode.in-session .tc-rotate{display:block}}
-/* While driving on a touch device, make room for the pads. */
 body.touch-mode.in-session #downloadOffline{display:none}
 body.touch-mode .topbar{left:66px;right:8px;top:8px}
 body.touch-mode .brand{padding:7px 10px}

@@ -1,4 +1,3 @@
-// Run from release root with node tools/check-spray.mjs.
 import assert from 'node:assert/strict';
 import {aggregateBytes} from '../lab-lighting.mjs';
 import {frontJets,rearJets,sampleTrail,waterSampler} from '../lab-spray.mjs';
@@ -33,8 +32,6 @@ for(let s=0;s<road.length;s+=5){
 assert.ok(high-low>.5);
 console.log('Spray sampling checks passed', {low,high});
 
-// Compare by birth time. Emissions must move between slots without
-// rerolling their shape or locking to the opposite wheel's clock.
 function packets(t,side,seed=35){
   const result=[];
   rearJets(t,seed,side,(age,period,kick,fan,weight,noise)=>{
@@ -62,8 +59,6 @@ for(let i=0;i<22;i++){
 }
 console.log('Independent rear tyre emission and seek checks passed');
 
-// Resolve the full footprint into the current car frame, including the
-// upper mist. Check both lock directions and the wrap at the finish line.
 function frontStream(time,side,progress,speed,spread=1,lift=1){
   const car=road.poseAt(progress),c=Math.cos(car.heading),s=Math.sin(car.heading);
   const packets=[];
@@ -89,8 +84,6 @@ for(const side of [-1,1]){
       const stream=frontStream(tick/50,side,progress,43,2,2);
       assert.ok(stream.some(p=>p.back<.7 && p.curl>0));
       assert.ok(stream.some(p=>p.back+p.length>2.835 && p.weight>.06));
-      // The fine spray rises just behind the wheel, rolls over next
-      // to the inlet and drops away before the rear axle.
       assert.ok(stream.some(p=>p.back<.82 && p.tilt>0 && p.curl>0));
       assert.ok(stream.some(p=>p.back<1.45 && p.curlY>.24 && p.curl>.15));
       assert.ok(stream.some(p=>p.back>1.5 && p.tilt<0 && p.curl>.05));

@@ -1,20 +1,11 @@
-// English / Chinese interface layer.
 //
-// English stays the source language: game.js and index.html are unchanged text.
-// In Chinese mode every text node and a few attributes are translated in place,
-// and a MutationObserver translates text the game writes later (HUD, timing,
-// pause menu, replay panel...). Switching back restores the English originals.
 //
-// Everything lives inside one exported object so the offline exporter can paste
-// this file into a single script without top-level name clashes.
 export const i18n = (() => {
   const STORAGE_KEY = 'formulaLanguage';
   const ATTRIBUTES = ['aria-label', 'title', 'alt', 'placeholder'];
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA']);
 
-  // ---- Exact strings (matched case-insensitively, whitespace collapsed) ----
   const DICTIONARY = {
-    // Page / brand
     'Formula Racing 2.17.6 · Cockpit Camera': '方程式赛车 2.17.6 · 座舱镜头',
     'FORMULA RACING 2.17.6 / MULTI-CIRCUIT': '方程式赛车 2.17.6 / 多赛道',
     'MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI': '多赛道 · 保留玩家模型与操控 · 变速 AI',
@@ -22,7 +13,6 @@ export const i18n = (() => {
     'Studio': '工作室',
     'JS Studio': 'JS 工作室',
 
-    // Top bar and settings
     'DOWNLOAD OFFLINE HTML': '下载离线 HTML',
     'PREPARING DOWNLOAD…': '正在准备下载…',
     'DOWNLOAD FAILED · CLICK TO RETRY': '下载失败 · 点击重试',
@@ -63,7 +53,6 @@ export const i18n = (() => {
     'Medium Rain': '中雨',
     'Heavy Rain': '大雨',
 
-    // Help
     'ⓘ HELP': 'ⓘ 帮助',
     '✕ CLOSE HELP': '✕ 关闭帮助',
     'Show controls and information': '显示操控与说明',
@@ -105,7 +94,6 @@ export const i18n = (() => {
     'Tyre lockup requires a high-speed brake application: above 240 km/h it can happen sooner; from 210 km/h it requires a longer sustained brake. Low-speed braking will not lock the tyres. Track selection: Oval Circuit, Silverstone GP, Shanghai International, Spa-Francorchamps and Singapore. Spa and Singapore use your annotated original tracks; the original model is kept at full geometry / texture quality. Singapore uses its annotated FINISH .020 as a timing gate, and Spa uses its authored .026 finish marker. Silverstone uses a provisional virtual finish gate for lap timing; exact painted-line alignment still needs visual calibration. No independent NPC race line or difficulty selection: finish a valid lap to summon your best-lap ghost. Shanghai collisions use actual vertical geometry rather than an invisible raceline boundary. All eleven team models are available: McLaren, Red Bull, Ferrari, Mercedes, Aston Martin, Alpine, Williams, Haas, Racing Bulls, Audi and Cadillac. Green is grass; driving off-road causes strong speed loss and very weak acceleration. Road, edge lines and low red/white kerbs are prebuilt. Cars cast accurate sun-directed silhouettes instead of ellipse decals; the SUN button changes the light angle. Mouse drag orbits; scroll zooms. Chase camera pulls back smoothly and moves forward when braking. Ferrari UV test: use FERRARI UV to compare texture orientations.':
       '轮胎抱死需要在高速下用力刹车：240 km/h 以上更容易发生；从 210 km/h 起需要更长时间的持续刹车。低速刹车不会抱死轮胎。赛道可选：椭圆赛道、银石大奖赛赛道、上海国际赛车场、斯帕-弗朗科尔尚和新加坡。斯帕和新加坡使用你标注过的原始赛道，原始模型保留完整的几何与贴图质量。新加坡以标注的 FINISH .020 作为计时门，斯帕使用自己标注的 .026 终点标记。银石使用临时的虚拟终点门来计圈；与地面喷涂线的精确对齐仍需目测校准。没有独立的 NPC 赛车线，也没有难度选择：完成一个有效圈后，你的最佳圈幽灵车就会出现。上海的碰撞使用真实的垂直几何，而不是看不见的赛车线边界。十一支车队的车模全部可用：迈凯伦、红牛、法拉利、梅赛德斯、阿斯顿·马丁、阿尔派、威廉姆斯、哈斯、红牛二队、奥迪和凯迪拉克。绿色是草地；驶出赛道会大幅掉速，加速也非常弱。路面、边线和低矮的红白路肩都是预先建好的。赛车投下与阳光方向一致的精确影子，而不是椭圆贴花；“光照”按钮可以改变光线角度。鼠标拖动可环绕观察，滚轮缩放。追尾镜头会平滑拉远，刹车时向前移动。法拉利贴图测试：用“法拉利 UV”按钮对比贴图方向。',
 
-    // HUD
     'SPEED': '速度',
     'TURN RADIUS': '转弯半径',
     'GEAR': '挡位',
@@ -138,7 +126,6 @@ export const i18n = (() => {
     'FULL WET · W': '全雨胎 · W',
     'R · RESTART SESSION': 'R · 重新开始本场',
 
-    // Timing panel
     'BEST LAP CHALLENGE': '最佳圈速挑战',
     'TOTAL TIME': '总用时',
     'CURRENT LAP': '当前圈',
@@ -149,7 +136,6 @@ export const i18n = (() => {
     'WAIT FOR LIGHTS OUT': '等待熄灯起步',
     'Five red start lights': '五盏红色起步灯',
 
-    // Pause / replay
     'PAUSED': '已暂停',
     'Press SPACE to resume': '按空格键继续',
     'ESC / SPACE · resume with a 3-second countdown': 'ESC / 空格 · 以 3 秒倒计时继续',
@@ -183,7 +169,6 @@ export const i18n = (() => {
     'Track Overview': '赛道全景',
     'Drag to orbit · Scroll to zoom · Esc to return': '拖动环绕 · 滚轮缩放 · Esc 返回',
 
-    // Audio setup
     'Engine Audio Setup': '发动机音效设置',
     'Select the original video or audio used in Audio Lab, then choose Continue.': '请选择音频实验室中使用的原始视频或音频，然后点击“继续”。',
     'Load the original 75-second Audio Lab recording to enable engine audio.': '请载入原始的 75 秒音频实验室录音以启用发动机音效。',
@@ -197,7 +182,6 @@ export const i18n = (() => {
     'Select the original 75-second Audio Lab recording.': '请选择原始的 75 秒音频实验室录音。',
     'Audio download failed. Open ENGINE AUDIO to select a recording, or reload to retry.': '音频下载失败。请打开“发动机音效”选择录音，或刷新页面重试。',
 
-    // Mode screen
     'CHOOSE YOUR': '选择你的',
     'RACE MODE': '比赛模式',
     'CIRCUIT': '赛道',
@@ -215,7 +199,6 @@ export const i18n = (() => {
     'PRACTICE IS PLAYABLE NOW · GRAND PRIX IS A RESERVED PLACEHOLDER': '练习赛现已可玩 · 大奖赛为预留占位',
     'GRAND PRIX IS RESERVED FOR A FUTURE UPDATE · PRACTICE IS AVAILABLE NOW': '大奖赛将在以后的更新中推出 · 练习赛现已可玩',
 
-    // Circuit select
     'Choose Oval, Silverstone, Shanghai, Spa or Singapore. Spa and Singapore load their unmodified original GLB textures on selection as free-drive previews.': '可选择椭圆、银石、上海、斯帕或新加坡。斯帕和新加坡在选中时会载入未经修改的原始 GLB 贴图，作为自由驾驶预览。',
     'TRACK 01 / SHORT': '赛道 01 / 短赛道',
     'OVAL CIRCUIT': '椭圆赛道',
@@ -248,7 +231,6 @@ export const i18n = (() => {
     '← BACK TO CIRCUIT SELECT': '← 返回赛道选择',
     '← BACK TO TRACKS': '← 返回赛道',
 
-    // Team select
     'Choose your team and the AI opponent team. All eleven team models are available; additional models load only when selected to save memory. Red Bull uses the detailed 2026 RB22 model.': '选择你的车队和 AI 对手车队。十一支车队的车模全部可用；为节省内存，其余车模只在选中时加载。红牛使用精细的 2026 款 RB22 模型。',
     'PLAYER · YOU DRIVE': '玩家 · 由你驾驶',
     'Your team': '你的车队',
@@ -280,7 +262,6 @@ export const i18n = (() => {
     'START SESSION →': '开始比赛 →',
     'CARS READY · START LIGHTS NEXT': '赛车已就绪 · 接下来是起步灯',
 
-    // Errors and loading
     'WebGL unavailable': 'WebGL 不可用',
     'This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.': '此测试需要浏览器启用 WebGL。请使用最新版 Chrome 或 Edge，并开启硬件加速。',
     'Game script error': '游戏脚本错误',
@@ -290,7 +271,6 @@ export const i18n = (() => {
     'PHOTO COULD NOT LOAD · CLICK TO CONTINUE': '图片无法加载 · 点击继续',
     'Game resource download': '游戏资源下载进度',
 
-    // Loading-screen fun facts and photo captions
     'Fernando Alonso': '费尔南多·阿隆索',
     'Kimi Räikkönen': '基米·莱科宁',
     'Sebastian Vettel': '塞巴斯蒂安·维特尔',
@@ -313,7 +293,6 @@ export const i18n = (() => {
     'Carlos Sainz won the 2024 Australian Grand Prix just weeks after appendix surgery. That’s quite a comeback.': '卡洛斯·塞恩斯在阑尾手术后仅几周，就赢下了 2024 年澳大利亚大奖赛。这个回归相当惊艳。'
   };
 
-  // ---- Team and model names (also used inside patterns) ----
   const NAMES = {
     'mclaren': '迈凯伦', 'red bull': '红牛', 'red bull rb22': '红牛 RB22', 'ferrari': '法拉利',
     'ferrari sf26': '法拉利 SF26', 'mercedes': '梅赛德斯', 'aston martin': '阿斯顿·马丁',
@@ -327,7 +306,6 @@ export const i18n = (() => {
 
   function normalise(text) { return text.replace(/\s+/g, ' ').trim().toLowerCase(); }
 
-  // ---- Strings with numbers or names in them ----
   const PATTERNS = [
     [/^LAP (\d+) \/ ∞$/i, (m) => `第 ${m[1]} / ∞ 圈`],
     [/^LAP (\d+) \/ (\d+)$/i, (m) => `第 ${m[1]} / ${m[2]} 圈`],
@@ -365,7 +343,6 @@ export const i18n = (() => {
     [/^Singapore model load failed: (.+)$/i, (m) => `新加坡模型加载失败：${m[1]}`]
   ];
 
-  // Returns the Chinese text, or null when nothing applies.
   function translateCore(core) {
     if (!/[A-Za-z]/.test(core)) return null;
     const key = normalise(core);
@@ -382,7 +359,6 @@ export const i18n = (() => {
   }
   function tr(text) { return translateCore(text) ?? text; }
 
-  // Keeps leading and trailing whitespace so inline markup around the text stays put.
   function translate(text) {
     const parts = /^(\s*)([\s\S]*?)(\s*)$/.exec(text);
     if (!parts || !parts[2]) return null;
@@ -390,7 +366,6 @@ export const i18n = (() => {
     return result === null ? null : parts[1] + result + parts[3];
   }
 
-  // ---- DOM layer ----
   let language = 'en';
   let observer = null;
   let started = false;
@@ -499,7 +474,6 @@ export const i18n = (() => {
     return language;
   }
 
-  // Safe to call more than once (main.js and game.js both call it).
   function init() {
     if (started) return language;
     started = true;

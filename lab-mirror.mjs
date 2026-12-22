@@ -1,6 +1,3 @@
-// Low-resolution planar reflections of the real circuit. Collect the larger
-// triangles while the GLB is decoded, then render them in one wet-only draw.
-// Fine railings, foliage cards and decals are intentionally left out.
 export function makeMirror(gl, shader) {
   const surfaces=new Map([
     [.26,[16,17,18,20,35,46,49,51,68]], // stands and bridges
@@ -88,8 +85,6 @@ export function makeMirror(gl, shader) {
     const vpLoc=gl.getUniformLocation(program,'uVP');
     const plane=gl.getUniformLocation(program,'uPlane');
     const camera=gl.getUniformLocation(program,'uEye');
-    // Use the same depth buffer as the static circuit. Reflect only nearby
-    // silhouettes, not the full material batches of a second starting grid.
     const car=gl.createProgram();
     gl.attachShader(car,shader(gl.VERTEX_SHADER,`
       attribute vec3 aPoint, aColor;

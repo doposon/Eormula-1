@@ -22,7 +22,6 @@ export class Engine {
  if(!playing){this.stopShots();this.lastShift=d.shiftId;}
  if(playing&&d.shiftId!==this.lastShift){this.lastShift=d.shiftId;const c=this.clips?.[d.shiftState];if(c){this.stopShots();const node=this.ctx.createBufferSource(),gain=this.ctx.createGain();node.buffer=this.source;node.connect(gain);gain.connect(this.master);gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.8,t+.008);gain.gain.setValueAtTime(.8,t+c.length-.02);gain.gain.linearRampToValueAtTime(0,t+c.length);node.start(t,c.start,c.length);const shot={node,gain,name:d.shiftState};this.shots.push(shot);node.onended=()=>{node.disconnect();gain.disconnect();this.shots=this.shots.filter(x=>x!==shot);};}}
  if(playing&&this.shots.length)this.activeState=this.shots[0].name;
- // Exactly one continuous state is audible; recorded shifts only play on gear events.
  for(const x of this.loops){x.gain.gain.setTargetAtTime(playing&&!this.shots.length&&x.name===d.state ? .85 : 0,t,.025);x.node.playbackRate.setTargetAtTime(Math.max(.5,Math.min(2,d.rpm/x.rpm)),t,.1);}
  }
 }

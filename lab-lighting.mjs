@@ -1,19 +1,14 @@
-// Fixed world-space light maps. Each texel stores the highest sun-facing
-// surface at (x,z) projected onto y=0 along one of the three sun directions.
 async function inflate(name) {
   const response = await fetch('./assets/' + name + '.bin');
   if (!response.ok) throw Error(name + ' · ' + response.status);
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
 
-// Two bytes per vertex, environment visibility and coating mask. Share the
-// normalized byte buffer with both LODs and every instance of the same car.
 export async function loadCarSurfaces(gl) {
   const data = new DataView(await inflate('lab-surface'));
   return assets => {
     let offset=0;
     for (const asset of assets) {
-      // Only the optional, single-batch teams can be absent in practice.
       const batches = asset?.batches || [asset?.batch];
       for (const batch of batches) {
         const count=data.getUint32(offset,true), size=data.getUint32(offset+4,true);
@@ -34,12 +29,8 @@ export async function loadCarSurfaces(gl) {
   };
 }
 
-// Perceptual roughness, metal fraction, reflection strength, mixed-atlas flag.
-// Most GLBs export a single base-colour atlas or identical roughness values.
 function surfaceProfile(batch) {
   const name=(batch.materialName||batch.name||'').toLowerCase();
-  // A negative fourth component specifies a small minimum indirect
-  // bounce for recessed controls. A positive value flags mixed atlases.
   if (/steeringwheel|_sw|carbon[.]sw|lcd|sw_decals|kers_|clearled|vehicle_revs/.test(name)) return [.68,0,.065,-.58];
   if (/tread|sidewall|tyre|tire/.test(name)) return [.86,0,.055,0];
   if (/discs|wheel_hub|chrome|exhaust/.test(name)) return [.41,.61,.53,0];
@@ -54,7 +45,6 @@ function surfaceProfile(batch) {
 }
 
 export async function loadDistanceModels(gl, assets) {
-  // The index order matches each model loader, including the animated wheels.
   const data = new Uint32Array(await inflate('lab-lod'));
   const models = new Map();
   let cursor = 0;
@@ -110,7 +100,6 @@ function createLightMap(gl, bytes) {
 }
 
 export function aggregateBytes() {
-  // A repeatable, mip-filtered aggregate texture anchored to the circuit.
   let seed = 8221;
   const bytes = new Uint8Array(256*256*4);
   for (let i = 0; i < bytes.length; i++) {
@@ -173,15 +162,11 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
     }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,maps[options.sun]);
-    // Cache the circuit search locally. Recover from a seek, reset or
-    // teleport by reacquiring the nearest segment across the whole lap.
     if(x!==previousX||z!==previousZ){
       const local=Math.abs(x-previousX)+Math.abs(z-previousZ)<50;
       hint=circuit.project(x,z,local?hint:undefined).progress;
       previousX=x;previousZ=z;
     }
-    // project() intentionally tracks signed, unwrapped race distance.
-    // Only the lookup wraps. Never extrapolate the last two cubemaps.
     const distance=((hint%circuit.length)+circuit.length)%circuit.length;
     let i=0;
     while(i<count-1 && distance>=at[i+1])i++;
@@ -205,8 +190,6 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
   };
 }
 
-// Each car gets a separate 8 x 6 m patch in a sun-space atlas. The player
-// gets twice the linear resolution. The same texture serves all cameras.
 export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg) {
   const [bytes,colors]=await Promise.all([
     inflate('lab-casters'),
@@ -220,7 +203,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   const crop=gl.getUniformLocation(carProg,'uCrop');
   gl.useProgram(carProg);
   gl.uniform1i(gl.getUniformLocation(carProg,'uSelfMap'),5);
-  // Transform model-space receivers into the very same tile as their caster.
   function bind(car,enabled){
     const job=enabled && receivers.get(car);
     if(!job){gl.uniform3f(crop,0,0,0);return;}
@@ -260,8 +242,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const pos=buffer(gl.ARRAY_BUFFER,new Int16Array(bytes,offset,size*3));offset+=size*6;
       const ids=buffer(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(bytes,offset,count));offset+=count*2;
       offset=(offset+3)&~3;
-      // The reflection shares the far shadow geometry, including its wheel
-      // contact datum. Colour data is optional for an older local installation.
       let color;
       if(i===1 && paint && colorOffset+20+size*3<=paint.byteLength){
         const team=new TextDecoder().decode(new Uint8Array(colors,colorOffset,16)).replace(/\0+$/,'');
@@ -297,8 +277,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
     return p;
   }
-  // For a vertex P the ray hits horizontal ground at P.xz - P.y * L.xz/L.y.
-  // Center the atlas crop half a metre up the car, so long evening shadows fit.
   const cast=program(`
     attribute vec3 aPoint;
     uniform vec2 uSlope;
@@ -345,8 +323,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     void main(){
       vec2 uv=mask.xy;
       vec2 center=texture2D(uShapes,uv).rg;
-      // Filter coverage, never blend the overlapping triangles individually.
-      // High wing elements and oblique sunlight give wider penumbrae.
       vec2 unit=vec2(1./1792.,1./1152.);
       vec2 probe=unit*mix(.95,1.45,uCloud);
       float height=max(center.g,max(max(texture2D(uShapes,uv+probe).g,texture2D(uShapes,uv-probe).g),
@@ -355,7 +331,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       float sunny=.61+mask.z*(.105+lengthScale*.345);
       float cloudy=.68+mask.z*(.36+lengthScale*.72);
       vec2 r=unit*mix(sunny,cloudy,uCloud);
-      // Widen the filter only where a screen pixel covers several atlas
       // texels. The rotated taps must stay within the car's own tile.
       ${derivatives?`vec2 dx=dFdx(uv),dy=dFdy(uv);
       r=max(r,.48*sqrt(dx*dx+dy*dy));
@@ -385,8 +360,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   const slots=Array.from({length:42},(_,i)=>i).filter(i=>i%7>=4 || i>=28);
   const mapSmall=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144;
   const mapWidth=mapSmall?2048:4096;
-  // Silhouettes are local to a car. Moving it, crossing a bridge or
-  // rotating the camera only changes the receiver, not the atlas texels.
   const cache=[];
   const points=Array.from({length:20},()=>new Float32Array(9));
   function draw(vp,field,showField,sun,cloud,eye,ground=true){
@@ -402,7 +375,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const tile=car.player?0:slots[next++];
       const scale=car.player?4:1;
       const c=Math.cos(heading),s=Math.sin(heading);
-      // Quantization error at the highest bodywork is below 1/8 texel.
       const resolution=128*scale;
       const dx=Math.round(-(sun[0]*c+sun[2]*s)/sun[1]*resolution)/resolution;
       const dz=Math.round((sun[0]*s-sun[2]*c)/sun[1]*resolution)/resolution;
@@ -419,7 +391,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
       gl.colorMask(true,true,true,true);
       // The blue and alpha bytes store a single height. One dithered
-      // high byte would shift the self-shadow comparison by 5.5 mm.
       if(dither)gl.disable(gl.DITHER);
       gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.STENCIL_TEST);
       gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
@@ -451,8 +422,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     if(!ground)return;
     let i=0;
     for(const {x,z,h,c,s,dx,dz,model,scale,col,row} of jobs){
-      // Project the receiver back along the same rays. The height term keeps
-      // the silhouette attached on banked asphalt and changes of gradient.
       let pt=0;
       for(let j=0;j<=3;j++)for(let k=0;k<=4;k++){
         const u=(k-2)*1.88+dx*.5,v=(j-1.5)*1.83+dz*.5;
