@@ -497,9 +497,9 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
           const drift=(eddy-.5)*age*(dust?2.3:1.3);
           const rise=age*(dust?1.1:.65)*(.5+rand);
           const radius=.16+age*(dust?1.6:.93)*(.7+eddy*.6);
-          const opacity=power*(dust?.46:.68)*(1-smooth(.02,life,age))/(1+age*2.6);
+          const opacity=power*(dust?.48:.61)*(1-smooth(.02,life,age))/(1+age*2.6);
           puff(px-s*drift+age*.42,roadAt(px,pz)+.09+rise,pz+c*drift,c,s,
-            radius+.013*speed,radius,radius*.86,opacity,rand+(dust?2:1));
+            radius+.021*speed,radius,radius*.86,opacity,rand+(dust?2:1));
         }
       }
     }
