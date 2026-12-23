@@ -146,13 +146,15 @@ void main(){
   vec2 phase=vec2(data.w,fract(data.w*41.));
   vec2 q=local*.37+phase;
   vec3 n=texture2D(noiseTex,q+vec2(.025,-.084)*clock).rgb-.5;
-  vec2 p=local+.25*n.gb;
+  float tyre=step(1.,data.w);
+  vec2 p=local+mix(.25,.55,tyre)*n.gb;
   float r=dot(p,p);
   float mask=max(0.,1.-r);
   float thickness=sqrt(mask);
   float visible=clamp((dz+thickness)*.5,0.,thickness);
   float fine=texture2D(noiseTex,q*2.8+n.gb*.3-vec2(.04,.11)*clock).r;
   float cloud=clamp(.75+1.16*n.r+.64*(fine-.5)+.36*n.b,.15,1.5);
+  cloud=mix(cloud,cloud*smoothstep(.20,.62,fine+n.r*.37)*1.65,tyre*.75);
   float tau=mask*visible*data.z*cloud;
   vec2 sunUV=(origin.xz-origin.y*sun.xz/sun.y)/vec2(1280.,1920.)+.5;
   float shade=smoothstep(.38,1.4,texture2D(uMap,sunUV).r*51.-12.-origin.y);
@@ -496,15 +498,32 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
           const px=lerp(a.x,b.x,f)+cos*axle-sin*side,pz=lerp(a.z,b.z,f)+sin*axle+cos*side;
           const wake=1-Math.exp(-age*speed*.38);
           const spread=wake*(dust?.60:.46)+age*(dust?1.24:.78);
-          const drift=Math.sign(side)*wake*.19+(eddy-.5)*spread*.92;
-          const rise=spread*(dust?.59:.36)*(.63+.76*rand);
-          const width=.26+spread*(.84+eddy*.39);
-          const height=.17+spread*(dust?1.06:.74)*(.75+.45*rand);
-          const opacity=power*(dust?1.12:1.65)*(1-smooth(.15,life,age))/(1+age*1.85);
+          const wakePhase=px*.26+pz*.31+i*2.22;
+          const roll=wakePhase+age*(dust?5.1:6.8);
+          const curl=Math.sin(roll);
+          const billow=.65+.35*Math.sin(wakePhase*.64+1.3);
+          const drift=Math.sign(side)*wake*.22+(eddy-.5)*spread*.70+
+            curl*spread*(dust?.63:.54);
+          const rise=spread*(dust?.65:.39)*(.79+.33*rand+.36*Math.cos(roll));
+          const width=.25+spread*(.57+.36*eddy+.30*billow);
+          const height=.16+spread*(dust?1.06:.74)*(.62+.48*billow);
+          const opacity=power*(dust?1.12:1.65)*(.65+.56*billow)*
+            (1-smooth(.15,life,age))/(1+age*1.85);
           const length=.29+.021*speed+spread*.65;
           const behind=Math.min(.38,age*speed*.5);
-          puff(px-s*drift+age*.42-c*behind,roadAt(px,pz)+.11+rise,pz+c*drift-s*behind,
-            c,s,length,width,height,opacity,rand+(dust?2:1));
+          const directionOffset=(dust?.54:.42)*curl*wake;
+          const x=px-s*drift+age*.42-c*behind;
+          const z=pz+c*drift-s*behind;
+          const ground=roadAt(px,pz);
+          const seed=rand+(dust?2:1);
+          puff(x,ground+.11+rise,z,Math.cos(direction+directionOffset),
+            Math.sin(direction+directionOffset),length,width,height,opacity,seed,
+            -.22*Math.cos(roll)*wake);
+          if(stamp%2===0&&wake>.20){
+            const scatter=spread*(.47+.35*rand)*Math.cos(roll+.7);
+            puff(x-s*scatter,ground+.11+rise+spread*(dust?.52:.29),z+c*scatter,
+              c,s,length*.67,width*.70,height*.64,opacity*.38,eddy+(dust?2:1));
+          }
         }
       }
     }
