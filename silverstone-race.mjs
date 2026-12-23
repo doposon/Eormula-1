@@ -2808,6 +2808,14 @@ ${lightFunctions}
 varying vec2 vUV;varying float vLit;varying float vRoadUp;
 uniform sampler2D uTex;uniform vec4 uColor;uniform float uCutoff;uniform float uUseTex;uniform float uSurfaceClass;
 uniform sampler2D uGrass;uniform float uGrassOn;
+vec2 groundOffset(vec2 cell){
+ vec3 h=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+ h+=dot(h,h.yzx+33.33);
+ return fract((h.xx+h.yz)*h.zy);
+}
+vec4 groundSample(vec2 uv,vec2 a,vec2 b,vec2 c,vec3 w){
+ return texture2D(uGrass,uv+a)*w.x+texture2D(uGrass,uv+b)*w.y+texture2D(uGrass,uv+c)*w.z;
+}
 void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  if(c.a<uCutoff)discard;
  vec3 rgb=c.rgb*vLit;
@@ -2830,30 +2838,42 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    vec2 gp=p.xz;
    float gd=length(uLightEye-p);
    if(uGrassOn>.5){
-    vec2 warp=vec2(sin(dot(gp,vec2(.13,.21)))+sin(dot(gp,vec2(-.32,.08))),
-                   sin(dot(gp,vec2(.27,-.14)))+sin(dot(gp,vec2(.07,.31))));
-    vec2 uvA=(gp+warp*.67)*.115;
-    vec2 uvB=mat2(.8,.6,-.6,.8)*(gp+warp)*.02575+vec2(.37,.61);
-    vec4 gA=texture2D(uGrass,uvA);
-    vec4 gB=texture2D(uGrass,uvB);
-    float nearK=1.-smoothstep(6.,48.,gd);
+    vec2 uv=gp*.36;
+    vec2 lattice=vec2(uv.x-.57735*uv.y,1.1547*uv.y);
+    vec2 cell=floor(lattice),f=fract(lattice);
+    float upper=step(1.,f.x+f.y);
+    vec2 a=groundOffset(cell+vec2(upper));
+    vec2 b=groundOffset(cell+vec2(1.,0.));
+    vec2 d=groundOffset(cell+vec2(0.,1.));
+    vec3 w=vec3(abs(1.-f.x-f.y),mix(f.x,1.-f.y,upper),mix(f.y,1.-f.x,upper));
+    w=w*w;
+    w/=dot(w,vec3(1.));
+    vec4 gA=groundSample(uv,a,b,d,w);
+    float nearK=1.-smoothstep(12.,85.,gd);
     vec3 gn=n;
     if(nearK>.01){
-     float e=1./2048.;
-     float hx=texture2D(uGrass,uvA+vec2(e,0.)).a-gA.a;
-     float hz=texture2D(uGrass,uvA+vec2(0.,e)).a-gA.a;
-     gn=normalize(n+vec3(-hx,0.,-hz)*6.*nearK);
+     float e=1.5/1024.;
+     float hx=groundSample(uv+vec2(e,0.),a,b,d,w).a-gA.a;
+     float hz=groundSample(uv+vec2(0.,e),a,b,d,w).a-gA.a;
+     gn=normalize(n+vec3(-hx,0.,-hz)*22.*nearK);
     }
-    vec3 ginc=fill+sunColor()*direct*max(dot(gn,uLightDir),0.)*.79;
-    float lumB=dot(gB.rgb,vec3(.30,.59,.11));
-    vec3 alb=gA.rgb*clamp(lumB/.443,.72,1.30);
+    float ndl=dot(gn,uLightDir);
+    float wrap=clamp((ndl+.32)/1.32,0.,1.);
+    float fwd=pow(max(dot(-view,uLightDir),0.),4.);
+    float graze=pow(1.-clamp(dot(n,view),0.,1.),5.);
+    vec3 ginc=fill*(.912+.3*(gA.a-.206))+sunColor()*direct*(wrap*.79+fwd*.24*(1.-wrap*.5));
+    vec3 alb=gA.rgb;
     float al=dot(c.rgb,vec3(.30,.59,.11));
-    alb*=mix(vec3(1.),c.rgb/max(al,.06),.38);
-    alb*=1.+(gA.a-.258)*.9;                            // blade-tip / crevice shading
-    alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.34)*vec3(.88,.92,.78);
+    alb*=mix(vec3(1.),c.rgb/max(al,.06),.30);
+    float ao=mix(.42,1.05,smoothstep(.04,.55,gA.a));
+    alb*=ao/.577;
+    float m1=texture2D(uGrain,gp*.0042).r;
+    float m2=texture2D(uGrain,mat2(.8,.6,-.6,.8)*gp*.0011).g;
+    alb*=1.+(m1-.5)*.36+(m2-.5)*.34;
+    alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.32)*vec3(.90,.88,.80);
     alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.30*uWeather.y);
     alb*=mix(vec3(1.),vec3(.70,.74,.72),uWeather.y)*(1.-.12*uWeather.x);
-    rgb=alb*sqrt(ginc);
+    rgb=alb*sqrt(ginc)+vec3(.50,.64,.84)*graze*.11*(1.-.55*uWeather.y)*(1.-.5*uWeather.x);
    }else{
     float macro=texture2D(uGrain,gp*.0013).r;
     float mid=texture2D(uGrain,mat2(.8,.6,-.6,.8)*gp*.017).g;
@@ -2954,7 +2974,7 @@ let grassTexture=null;
 if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>GRASS_UNIT){
  (async()=>{
   try{
-   const res=await fetch(new URL('./assets/grass/ground003-mosaic.webp',import.meta.url));
+   const res=await fetch(new URL('./assets/grass/ground003_1k.png?v=seamless-height',import.meta.url));
    if(!res.ok)throw new Error('HTTP '+res.status);
    const bmp=await createImageBitmap(await res.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
    const prevUnit=gl.getParameter(gl.ACTIVE_TEXTURE);
