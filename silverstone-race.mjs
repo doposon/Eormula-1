@@ -253,6 +253,7 @@ const i18n = (() => {
     'TRACK': '赛道',
     'ROAD': '路面',
     'GRASS': '草地',
+    'GRAVEL': '碎石',
     'KERB': '路肩',
     'SHOULDER': '硬路肩',
     'KERB RUMBLE': '路肩震动',
@@ -3051,6 +3052,7 @@ async function loadSilverstoneTrack(){
    labMirror?.collect(prim.material,p.array,indices.array);
    const grassSurface=[54,57,58].includes(prim.material);
    if(grassSurface)addVenueContact('silverstone','grass',p.array,indices.array,1,true);
+   if(prim.material===32)addVenueContact('silverstone','gravel',p.array,indices.array,1,true);
    if(prim.material===52)addVenueContact('silverstone','pitlane',p.array,indices.array,1,true);
    if(prim.material===55)addVenueContact('silverstone','road',p.array,indices.array,1,true);
    if([44,56].includes(prim.material))addVenueContact('silverstone','kerb',p.array,indices.array,1,true);
@@ -3379,6 +3381,10 @@ function updateKerbSuspension(st,x,z,heading,motionKmh,dt){
     const contact=venueContactAt(selectedTrack,'kerb',wx,wz,rideTargetY(wx,wz));
     const pace=Math.min(1,Math.abs(motionKmh)/90);
     target=contact===null?0:.046+.009*pace*Math.sin((wx+wz)*2*Math.PI/.65);
+    if(selectedTrack==='silverstone'&&contact===null&&venueContactAt('silverstone','gravel',wx,wz)!==null&&getSurfaceAt(wx,wz)==='GRAVEL'){
+     const roughness=.045+.028*Math.sin(1.9*wx+.73*wz)+.016*Math.sin(1.31*wz-2.7*wx);
+     target=roughness*Math.min(1,Math.abs(motionKmh)/35);
+    }
    }
    const travelAlpha=1-Math.exp(-Math.min(dt,.05)*29);
    st.wheels[k]+=(target-st.wheels[k])*travelAlpha;
@@ -3942,6 +3948,7 @@ function getSurfaceAt(x,z){
    if(venueContacts.silverstone?.grass){
     if(venueContactAt('silverstone','kerb',x,z)!==null)return 'KERB';
     if(venueContactAt('silverstone','road',x,z)!==null||venueContactAt('silverstone','pitlane',x,z)!==null)return 'ROAD';
+    if(venueContactAt('silverstone','gravel',x,z)!==null)return 'GRAVEL';
     if(venueContactAt('silverstone','grass',x,z)!==null)return 'GRASS';
    }
    const td=silverstoneField(x,z,true);
@@ -3965,20 +3972,15 @@ const tyreHealth=[100,100,100,100];
 let tyreWearEnabled=true,tyreCompound='medium';
 const TYRE_COMPOUNDS={soft:{name:'SOFT · S',grip:1.08,wear:1.35},medium:{name:'MEDIUM · M',grip:1,wear:1},hard:{name:'HARD · H',grip:.94,wear:.65},inter:{name:'INTERMEDIATE · I',grip:.82,wear:1.8},wet:{name:'FULL WET · W',grip:.68,wear:2.4}};
 function tyreGripAt(axle){return WEATHER[weatherKey].grip*TYRE_COMPOUNDS[tyreCompound].grip*(tyreWearEnabled?.25+.75*Math.pow((tyreHealth[axle]+tyreHealth[axle+1])/200,1.3):1);}
-function wheelGrassMask(){
+function wheelSurfaces(){
  const c=Math.cos(carHeading),s=Math.sin(carHeading);
- let mask=0;
- for(let i=0;i<4;i++){
-  const [x,z]=wheelOffsets[i];
-  if(getSurfaceAt(carX+c*x-s*z,carZ+s*x+c*z)==='GRASS')mask|=1<<i;
- }
- return mask;
+ return wheelOffsets.map(([x,z])=>getSurfaceAt(carX+c*x-s*z,carZ+s*x+c*z));
 }
-function wearTyres(dt,distance,braking,locked,mask){
+function wearTyres(dt,distance,braking,locked,surfaces){
  if(!tyreWearEnabled||distance<.0001||dt<=0)return;
  const moving=Math.min(1,distance/dt/3);
  tyreHealth.forEach((health,i)=>{
-  const grass=mask&(1<<i);
+  const grass=surfaces[i]==='GRASS';
   const wear=TYRE_COMPOUNDS[tyreCompound].wear*(distance*(grass?.008:.0001)+dt*moving*(braking*(i<2?.03:.012)+(locked&&i<2?4:0)));
   tyreHealth[i]=Math.max(0,tyreHealth[i]-wear);
  });
@@ -3994,8 +3996,10 @@ function update(dt){
  const forward=keys['w']||keys['arrowup'],reverse=keys['s']||keys['arrowdown'],left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
  const silverstone=selectedTrack==='silverstone';
  const surfaceBefore=getSurfaceAt(carX,carZ);
- const mask=wheelGrassMask();
- const fl=mask&1,fr=(mask>>1)&1,rl=(mask>>2)&1,rr=(mask>>3)&1;
+ const surfaces=wheelSurfaces();
+ const [fl,fr,rl,rr]=surfaces.map(surface=>Number(surface==='GRASS'));
+ const gravelShare=surfaces.filter(surface=>surface==='GRAVEL').length/4;
+ const rearGravel=(Number(surfaces[2]==='GRAVEL')+Number(surfaces[3]==='GRAVEL'))/2;
  const frontGrass=silverstone?(fl+fr)/2:Number(surfaceBefore==='GRASS');
  const rearGrass=silverstone?(rl+rr)/2:frontGrass;
  const grassShare=(frontGrass+rearGrass)/2;
@@ -4028,12 +4032,12 @@ function update(dt){
    if(carSpeed<0)carSpeed=Math.min(0,carSpeed+8.0*dt);
    else {
      const recoveryAcceleration=1.0-0.42*clamp(tireRecovery/1.5,0,1);
-     const grassAccelerationFactor=1-.96*rearGrass;
-     carSpeed=Math.min(MAX_WORLD_SPEED,carSpeed+engineAcceleration(currentKmh)*recoveryAcceleration*grassAccelerationFactor*tyreGripAt(2)*dt);
+     const driveFactor=1-.96*rearGrass-.72*rearGravel;
+     carSpeed=Math.min(MAX_WORLD_SPEED,carSpeed+engineAcceleration(currentKmh)*recoveryAcceleration*driveFactor*tyreGripAt(2)*dt);
    }
  }else if(reverse){
    brakePressure=moveToward(brakePressure,0,dt*3.0);
-   carSpeed=Math.max(-7,carSpeed-5.5*dt); // reverse after the car has stopped
+   carSpeed=Math.max(-7,carSpeed-5.5*(1-.72*rearGravel)*dt); // reverse after the car has stopped
  }else{
    brakePressure=moveToward(brakePressure,0,dt*2.8);
    carSpeed=moveToward(carSpeed,0,1.15*dt);
@@ -4042,6 +4046,11 @@ function update(dt){
    const grassSpeed=Math.abs(carSpeed);
    const grassDragPerSecond=selectedTrack==='spa'?(forward?(0.18+.22*grassSpeed+1.4*Math.max(0,grassSpeed-2)):(2.0+1.8*grassSpeed)):(forward?(0.18+.22*grassSpeed):(2.0+.26*grassSpeed));
    carSpeed=moveToward(carSpeed,0,grassDragPerSecond*grassShare*dt);
+ }
+ if(gravelShare>0){
+  const powered=forward||(!isBraking&&reverse);
+  const resistance=powered?.32+.40*Math.abs(carSpeed):3+.48*Math.abs(carSpeed);
+  carSpeed=moveToward(carSpeed,0,resistance*gravelShare*dt);
  }
  const displayedBeforeTurn=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const steerTarget=(right?1:0)-(left?1:0),speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
@@ -4067,7 +4076,7 @@ function update(dt){
  actualTurnRadius=(speedAbs>0.15 && Math.abs(yawRate)>0.002)?speedAbs/Math.abs(yawRate):Infinity;
  carHeading+=yawRate*dt*(1+Math.max(0,1-tyreGripAt(2))*.7*Math.min(1,speedAbs/10));
  const headingDelta=Math.atan2(Math.sin(carHeading-travelHeading),Math.cos(carHeading-travelHeading));
- if(silverstone&&mask){
+ if(silverstone&&grassShare>0){
   const side=(fr+rr-fl-rl)*.5;
   carHeading+=side*(.07-.22*(isBraking?brakePressure:0))*Math.sign(motionSpeed)*Math.min(1,speedAbs/20)*dt;
  }
@@ -4080,9 +4089,9 @@ function update(dt){
  const collision=resolveCarWalls(selectedTrack,{x:previousCarX,z:previousCarZ,h:previousCarHeading},{x:carX,z:carZ,h:carHeading});
  carX=collision.x;carZ=collision.z;carHeading=collision.h;
  if(collision.hit){carSpeed=0;solidWallImpactTimer=.42;travelHeading=carHeading;}
- wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,mask);
+ wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,surfaces);
  solidWallImpactTimer=Math.max(0,solidWallImpactTimer-dt);
- const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS';
+ const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS'||currentSurface==='GRAVEL';
  const displayedKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  document.getElementById('speed').textContent=String(Math.round(displayedKmh)).padStart(3,'0');
  document.getElementById('gear').textContent=carSpeed<-.15?'R':Math.abs(carSpeed)<.15?'N':'D';
@@ -4090,6 +4099,7 @@ function update(dt){
  if(solidWallImpactTimer>0){surfaceEl.textContent='WALL IMPACT';surfaceEl.style.color='#ff8f7d';}
  else if(tireLocked){surfaceEl.textContent='TYRE LOCK';surfaceEl.style.color='#ff6b67';}
  else if(tireRecovery>0.05){surfaceEl.textContent='GRIP RECOVERY';surfaceEl.style.color='#ffc66d';}
+ else if(gravelShare>0){surfaceEl.textContent='GRAVEL';surfaceEl.style.color='#d6bd93';}
  else if(currentSurface==='ROAD'){surfaceEl.textContent='ROAD';surfaceEl.style.color='#68f0f0';}
  else if(playerKerbSusp.active){surfaceEl.textContent='KERB RUMBLE';surfaceEl.style.color='#ffc66d';}
  else if(currentSurface==='KERB'){surfaceEl.textContent=selectedTrack==='shanghai'?'SHOULDER':'KERB';surfaceEl.style.color='#ffc66d';}
