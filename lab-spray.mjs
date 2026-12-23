@@ -157,6 +157,8 @@ void main(){
   vec2 sunUV=(origin.xz-origin.y*sun.xz/sun.y)/vec2(1280.,1920.)+.5;
   float shade=smoothstep(.38,1.4,texture2D(uMap,sunUV).r*51.-12.-origin.y);
   vec3 tint=light*(1.-.24*shadows*shade)*(.99+.045*local.y+.07*n.g);
+  if(data.w>=2.)tint*=vec3(.92,.772,.595);
+  else if(data.w>=1.)tint*=vec3(1.06,1.035,1.);
   gl_FragColor=vec4(tint,1.-exp(-tau));
 }`;
 
@@ -268,7 +270,8 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   const data=new Float32Array(maxPuffs*6*12),lights=new Float32Array(22*4);
   let width,height,w,h,frame,now=0,cursor=0,bulbs=0,wake=0;
   const trails=new Map();
-  function reset(){trails.clear();now=0;}
+  const tyreTrail=[];
+  function reset(){trails.clear();tyreTrail.length=0;now=0;}
   function resize(){
     width=gl.drawingBufferWidth;height=gl.drawingBufferHeight;
     w=Math.ceil(width/2);h=Math.ceil(height/2);
@@ -443,14 +446,75 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       }
     }
   }
+  function emitTyres(){
+    const {tyreFrame,replay,wheelOffsets,rain}=frame;
+    const samples=replay?replay.lap.samples:tyreTrail;
+    if(replay)tyreTrail.length=0;
+    if(tyreFrame){
+      if(!samples.length&&!tyreFrame.smokingFront&&!tyreFrame.gravelWheels)return;
+      const last=samples.at(-1);
+      if(last&&Math.hypot(tyreFrame.x-last.x,tyreFrame.z-last.z)>12)samples.length=0;
+      if(!samples.length||last.t<now*1000)samples.push({...tyreFrame,t:now*1000});
+      while(samples.length>1&&samples[1].t<(now-2.5)*1000)samples.shift();
+      if(!samples[0].smokingFront&&!samples[0].gravelWheels)samples.shift();
+    }
+    if(!samples.length)return;
+    let end=samples.length-1;
+    if(replay){
+      let lo=0,hi=end;
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if(samples[mid].t<now*1000)lo=mid+1;else hi=mid;
+      }
+      end=lo;
+    }
+    let start=end;
+    while(start>0&&samples[start].t>(now-2.5)*1000)start--;
+    for(let j=start;j<end;j++){
+      const a=samples[j],b=samples[j+1];
+      if(!a.gravelWheels&&!a.smokingFront)continue;
+      const interval=b.t-a.t;
+      if(interval<=0||interval>180||Math.hypot(a.x-b.x,a.z-b.z)>15)continue;
+      const speed=groundSpeed(Math.abs(a.speed)*340/23);
+      if(speed<.6)continue;
+      const direction=a.travelHeading??a.heading;
+      const c=Math.cos(direction),s=Math.sin(direction);
+      for(let stamp=Math.ceil(a.t/20);stamp*20<b.t&&stamp*20<=now*1000;stamp++){
+        const age=now-stamp*.02;
+        const f=(stamp*20-a.t)/interval;
+        const angle=a.heading+f*Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading));
+        const cos=Math.cos(angle),sin=Math.sin(angle);
+        for(let i=0;i<4;i++){
+          const dust=!!(a.gravelWheels&(1<<i));
+          if(!dust&&(i>1||!(a.smokingFront&(1<<i))))continue;
+          const rand=hash(stamp+11.71*i),eddy=hash(stamp*2.17+8.3*i);
+          const life=(dust?1.95:1.16)*(.75+.5*rand);
+          if(age>=life)continue;
+          const power=dust?smooth(.6,14,speed)*(.28+.72*sat(speed/45))*(1-.96*rain):
+            smooth(2,32,speed)*(1-.83*rain);
+          const [axle,side]=wheelOffsets[i];
+          const px=lerp(a.x,b.x,f)+cos*axle-sin*side,pz=lerp(a.z,b.z,f)+sin*axle+cos*side;
+          const drift=(eddy-.5)*age*(dust?2.3:1.3);
+          const rise=age*(dust?1.1:.65)*(.5+rand);
+          const radius=.16+age*(dust?1.6:.93)*(.7+eddy*.6);
+          const opacity=power*(dust?.48:.61)*(1-smooth(.02,life,age))/(1+age*2.6);
+          puff(px-s*drift+age*.42,roadAt(px,pz)+.09+rise,pz+c*drift,c,s,
+            radius+.021*speed,radius,radius*.86,opacity,rand+(dust?2:1));
+        }
+      }
+    }
+  }
+
   function prepare(input){
     frame=input;cursor=0;bulbs=0;wake=0;
     const {field,options,mode,labTime,replay,dt,playerSpeed,ghostSpeed}=frame;
-    if(!field||mode==='track'){reset();return false;}
+    if(!field){reset();return false;}
     now=labTime??(replay?replay.time/1000:now+dt);
     if(replay)trails.clear();
+    if(input.tyreFrame||replay)emitTyres();
+    if(!input.wetRun&&!cursor){trails.clear();return false;}
     const active=new Set();
-    for(const [i,car] of field.entries()){
+    if(input.wetRun&&mode!=='track')for(const [i,car] of field.entries()){
       if(car.retired||(!car.player&&!options.field))continue;
       const speed=labTime!==null||car.player?playerSpeed:car.speed??ghostSpeed;
       let history=replay?.lap.samples;

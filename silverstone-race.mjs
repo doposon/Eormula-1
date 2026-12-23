@@ -3298,6 +3298,7 @@ function drawGroupedCarAt(viewProj,asset,x,y,z,heading,spin,steer,car=labMode?gr
  gl.uniform3f(carLoc.axis,0,0,1);
  const centers=[[0,0,0],[1.277133,-0.184574,-0.637920],[1.277133,-0.184345,0.640129],[-1.728492,-0.198543,-0.653947],[-1.729950,-0.198543,0.654607]];
  for(const batch of asset.batches){const i=batch.group,c=centers[i]||centers[0];gl.uniform1f(carLoc.group,i);gl.uniform3f(carLoc.center,c[0],c[1],c[2]);gl.uniform1f(carLoc.front,i===1||i===2?1:0);gl.uniform1f(carLoc.uvFlipMode,0);
+   gl.uniform1f(carLoc.spin,wheelAngle(car,i,spin));
    gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&i>=1&&i<=4?activeCarSuspension.wheels[i-1]*0.45:0);
    bindCarSurface(batch);
    gl.bindBuffer(gl.ARRAY_BUFFER,batch.pb);gl.enableVertexAttribArray(carLoc.pos);gl.vertexAttribPointer(carLoc.pos,3,gl.FLOAT,false,0,0);
@@ -3320,7 +3321,8 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
   const drawBatch=(batch,tex)=>{
     const group=batch.group||0,center=asset.wheelCenters?.[group]||[0,0,0];
     gl.uniform3fv(carLoc.axis,asset.wheelAxes?.[group]||[0,0,1]);gl.uniform1f(carLoc.group,group);gl.uniform3fv(carLoc.center,center);gl.uniform1f(carLoc.front,group===1||group===2?1:0);
-    gl.uniform1f(carLoc.spin,asset.team==='redbull'?-spin:spin);gl.uniform1f(carLoc.steer,steer);
+    const angle=wheelAngle(car,group,spin);
+    gl.uniform1f(carLoc.spin,asset.team==='redbull'?-angle:angle);gl.uniform1f(carLoc.steer,steer);
     gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&group?activeCarSuspension.wheels[group-1]*.45:0);
     const alphaMode=batch.alphaMode==='BLEND'?2:(batch.alphaMode==='MASK'?1:0);gl.uniform1f(carLoc.alphaMode,alphaMode);gl.uniform1f(carLoc.alphaCutoff,batch.alphaCutoff==null?0.5:batch.alphaCutoff);const factor=batch.baseColorFactor||[1,1,1,1];gl.uniform4f(carLoc.baseColor,factor[0],factor[1],factor[2],factor[3]);if(alphaMode===2){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
     gl.bindTexture(gl.TEXTURE_2D,tex||asset.tex);
@@ -3682,6 +3684,12 @@ let brakePressure=0;
 let brakeHoldTime=0;
 let brakeStartSpeedKmh=0; // speed at the start of the current braking application
 let tireLocked=false;
+let lockedFront=0,smokingFront=0,gravelWheels=0;
+const frontSpin=[0,0];
+function wheelAngle(car,group,spin){
+ if(car!==playerReceiver||selectedTrack!=='silverstone'||group<1||group>2)return spin;
+ return replayView?.sample?.frontSpin?.[group-1]??frontSpin[group-1];
+}
 let tireRecovery=0;
 let chaseBackCurrent=6.8,chaseHeightCurrent=2.25,chaseLookAheadCurrent=6.0,chaseFovCurrent=50;
 
@@ -3901,7 +3909,9 @@ function setCameraView(mode){
 function syncCameraChoice(){document.querySelectorAll('.camera-choice').forEach(b=>{const active=b.dataset.view===cameraMode;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});}
 function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCameraView(CAMERA_SEQUENCE[(idx+1)%CAMERA_SEQUENCE.length]);}
 
-function resetCar(){if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
+function resetCar(){
+ lockedFront=smokingFront=gravelWheels=0;frontSpin.fill(0);
+ if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
     const silverstoneGridHeading=2.19+Math.PI;
     const silverstoneGridForward=70.5; // modest forward adjustment, preserving known correct straight
     const silverstoneGridLeft=-3.5; // move another 5.7 units towards the visual LEFT, not the previous inverted direction
@@ -4078,7 +4088,17 @@ function update(dt){
  const maxFrontLock=.42-.40*Math.pow(speedRatio,.55)+lowSpeedSteerBoost;
  frontWheelSteer+=(steeringInput*maxFrontLock-frontWheelSteer)*Math.min(1,dt*(12-3.0*speedRatio));
  const displayForSpin=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
- if(!tireLocked)wheelSpin=(wheelSpin+Math.sign(carSpeed)*(displayForSpin/3.6)/.30*dt)%(Math.PI*2);
+ const spinStep=Math.sign(carSpeed)*(displayForSpin/3.6)/.30*dt;
+ if(silverstone){
+  gravelWheels=surfaces.reduce((bits,surface,i)=>surface==='GRAVEL'?bits|(1<<i):bits,0);
+  if(!tireLocked)lockedFront=0;
+  else if(!lockedFront)lockedFront=Math.abs(steeringInput)<.13?3:steeringInput>0?2:1;
+  smokingFront=lockedFront&((surfaces[0]==='ROAD'?1:0)|(surfaces[1]==='ROAD'?2:0));
+  for(let i=0;i<2;i++){
+   if(!(lockedFront&(1<<i)))frontSpin[i]=(frontSpin[i]+spinStep)%(Math.PI*2);
+  }
+ }
+ if(silverstone||!tireLocked)wheelSpin=(wheelSpin+spinStep)%(Math.PI*2);
  const wheelbase=3.13;
  const bicycleYawRate=(motionSpeed/wheelbase)*Math.tan(frontWheelSteer)*tyreGripAt(0);
  const recoveryGrip=1.0-0.38*clamp(tireRecovery/1.5,0,1);
@@ -4255,10 +4275,14 @@ function draw(now,dt){
      liveField||grandPrix?.field,labOptions.field,carShadows,contact,visibleImportedBounds);
  }
  // Reuse the track's packed depth for soft spray, including car silhouettes.
+ const tyreFrame=!labMode&&gameStarted&&gpCanDrive()&&!replayView?
+  {x:carX,z:carZ,heading:carHeading,travelHeading,speed:carSpeed,smokingFront,gravelWheels}:null;
  const wetRun=sprayPass && selectedTrack==='silverstone' && labOptions?.spray &&
     labOptions.sprayDensity>0 && WEATHER[weatherKey].rain>0 && (labMode || gameStarted || replayView);
- if(!wetRun)sprayPass?.reset();
- const spraying=wetRun && sprayPass.prepare({
+ const effects=sprayPass&&selectedTrack==='silverstone'&&(wetRun||tyreFrame||replayView);
+ if(!effects)sprayPass?.reset();
+ const spraying=effects && sprayPass.prepare({
+    tyreFrame,wetRun,wheelOffsets,
     field:replayView?.match?liveField?.filter(car=>car.player):liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
     rain:WEATHER[weatherKey].rain,mode:window.labBroadcast?'broadcast':cameraMode,
     sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
@@ -4485,14 +4509,14 @@ function drawReplayFrame(now,dt){
  r.sample=a;r.audioState=a.audio?{...a.audio,elapsed:a.audio.elapsed+(r.time-a.t)/1000}:null;r.throttle=a.throttle??(b.speed>a.speed);r.brake=a.brake??(b.speed<a.speed);document.getElementById('replaySeek').value=String(r.time/r.lap.duration*1000);document.getElementById('replayTime').textContent=formatStopwatch(r.time)+' / '+formatStopwatch(r.lap.duration);
  const saved={carX,carZ,carHeading,travelHeading,carSpeed,playerRideY,wheelSpin,frontWheelSteer,tireLocked,npcGhostActive,displayGear,health:[...tyreHealth],suspension:{...playerVisualSuspension}};
  try{
-  carX=mix('x');carZ=mix('z');carHeading=lerpAngle(a.heading,b.heading,u);travelHeading=carHeading;carSpeed=mix('speed');playerRideY=mix('rideY');wheelSpin=a.wheelSpin+(a.locked?0:Math.sign(a.speed||0)*(a.speedKmh||0)/3.6/.3*(r.time-a.t)/1000);frontWheelSteer=mix('frontWheelSteer');tireLocked=!!a.locked;npcGhostActive=false;
+  carX=mix('x');carZ=mix('z');carHeading=lerpAngle(a.heading,b.heading,u);travelHeading=carHeading;carSpeed=mix('speed');playerRideY=mix('rideY');wheelSpin=a.wheelSpin+(a.locked&&selectedTrack!=='silverstone'?0:Math.sign(a.speed||0)*(a.speedKmh||0)/3.6/.3*(r.time-a.t)/1000);frontWheelSteer=mix('frontWheelSteer');tireLocked=!!a.locked;npcGhostActive=false;
   if(a.tyres)tyreHealth.splice(0,4,...a.tyres);if(a.suspension)Object.assign(playerVisualSuspension,a.suspension);draw(now,dt);
  }finally{({carX,carZ,carHeading,travelHeading,carSpeed,playerRideY,wheelSpin,frontWheelSteer,tireLocked,npcGhostActive,displayGear}=saved);tyreHealth.splice(0,4,...saved.health);Object.assign(playerVisualSuspension,saved.suspension);}
 }
 function makePlayerLapSample(t){
  const kmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const audio=gameAudioEngine?.timeline;
- return {t,throttle:!!(keys.w||keys.arrowup),brake:!!(keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
+ return {t,throttle:!!(keys.w||keys.arrowup),brake:!!(keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
 }
 function setLightCount(count){document.querySelectorAll('#startLights .light-lamp').forEach((lamp,i)=>lamp.classList.toggle('lit',i<count));}
 function formatStopwatch(ms){
@@ -4966,7 +4990,7 @@ async function prepareSilverstoneGraphics(fullGrid){
  const lighting=await import('./lab-lighting.mjs?v=13');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
-   const {createSpray}=await import('./lab-spray.mjs?v=17');
+   const {createSpray}=await import('./lab-spray.mjs?v=18');
    sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed);
   }catch(e){
    if(labMode)throw e;
