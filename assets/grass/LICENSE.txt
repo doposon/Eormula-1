@@ -1,4 +1,3 @@
-Ground003 by ambientCG, CC0 1.0 Universal.
-Source https://ambientcg.com/a/Ground003
-The PNG packs the supplied Color map into RGB and Displacement into alpha.
-The WebP mosaic blends rotated, offset patches of the same color and displacement maps.
+Ground003 by ambientCG (https://ambientcg.com), CC0 1.0 Universal.
+ground003_1k.png packs the 1K Color map into RGB and the 1K Displacement map into alpha.
+The height channel was made seamless: the 24 px next to each tile edge were adjusted so opposite edges match (mean change over the image 0.3 of 255).
