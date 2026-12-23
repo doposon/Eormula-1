@@ -4990,7 +4990,7 @@ async function prepareSilverstoneGraphics(fullGrid){
  const lighting=await import('./lab-lighting.mjs?v=13');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
-   const {createSpray}=await import('./lab-spray.mjs?v=18');
+   const {createSpray}=await import('./lab-spray.mjs?v=19');
    sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed);
   }catch(e){
    if(labMode)throw e;
