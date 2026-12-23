@@ -3049,6 +3049,9 @@ async function loadSilverstoneTrack(){
    const normal=attrs.NORMAL!==undefined?silverstoneAccessor(doc,buffers,attrs.NORMAL,false):null;
    const indices=silverstoneAccessor(doc,buffers,prim.indices,true);
    labMirror?.collect(prim.material,p.array,indices.array);
+   const grassSurface=[54,57,58].includes(prim.material);
+   if(grassSurface)addVenueContact('silverstone','grass',p.array,indices.array,1,true);
+   if(prim.material===52)addVenueContact('silverstone','pitlane',p.array,indices.array,1,true);
    if(prim.material===55)addVenueContact('silverstone','road',p.array,indices.array,1,true);
    if([44,56].includes(prim.material))addVenueContact('silverstone','kerb',p.array,indices.array,1,true);
    if(indices.componentType===5125&&!ext)throw new Error('Browser requires OES_element_index_uint to draw original Silverstone geometry');
@@ -3059,7 +3062,7 @@ async function loadSilverstoneTrack(){
     bounds:authoredBounds(doc.accessors[attrs.POSITION]),p:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),uv:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,n:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,
     index:silverstoneBuffer(indices.array,gl.ELEMENT_ARRAY_BUFFER),indexType:indices.componentType,count:indices.count,material,
     color:pbr.baseColorFactor||[1,1,1,1],image:texEntry?texEntry.source:-1,doubleSided:!!material.doubleSided,
-    surfaceClass:[4,5,6,53].includes(prim.material)?3:([52,55].includes(prim.material)?1:([54,57,58].includes(prim.material)?2:0))});
+    surfaceClass:[4,5,6,53].includes(prim.material)?3:([52,55].includes(prim.material)?1:(grassSurface?2:0))});
   }
   silverstoneOriginalDraws=result;
   await loadSilverstoneTerrain();
@@ -3361,11 +3364,12 @@ function originalKerbWheelSample(wx,wz,chassisIndex,worldSpeed){
 function makeKerbSuspension(){return {heave:0,heaveV:0,roll:0,rollV:0,pitch:0,pitchV:0,wheels:[0,0,0,0],active:false};}
 const playerKerbSusp=makeKerbSuspension(),npcKerbSusp=makeKerbSuspension();
 function clearKerbSuspension(st){st.heave=st.heaveV=st.roll=st.rollV=st.pitch=st.pitchV=0;st.active=false;st.wheels.fill(0);}
+const wheelOffsets=[[1.30,-.67],[1.30,.67],[-1.70,-.67],[-1.70,.67]];
 function updateKerbSuspension(st,x,z,heading,motionKmh,dt){
  if(!['shanghai','silverstone','singapore'].includes(selectedTrack)){clearKerbSuspension(st);return;}
  const chassisIndex=selectedTrack==='shanghai'?shanghaiNearest(x,z).index:0;
  const cosine=Math.cos(heading),sine=Math.sin(heading);
- const offsets=[[1.30,-.67],[1.30,.67],[-1.70,-.67],[-1.70,.67]];
+ const offsets=wheelOffsets;
  let total=0;
  for(let k=0;k<4;k++){
    const ox=offsets[k][0],oz=offsets[k][1],wx=x+cosine*ox-sine*oz,wz=z+sine*ox+cosine*oz;
@@ -3935,6 +3939,11 @@ function getSurfaceAt(x,z){
   }
   if(selectedTrack==='singapore')return 'ROAD'; // preview: no reliable surface mesh classification yet
  if(selectedTrack==='silverstone'){
+   if(venueContacts.silverstone?.grass){
+    if(venueContactAt('silverstone','kerb',x,z)!==null)return 'KERB';
+    if(venueContactAt('silverstone','road',x,z)!==null||venueContactAt('silverstone','pitlane',x,z)!==null)return 'ROAD';
+    if(venueContactAt('silverstone','grass',x,z)!==null)return 'GRASS';
+   }
    const td=silverstoneField(x,z,true);
    if(td<=4.8)return 'ROAD';
    if(td<=9.0)return 'KERB';
@@ -3956,11 +3965,20 @@ const tyreHealth=[100,100,100,100];
 let tyreWearEnabled=true,tyreCompound='medium';
 const TYRE_COMPOUNDS={soft:{name:'SOFT · S',grip:1.08,wear:1.35},medium:{name:'MEDIUM · M',grip:1,wear:1},hard:{name:'HARD · H',grip:.94,wear:.65},inter:{name:'INTERMEDIATE · I',grip:.82,wear:1.8},wet:{name:'FULL WET · W',grip:.68,wear:2.4}};
 function tyreGripAt(axle){return WEATHER[weatherKey].grip*TYRE_COMPOUNDS[tyreCompound].grip*(tyreWearEnabled?.25+.75*Math.pow((tyreHealth[axle]+tyreHealth[axle+1])/200,1.3):1);}
-function wearTyres(dt,distance,braking,locked){
+function wheelGrassMask(){
+ const c=Math.cos(carHeading),s=Math.sin(carHeading);
+ let mask=0;
+ for(let i=0;i<4;i++){
+  const [x,z]=wheelOffsets[i];
+  if(getSurfaceAt(carX+c*x-s*z,carZ+s*x+c*z)==='GRASS')mask|=1<<i;
+ }
+ return mask;
+}
+function wearTyres(dt,distance,braking,locked,mask){
  if(!tyreWearEnabled||distance<.0001||dt<=0)return;
- const c=Math.cos(carHeading),s=Math.sin(carHeading),moving=Math.min(1,distance/dt/3);
- [[1.3,-.67],[1.3,.67],[-1.7,-.67],[-1.7,.67]].forEach(([x,z],i)=>{
-  const grass=getSurfaceAt(carX+c*x-s*z,carZ+s*x+c*z)==='GRASS';
+ const moving=Math.min(1,distance/dt/3);
+ tyreHealth.forEach((health,i)=>{
+  const grass=mask&(1<<i);
   const wear=TYRE_COMPOUNDS[tyreCompound].wear*(distance*(grass?.008:.0001)+dt*moving*(braking*(i<2?.03:.012)+(locked&&i<2?4:0)));
   tyreHealth[i]=Math.max(0,tyreHealth[i]-wear);
  });
@@ -3974,7 +3992,14 @@ function updateTyreHud(){
 function update(dt){
  const previousCarHeading=carHeading;
  const forward=keys['w']||keys['arrowup'],reverse=keys['s']||keys['arrowdown'],left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
- const surfaceBefore=getSurfaceAt(carX,carZ),onGrass=surfaceBefore==='GRASS';
+ const silverstone=selectedTrack==='silverstone';
+ const surfaceBefore=getSurfaceAt(carX,carZ);
+ const mask=wheelGrassMask();
+ const fl=mask&1,fr=(mask>>1)&1,rl=(mask>>2)&1,rr=(mask>>3)&1;
+ const frontGrass=silverstone?(fl+fr)/2:Number(surfaceBefore==='GRASS');
+ const rearGrass=silverstone?(rl+rr)/2:frontGrass;
+ const grassShare=(frontGrass+rearGrass)/2;
+ const brakeGrip=silverstone?1-(.58*frontGrass+.42*rearGrass)*(.62+.10*WEATHER[weatherKey].rain):1;
  const currentKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const isBraking=reverse && carSpeed>0.001;
  if(!isBraking){
@@ -3997,13 +4022,13 @@ function update(dt){
    const v=clamp(carSpeed/MAX_WORLD_SPEED,0,1);
    const speedDependentDecel=2.0+8.0*Math.pow(1-v,0.82); // faster at lower speeds
    const lockEfficiency=tireLocked?0.67:1.0; // locked tyres still slow the car, but less effectively
-   carSpeed=Math.max(0,carSpeed-speedDependentDecel*pressure*lockEfficiency*WEATHER[weatherKey].grip*dt);
+   carSpeed=Math.max(0,carSpeed-speedDependentDecel*pressure*lockEfficiency*brakeGrip*WEATHER[weatherKey].grip*dt);
  }else if(forward){
    brakePressure=moveToward(brakePressure,0,dt*3.5);
    if(carSpeed<0)carSpeed=Math.min(0,carSpeed+8.0*dt);
    else {
      const recoveryAcceleration=1.0-0.42*clamp(tireRecovery/1.5,0,1);
-     const grassAccelerationFactor=onGrass?0.04:1.0; // only 4% of engine power reaches the ground on grass; recovery is deliberately very slow
+     const grassAccelerationFactor=1-.96*rearGrass;
      carSpeed=Math.min(MAX_WORLD_SPEED,carSpeed+engineAcceleration(currentKmh)*recoveryAcceleration*grassAccelerationFactor*tyreGripAt(2)*dt);
    }
  }else if(reverse){
@@ -4013,10 +4038,10 @@ function update(dt){
    brakePressure=moveToward(brakePressure,0,dt*2.8);
    carSpeed=moveToward(carSpeed,0,1.15*dt);
  }
- if(onGrass){
+ if(grassShare>0){
    const grassSpeed=Math.abs(carSpeed);
    const grassDragPerSecond=selectedTrack==='spa'?(forward?(0.18+.22*grassSpeed+1.4*Math.max(0,grassSpeed-2)):(2.0+1.8*grassSpeed)):(forward?(0.18+.22*grassSpeed):(2.0+.26*grassSpeed));
-   carSpeed=moveToward(carSpeed,0,grassDragPerSecond*dt);
+   carSpeed=moveToward(carSpeed,0,grassDragPerSecond*grassShare*dt);
  }
  const displayedBeforeTurn=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const steerTarget=(right?1:0)-(left?1:0),speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
@@ -4035,15 +4060,19 @@ function update(dt){
  const wheelbase=3.13;
  const bicycleYawRate=(motionSpeed/wheelbase)*Math.tan(frontWheelSteer)*tyreGripAt(0);
  const recoveryGrip=1.0-0.38*clamp(tireRecovery/1.5,0,1);
- const tireGrip=(tireLocked?0.24:recoveryGrip)*(onGrass?0.28:1.0)*tyreGripAt(0); // grass has very little lateral grip
+ const tireGrip=(tireLocked?0.24:recoveryGrip)*(1-.72*frontGrass)*tyreGripAt(0); // grass has very little lateral grip
  const maxLateralAcceleration=((['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?45.0:17.0)*tireGrip; // map-specific grip calibration: keep F1-like lateral grip on full-size circuit
  const maxGripYawRate=speedAbs>0.15?maxLateralAcceleration/speedAbs:Infinity;
  const yawRate=Math.sign(bicycleYawRate)*Math.min(Math.abs(bicycleYawRate),maxGripYawRate);
  actualTurnRadius=(speedAbs>0.15 && Math.abs(yawRate)>0.002)?speedAbs/Math.abs(yawRate):Infinity;
  carHeading+=yawRate*dt*(1+Math.max(0,1-tyreGripAt(2))*.7*Math.min(1,speedAbs/10));
  const headingDelta=Math.atan2(Math.sin(carHeading-travelHeading),Math.cos(carHeading-travelHeading));
- const movementSurface=getSurfaceAt(carX,carZ);
- const directionCatchup=movementSurface==='GRASS'?(0.35+0.30*speedRatio):(movementSurface==='KERB'?3.8:8.5);
+ if(silverstone&&mask){
+  const side=(fr+rr-fl-rl)*.5;
+  carHeading+=side*(.07-.22*(isBraking?brakePressure:0))*Math.sign(motionSpeed)*Math.min(1,speedAbs/20)*dt;
+ }
+ const movementSurface=surfaceBefore;
+ const directionCatchup=(movementSurface==='KERB'?3.8:8.5)*(1-rearGrass)+(0.35+0.30*speedRatio)*rearGrass;
  travelHeading+=headingDelta*Math.min(1,dt*directionCatchup*tyreGripAt(2));
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
@@ -4051,7 +4080,7 @@ function update(dt){
  const collision=resolveCarWalls(selectedTrack,{x:previousCarX,z:previousCarZ,h:previousCarHeading},{x:carX,z:carZ,h:carHeading});
  carX=collision.x;carZ=collision.z;carHeading=collision.h;
  if(collision.hit){carSpeed=0;solidWallImpactTimer=.42;travelHeading=carHeading;}
- wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked);
+ wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,mask);
  solidWallImpactTimer=Math.max(0,solidWallImpactTimer-dt);
  const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS';
  const displayedKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
