@@ -494,12 +494,17 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
             smooth(2,32,speed)*(1-.83*rain);
           const [axle,side]=wheelOffsets[i];
           const px=lerp(a.x,b.x,f)+cos*axle-sin*side,pz=lerp(a.z,b.z,f)+sin*axle+cos*side;
-          const drift=(eddy-.5)*age*(dust?2.3:1.3);
-          const rise=age*(dust?1.1:.65)*(.5+rand);
-          const radius=.16+age*(dust?1.6:.93)*(.7+eddy*.6);
-          const opacity=power*(dust?.48:.61)*(1-smooth(.02,life,age))/(1+age*2.6);
-          puff(px-s*drift+age*.42,roadAt(px,pz)+.09+rise,pz+c*drift,c,s,
-            radius+.021*speed,radius,radius*.86,opacity,rand+(dust?2:1));
+          const wake=1-Math.exp(-age*speed*.38);
+          const spread=wake*(dust?.60:.46)+age*(dust?1.24:.78);
+          const drift=Math.sign(side)*wake*.19+(eddy-.5)*spread*.92;
+          const rise=spread*(dust?.59:.36)*(.63+.76*rand);
+          const width=.26+spread*(.84+eddy*.39);
+          const height=.17+spread*(dust?1.06:.74)*(.75+.45*rand);
+          const opacity=power*(dust?1.12:1.65)*(1-smooth(.15,life,age))/(1+age*1.85);
+          const length=.29+.021*speed+spread*.65;
+          const behind=Math.min(.38,age*speed*.5);
+          puff(px-s*drift+age*.42-c*behind,roadAt(px,pz)+.11+rise,pz+c*drift-s*behind,
+            c,s,length,width,height,opacity,rand+(dust?2:1));
         }
       }
     }
