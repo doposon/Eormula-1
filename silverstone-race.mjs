@@ -1076,6 +1076,7 @@ function gpPrepareSession() {
 function gpPlacePlayer({x,y,z,heading}, speedKmh = 0) {
  resetCar();
  carX = previousRidePX = x; carZ = previousRidePZ = z;
+ resetGravelSlide();
  carHeading = travelHeading = heading;
  playerRideY = y ?? rideTargetY(x,z);
  if (selectedTrack === 'silverstone') updateRoadFeedback(0);
@@ -3673,6 +3674,8 @@ let yaw=-.62,pitch=.55,distance=13,drag=false,lastX=0,lastY=0;
 let cameraMode='chase';
 let gameStarted=false;
 let carX=0,carZ=0,carHeading=0,carSpeed=0,offroad=false;
+let gravelSliding=false,previousGravelShare=0,gravelYawRate=0;
+function resetGravelSlide(){gravelSliding=false;previousGravelShare=0;gravelYawRate=0;}
 let travelHeading=0; // movement direction; lags behind body heading on grass to simulate loss of traction
 let wheelSpin=0,frontWheelSteer=0,steeringInput=0,actualTurnRadius=Infinity;
 let brakePressure=0;
@@ -3905,7 +3908,7 @@ function resetCar(){if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selec
     carX=-423.0+Math.cos(silverstoneGridHeading)*silverstoneGridForward-Math.sin(silverstoneGridHeading)*silverstoneGridLeft;
     carZ= 295.0+Math.sin(silverstoneGridHeading)*silverstoneGridForward+Math.cos(silverstoneGridHeading)*silverstoneGridLeft;
     carHeading=silverstoneGridHeading;
-   }else if(selectedTrack==='spa'||selectedTrack==='singapore'){const p=markedTrackPose(selectedTrack,0);carX=p.x;carZ=p.z;carHeading=p.heading;}else if(selectedTrack==='shanghai'){const p=shanghaiPoseAt(SHANGHAI_PLAYER_GRID_S,SHANGHAI_PLAYER_GRID_LANE);carX=p.x;carZ=p.z;carHeading=p.heading;}else{carX=0;carZ=0;carHeading=0;}travelHeading=carHeading;clearKerbSuspension(playerKerbSusp);resetRoadFeedback();playerRideY=rideTargetY(carX,carZ);previousRidePX=carX;previousRidePZ=carZ;carSpeed=0;offroad=false;wheelSpin=0;frontWheelSteer=0;steeringInput=0;brakePressure=0;brakeHoldTime=0;brakeStartSpeedKmh=0;tireLocked=false;tireRecovery=0;solidWallImpactTimer=0;actualTurnRadius=Infinity;document.getElementById('speed').textContent='000';document.getElementById('gear').textContent='N';document.getElementById('radius').textContent='—';document.getElementById('speedFx').style.opacity='0';const resetSurface=getSurfaceAt(carX,carZ),surfaceEl=document.getElementById('surface');surfaceEl.textContent=resetSurface;surfaceEl.style.color=resetSurface==='ROAD'?'#68f0f0':resetSurface==='KERB'?'#ffc66d':'#8be1a2';}
+   }else if(selectedTrack==='spa'||selectedTrack==='singapore'){const p=markedTrackPose(selectedTrack,0);carX=p.x;carZ=p.z;carHeading=p.heading;}else if(selectedTrack==='shanghai'){const p=shanghaiPoseAt(SHANGHAI_PLAYER_GRID_S,SHANGHAI_PLAYER_GRID_LANE);carX=p.x;carZ=p.z;carHeading=p.heading;}else{carX=0;carZ=0;carHeading=0;}travelHeading=carHeading;resetGravelSlide();clearKerbSuspension(playerKerbSusp);resetRoadFeedback();playerRideY=rideTargetY(carX,carZ);previousRidePX=carX;previousRidePZ=carZ;carSpeed=0;offroad=false;wheelSpin=0;frontWheelSteer=0;steeringInput=0;brakePressure=0;brakeHoldTime=0;brakeStartSpeedKmh=0;tireLocked=false;tireRecovery=0;solidWallImpactTimer=0;actualTurnRadius=Infinity;document.getElementById('speed').textContent='000';document.getElementById('gear').textContent='N';document.getElementById('radius').textContent='—';document.getElementById('speedFx').style.opacity='0';const resetSurface=getSurfaceAt(carX,carZ),surfaceEl=document.getElementById('surface');surfaceEl.textContent=resetSurface;surfaceEl.style.color=resetSurface==='ROAD'?'#68f0f0':resetSurface==='KERB'?'#ffc66d':'#8be1a2';}
 function resetNpcToGrid(){
  npcDistance=selectedTrack==='shanghai'?SHANGHAI_NPC_GRID_S:(selectedTrack==='silverstone'?0:SW/2);
  npcSpeedKmh=0;npcWheelSpin=0;npcFrontWheelSteer=0;
@@ -3993,7 +3996,7 @@ function updateTyreHud(){
 // TYRE_WEAR_END
 function update(dt){
  const previousCarHeading=carHeading;
- const forward=keys['w']||keys['arrowup'],reverse=keys['s']||keys['arrowdown'],left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
+ const throttle=keys['w']||keys['arrowup'],brakeOrReverse=keys['s']||keys['arrowdown'],left=keys['a']||keys['arrowleft'],right=keys['d']||keys['arrowright'];
  const silverstone=selectedTrack==='silverstone';
  const surfaceBefore=getSurfaceAt(carX,carZ);
  const surfaces=wheelSurfaces();
@@ -4005,6 +4008,16 @@ function update(dt){
  const grassShare=(frontGrass+rearGrass)/2;
  const brakeGrip=silverstone?1-(.58*frontGrass+.42*rearGrass)*(.62+.10*WEATHER[weatherKey].rain):1;
  const currentKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
+ if(!gravelShare||carSpeed===0)resetGravelSlide();
+ if(!gravelSliding&&gravelShare>previousGravelShare&&currentKmh>=45){
+  const leftWheels=Number(surfaces[0]==='GRAVEL')+Number(surfaces[2]==='GRAVEL');
+  const imbalance=2*gravelShare-leftWheels;
+  gravelYawRate=clamp(imbalance*.85+frontWheelSteer*3,-1,1)*Math.min(1,currentKmh/100);
+  gravelSliding=true;
+ }
+ previousGravelShare=gravelShare;
+ const forward=throttle&&!gravelSliding;
+ const reverse=brakeOrReverse&&(!gravelSliding||carSpeed>0);
  const isBraking=reverse && carSpeed>0.001;
  if(!isBraking){
    if(tireLocked){tireLocked=false;tireRecovery=1.5;}
@@ -4075,20 +4088,25 @@ function update(dt){
  const yawRate=Math.sign(bicycleYawRate)*Math.min(Math.abs(bicycleYawRate),maxGripYawRate);
  actualTurnRadius=(speedAbs>0.15 && Math.abs(yawRate)>0.002)?speedAbs/Math.abs(yawRate):Infinity;
  carHeading+=yawRate*dt*(1+Math.max(0,1-tyreGripAt(2))*.7*Math.min(1,speedAbs/10));
+ if(gravelSliding){
+  carHeading+=gravelYawRate*dt*Math.min(1,speedAbs/6);
+  gravelYawRate*=Math.exp(-1.25*dt);
+  if(carSpeed===0){travelHeading=carHeading;gravelSliding=false;gravelYawRate=0;}
+ }
  const headingDelta=Math.atan2(Math.sin(carHeading-travelHeading),Math.cos(carHeading-travelHeading));
  if(silverstone&&grassShare>0){
   const side=(fr+rr-fl-rl)*.5;
   carHeading+=side*(.07-.22*(isBraking?brakePressure:0))*Math.sign(motionSpeed)*Math.min(1,speedAbs/20)*dt;
  }
  const movementSurface=surfaceBefore;
- const directionCatchup=(movementSurface==='KERB'?3.8:8.5)*(1-rearGrass)+(0.35+0.30*speedRatio)*rearGrass;
+ const directionCatchup=gravelSliding?.08:(movementSurface==='KERB'?3.8:8.5)*(1-rearGrass)+(0.35+0.30*speedRatio)*rearGrass;
  travelHeading+=headingDelta*Math.min(1,dt*directionCatchup*tyreGripAt(2));
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
  carZ+=Math.sin(travelHeading)*motionSpeed*dt;
  const collision=resolveCarWalls(selectedTrack,{x:previousCarX,z:previousCarZ,h:previousCarHeading},{x:carX,z:carZ,h:carHeading});
  carX=collision.x;carZ=collision.z;carHeading=collision.h;
- if(collision.hit){carSpeed=0;solidWallImpactTimer=.42;travelHeading=carHeading;}
+ if(collision.hit){resetGravelSlide();carSpeed=0;solidWallImpactTimer=.42;travelHeading=carHeading;}
  wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,surfaces);
  solidWallImpactTimer=Math.max(0,solidWallImpactTimer-dt);
  const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS'||currentSurface==='GRAVEL';
