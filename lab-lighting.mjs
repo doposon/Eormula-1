@@ -147,10 +147,10 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
     gl.uniform1i(loc('uProbe'),2);
     gl.uniform1i(loc('uNextProbe'),7);
     gl.uniform1i(loc('uGrain'),3);
-    return {program, tuning:loc('uFinish'),blend:loc('uProbeMix'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
+    return {program, tuning:loc('uFinish'),blend:loc('uProbeMix'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening'),air:loc('uSkyAir')};
   });
   let filtered;
-  return (options, sun, eye, x, z) => {
+  return (options, sun, eye, x, z, overcast = 0) => {
     if (filtered !== options.lighting) {
       filtered = options.lighting;
       gl.activeTexture(gl.TEXTURE0);
@@ -185,6 +185,7 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
       gl.uniform3fv(u.sun,sun);
       gl.uniform3fv(u.eye,eye);
       gl.uniform1f(u.tone,options.sun===2?1:0);
+      if(u.air)gl.uniform4f(u.air,options.cloudTime??performance.now()/1000,options.cloudShadows?1-overcast:0,options.sunHaze?1-overcast:0,0);
       gl.uniform3f(u.mode,+options.lighting,+options.shadow,+options.reflections);
     }
   };
