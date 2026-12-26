@@ -24,7 +24,11 @@ export function bodyDirection(frame, vector) {
 export function cockpitCamera(frame, mode = 'cockpit') {
   const halo = mode === 'halo';
   let mount;
-  if (frame.team === 'mclaren') {
+  if (mode === 'frontwing') {
+    const longNose = frame.team === 'mclaren';
+    const height = longNose ? .53 : frame.team === 'redbull' ? .48 : .425;
+    mount = { forward: longNose ? 2.39 : 1.77, height, left: .22, lookDown: 18, fov: 62 };
+  } else if (frame.team === 'mclaren') {
     mount = halo
       ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
       : { forward: .13, height: .81, lookDown: 4, fov: 72 };
@@ -35,7 +39,7 @@ export function cockpitCamera(frame, mode = 'cockpit') {
   } else {
     return null;
   }
-  const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, 0]);
+  const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, -(mount.left || 0) * frame.sign]);
   const eye = [frame.x + offset[0], frame.y + offset[1], frame.z + offset[2]];
   const angle = mount.lookDown * Math.PI / 180;
   const forward = bodyDirection(frame, [Math.cos(angle) * frame.sign, -Math.sin(angle), 0]);

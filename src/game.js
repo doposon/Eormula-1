@@ -2078,7 +2078,7 @@ function draw(now,dt){
    const fx=Math.cos(carHeading),fz=Math.sin(carHeading);
    const gy=(['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ);
    const bump=playerVisualSuspension.heave*.18;
-   if(cameraMode==='cockpit'||cameraMode==='halo'){
+   if(cameraMode!=='rear'){
      const mounted=cockpitCamera(playerBodyFrame(),cameraMode);
      if(mounted){
        eye=mounted.eye;center=mounted.center;cameraUp=mounted.up;
@@ -2087,9 +2087,6 @@ function draw(now,dt){
        eye=[carX+fx*.45,gy+1.85+bump,carZ+fz*.45];
        center=[eye[0]+fx*22,eye[1]-.07,eye[2]+fz*22];fovDegrees=66;
      }
-   }else if(cameraMode==='frontwing'){
-     eye=[carX+fx*2.25,gy+.40+bump,carZ+fz*2.25];
-     center=[eye[0]+fx*24,eye[1]-.04,eye[2]+fz*24];fovDegrees=76;
    }else{
      eye=[carX-fx*1.2,gy+1.36+bump,carZ-fz*1.2];
      center=[eye[0]-fx*25,eye[1]-.08,eye[2]-fz*25];fovDegrees=75;
@@ -2128,7 +2125,7 @@ function draw(now,dt){
  }
  renderRealCarShadows(mvp);
  drawNpcCar(mvp);
-  if(!['frontwing','rear'].includes(cameraMode)&&!drawCustomCar(mvp)){
+  if(cameraMode!=='rear'&&!drawCustomCar(mvp)){
    const carM=carModelMatrix(carX,.077+((['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ)),carZ,carHeading);
    gl.uniformMatrix4fv(locModel,false,carM);bindMesh(carBuffers);gl.drawArrays(gl.TRIANGLES,0,carBuffers.count);
    bindMesh(wheelBuffers);

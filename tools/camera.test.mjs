@@ -69,3 +69,17 @@ test('MCL40 seat clears the headrest and Halo view clears the cockpit rim', () =
   assert.ok(halo.eye[1] > 1.1 && halo.eye[0] < seat.eye[0]);
   assert.ok(halo.center[1] < halo.eye[1]);
 });
+
+test('nose camera stays on the left and looks forward and down across model orientations', () => {
+  for (const team of [...teams, 'mclaren', 'mercedes']) {
+    const frame = carBodyFrame(team, 2, 0, 5, .8, {pitch:.08, roll:-.04});
+    const camera = cockpitCamera(frame, 'frontwing');
+    const left = bodyDirection(frame, [0, 0, -frame.sign]);
+    const forward = bodyDirection(frame, [frame.sign, 0, 0]);
+    const offset = camera.eye.map((v,i) => v - [frame.x,frame.y,frame.z][i]);
+    const ray = camera.center.map((v,i) => v - camera.eye[i]);
+    assert.ok(dot(offset,left) > .12);
+    assert.ok(dot(offset,forward) > 1.5);
+    assert.ok(dot(ray,forward) > 18 && dot(ray,camera.up) < -2);
+  }
+});

@@ -77,7 +77,11 @@ function bodyDirection(frame, vector) {
 function cockpitCamera(frame, mode = 'cockpit') {
   const halo = mode === 'halo';
   let mount;
-  if (frame.team === 'mclaren') {
+  if (mode === 'frontwing') {
+    const longNose = frame.team === 'mclaren';
+    const height = longNose ? .53 : frame.team === 'redbull' ? .48 : .425;
+    mount = { forward: longNose ? 2.39 : 1.77, height, left: .22, lookDown: 18, fov: 62 };
+  } else if (frame.team === 'mclaren') {
     mount = halo
       ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
       : { forward: .13, height: .81, lookDown: 4, fov: 72 };
@@ -88,7 +92,7 @@ function cockpitCamera(frame, mode = 'cockpit') {
   } else {
     return null;
   }
-  const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, 0]);
+  const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, -(mount.left || 0) * frame.sign]);
   const eye = [frame.x + offset[0], frame.y + offset[1], frame.z + offset[2]];
   const angle = mount.lookDown * Math.PI / 180;
   const forward = bodyDirection(frame, [Math.cos(angle) * frame.sign, -Math.sin(angle), 0]);
@@ -4126,14 +4130,13 @@ function draw(now,dt){
    const fx=Math.cos(carHeading),fz=Math.sin(carHeading);
    const gy=(['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ);
    const bump=playerVisualSuspension.heave*.18;
-   const mountName={frontwing:'front wing view',rear:'back view'}[cameraMode];
-   const mount=selectedPlayerTeam==='mclaren'&&userCarAsset?.mounts.find(n=>n.name===mountName);
+   const mount=cameraMode==='rear'&&selectedPlayerTeam==='mclaren'&&userCarAsset?.mounts.find(n=>n.name==='back view');
    if(mount){
      const frame=playerBodyFrame(),offset=bodyDirection(frame,mount.translation);
      eye=[frame.x+offset[0],frame.y+offset[1],frame.z+offset[2]];
      const direction=bodyDirection(frame,[cameraMode==='rear'?-1:1,-.035,0]);
      center=eye.map((v,i)=>v+direction[i]*22);cameraUp=bodyDirection(frame,[0,1,0]);nearPlane=.05;fovDegrees=75;
-   }else if(cameraMode==='cockpit'||cameraMode==='halo'){
+   }else if(cameraMode!=='rear'){
      const mounted=cockpitCamera(playerBodyFrame(),cameraMode);
      if(mounted){
        eye=mounted.eye;center=mounted.center;cameraUp=mounted.up;
@@ -4142,9 +4145,6 @@ function draw(now,dt){
        eye=[carX+fx*.45,gy+1.85+bump,carZ+fz*.45];
        center=[eye[0]+fx*22,eye[1]-.07,eye[2]+fz*22];fovDegrees=66;
      }
-   }else if(cameraMode==='frontwing'){
-     eye=[carX+fx*2.25,gy+.40+bump,carZ+fz*2.25];
-     center=[eye[0]+fx*24,eye[1]-.04,eye[2]+fz*24];fovDegrees=76;
    }else{
      eye=[carX-fx*1.2,gy+1.36+bump,carZ-fz*1.2];
      center=[eye[0]-fx*25,eye[1]-.08,eye[2]-fz*25];fovDegrees=75;
@@ -4249,7 +4249,7 @@ function draw(now,dt){
  }
  if (grandPrix) gpDrawField(mvp);
  else drawNpcCar(mvp);
-  if((!grandPrix||grandPrix.player.active)&&!['frontwing','rear'].includes(cameraMode)&&!drawCustomCar(mvp)){
+  if((!grandPrix||grandPrix.player.active)&&cameraMode!=='rear'&&!drawCustomCar(mvp)){
    const carM=carModelMatrix(carX,.077+((['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ)),carZ,carHeading);
    gl.uniformMatrix4fv(locModel,false,carM);bindMesh(carBuffers);gl.drawArrays(gl.TRIANGLES,0,carBuffers.count);
    bindMesh(wheelBuffers);
