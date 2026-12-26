@@ -12,16 +12,16 @@
     {
       "id": "asset-002",
       "path": "assets/npc_car_glb_deflate_b64.bin",
-      "bytes": 18428932,
-      "sha256": "d968d1256a7179bd93e5644fb9f8a41f36e1afba8a804a5c241133be619e9bcf",
+      "bytes": 18447374,
+      "sha256": "748ee55c36bf8b60210fadf1f3701aac353bb9a91c568f3f47a333ceb6590a02",
       "quote": "'",
       "label": "npc_car_glb_deflate_b64"
     },
     {
       "id": "asset-003",
       "path": "assets/ferrari_car_glb_deflate_b64.bin",
-      "bytes": 8450323,
-      "sha256": "3fa03bc21d63873b355f15ee71050a15782e136d658d8b0572344810c90020f6",
+      "bytes": 8521484,
+      "sha256": "0a4aa67806d924fab77145b2a563eb6f68d360023cad320ebf6ad7d65153b28f",
       "quote": "'",
       "label": "ferrari_car_glb_deflate_b64"
     },

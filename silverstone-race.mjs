@@ -1,3 +1,4 @@
+import {loadSplitCar} from './split-car.mjs';
 import {graphicsSettings} from './graphics-settings.mjs';
 import {createRain} from './lab-rain.mjs?v=13';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
@@ -22,10 +23,10 @@ try {
   await Promise.all(Array.from({length:labRequested?1:4}, async () => {
     while(queue.length) {
       const path=queue.shift();
-      const response=await fetch(new URL(path,import.meta.url));
+      const response=await fetch(new URL(path+(/(?:npc|ferrari)_car_glb/.test(path)?'?split=1':''),import.meta.url));
       if(!response.ok) throw new Error(path+' ('+response.status+')');
       const blob=await response.blob();
-      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18428932, "assets/ferrari_car_glb_deflate_b64.bin": 8450323, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
+      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18447374, "assets/ferrari_car_glb_deflate_b64.bin": 8521484, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
       const resource=/(?:_car_glb_|silverstone_source_glb_)/.test(path) ||
         (labRequested && /(?:silverstone_ground|asset-027)/.test(path))
         ? blob : await new Promise((resolve,reject)=>{
@@ -2277,6 +2278,7 @@ function renderCasterShadow(team,x,z,heading,spin,steer,rideHeight){
    const group=grouped?(batch.group||0):0;
    const c=(asset.wheelCenters||SHADOW_WHEEL_CENTERS)[group]||SHADOW_WHEEL_CENTERS[0];
    gl.uniform3fv(castLoc.axis,asset.wheelAxes?.[group]||[0,0,1]);gl.uniform1f(castLoc.wheel,group);gl.uniform3f(castLoc.center,c[0],c[1],c[2]);gl.uniform1f(castLoc.front,group===1||group===2?1:0);
+   gl.uniform1f(castLoc.spin,group===5?-steer*8:(team==='redbull'?-spin:spin));
    casterMesh(batch);
   }
  }else{
@@ -3322,8 +3324,8 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
     const group=batch.group||0,center=asset.wheelCenters?.[group]||[0,0,0];
     gl.uniform3fv(carLoc.axis,asset.wheelAxes?.[group]||[0,0,1]);gl.uniform1f(carLoc.group,group);gl.uniform3fv(carLoc.center,center);gl.uniform1f(carLoc.front,group===1||group===2?1:0);
     const angle=wheelAngle(car,group,spin);
-    gl.uniform1f(carLoc.spin,asset.team==='redbull'?-angle:angle);gl.uniform1f(carLoc.steer,steer);
-    gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&group?activeCarSuspension.wheels[group-1]*.45:0);
+    gl.uniform1f(carLoc.spin,group===5?-steer*8:(asset.team==='redbull'?-angle:angle));gl.uniform1f(carLoc.steer,steer);
+    gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&group>=1&&group<=4?activeCarSuspension.wheels[group-1]*.45:0);
     const alphaMode=batch.alphaMode==='BLEND'?2:(batch.alphaMode==='MASK'?1:0);gl.uniform1f(carLoc.alphaMode,alphaMode);gl.uniform1f(carLoc.alphaCutoff,batch.alphaCutoff==null?0.5:batch.alphaCutoff);const factor=batch.baseColorFactor||[1,1,1,1];gl.uniform4f(carLoc.baseColor,factor[0],factor[1],factor[2],factor[3]);if(alphaMode===2){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
     gl.bindTexture(gl.TEXTURE_2D,tex||asset.tex);
    bindCarSurface(batch);
@@ -3483,7 +3485,7 @@ function drawCustomCar(viewProj){
  activeCarSuspension=playerVisualSuspension;
  const p=playerBodyFrame();
  if(selectedPlayerTeam==='redbull')return drawSingleCarAt(viewProj,npcCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
- if(selectedPlayerTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,p.x,p.y,p.z,p.heading);
+ if(selectedPlayerTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,p.x,p.y,p.z,p.heading);
  if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading);
  return drawGroupedCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
@@ -3495,54 +3497,8 @@ async function loadNpcCar(){
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(NPC_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
-   const full=await new Response(stream).arrayBuffer(),dv=new DataView(full);
-   if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Red Bull RB22 GLB header is invalid.');
-   const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(full,20,jsonLength)));
-   const binHead=20+jsonLength,binType=dv.getUint32(binHead+4,true);
-   if(binType!==0x004e4942)throw new Error('Red Bull RB22 binary chunk is missing.');
-   const binStart=binHead+8;
-   function accessorData(i,kind){
-     const a=doc.accessors[i],v=doc.bufferViews[a.bufferView],off=binStart+(v.byteOffset||0)+(a.byteOffset||0);
-     if(kind==='f32')return new Float32Array(full,off,a.count*({SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type]));
-     if(kind==='u32'){if(a.componentType===5123)return new Uint32Array(new Uint16Array(full,off,a.count));if(a.componentType===5121)return new Uint32Array(new Uint8Array(full,off,a.count));if(a.componentType===5125)return new Uint32Array(full,off,a.count);throw new Error('Unsupported RB22 index format');}
-     throw new Error('Unsupported Red Bull RB22 accessor');
-   }
-   function buffer(target,data){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;}
-   const textureCache=new Map();
-   async function loadTextureForMaterial(materialIndex){
-     const mat=doc.materials[materialIndex]||{};
-     const texIndex=mat.pbrMetallicRoughness&&mat.pbrMetallicRoughness.baseColorTexture?mat.pbrMetallicRoughness.baseColorTexture.index:null;
-     if(texIndex==null)return null;
-     const imageIndex=doc.textures[texIndex]&&doc.textures[texIndex].source;
-     if(imageIndex==null)throw new Error('Red Bull RB22 material references a missing image.');
-     if(textureCache.has(imageIndex))return textureCache.get(imageIndex);
-     const image=doc.images[imageIndex],iv=doc.bufferViews[image.bufferView],offset=binStart+(iv.byteOffset||0),bytes=new Uint8Array(full,offset,iv.byteLength);
-     const bitmap=await createImageBitmap(new Blob([bytes],{type:image.mimeType||'image/png'}));
-     const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);configureCarTexture(bitmap);
-     textureCache.set(imageIndex,tex);return tex;
-   }
-   const batches=[],wheelCenters=[[0,0,0]],wheelAxes=[[0,0,1]],groups={Front_Left:1,Front_Right:2,Rear_Left:3,Rear_Right:4};
-   function transformed(node,values,normal=false){
-    const out=new Float32Array(values.length),q=node.rotation||[0,0,0,1],scale=node.scale||[1,1,1],t=node.translation||[0,0,0];
-    for(let i=0;i<values.length;i+=3){const x=values[i]*(normal?1/scale[0]:scale[0]),y=values[i+1]*(normal?1/scale[1]:scale[1]),z=values[i+2]*(normal?1/scale[2]:scale[2]);
-     const tx=2*(q[1]*z-q[2]*y),ty=2*(q[2]*x-q[0]*z),tz=2*(q[0]*y-q[1]*x);
-     let rx=x+q[3]*tx+q[1]*tz-q[2]*ty,ry=y+q[3]*ty+q[2]*tx-q[0]*tz,rz=z+q[3]*tz+q[0]*ty-q[1]*tx;
-     if(normal){const len=Math.hypot(rx,ry,rz)||1;rx/=len;ry/=len;rz/=len;}
-     out.set([rx+(normal?0:t[0]),ry+(normal?0:t[1]),rz+(normal?0:t[2])],i);
-    }return out;
-   }
-   for(const node of doc.nodes){if(node.mesh==null)continue;const group=groups[node.name]||0;
-    if(group){wheelCenters[group]=node.translation||[0,0,0];const [qx,qy,qz,qw]=node.rotation||[0,0,0,1];wheelAxes[group]=[2*(qx*qz+qw*qy),2*(qy*qz-qw*qx),1-2*(qx*qx+qy*qy)];}
-    for(const pr of doc.meshes[node.mesh].primitives){
-     const ids=accessorData(pr.indices,'u32');
-     const [tex]=[await loadTextureForMaterial(pr.material)];
-      const material=doc.materials[pr.material]||{};const batch={name:material.name||'rb22_part',group,alphaMode:material.alphaMode||'OPAQUE',alphaCutoff:material.alphaCutoff==null?0.5:material.alphaCutoff,baseColorFactor:(material.pbrMetallicRoughness&&material.pbrMetallicRoughness.baseColorFactor)||[1,1,1,1],count:ids.length,ib:buffer(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buffer(gl.ARRAY_BUFFER,transformed(node,accessorData(pr.attributes.POSITION,'f32'))),nb:buffer(gl.ARRAY_BUFFER,transformed(node,accessorData(pr.attributes.NORMAL,'f32'),true)),uvb:buffer(gl.ARRAY_BUFFER,accessorData(pr.attributes.TEXCOORD_0,'f32')),tex};
-     batches.push(batch);
-   }
-   }
-   if(wheelCenters.length!==5||[1,2,3,4].some(i=>!wheelCenters[i]))throw Error('RB22 wheel nodes missing');
-   npcCarAsset={batches,wheelCenters,wheelAxes,team:'redbull',modelName:'RB22'};
-   status.textContent='RED BULL RB22 READY · '+batches.length+' MATERIAL PARTS';status.style.color='#8be1a2';
+   npcCarAsset=await loadSplitCar(gl,await new Response(stream).arrayBuffer(),'redbull','RB22',configureCarTexture);
+   status.textContent='RED BULL RB22 READY · '+npcCarAsset.batches.length+' MATERIAL PARTS';status.style.color='#8be1a2';
  }catch(e){status.textContent='NPC LOAD FAILED';status.style.color='#ffb2a4';console.error('Could not load Red Bull RB22 model:',e);}
 }
 async function loadFerrariCar(){
@@ -3552,42 +3508,8 @@ async function loadFerrariCar(){
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(FERRARI_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
-   const full=await new Response(stream).arrayBuffer(),dv=new DataView(full);
-   if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Ferrari SF26 GLB header is invalid.');
-   const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(full,20,jsonLength)));
-   const binHead=20+jsonLength,binType=dv.getUint32(binHead+4,true);
-   if(binType!==0x004e4942)throw new Error('Ferrari SF26 binary chunk is missing.');
-   const binStart=binHead+8;
-   function acc(i,kind){
-     const a=doc.accessors[i],v=doc.bufferViews[a.bufferView],off=binStart+(v.byteOffset||0)+(a.byteOffset||0);
-     if(kind==='f32')return new Float32Array(full,off,a.count*({SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type]));
-     if(kind==='u32'){if(a.componentType!==5125)throw new Error('Ferrari SF26 index buffer is not uint32.');return new Uint32Array(full,off,a.count);}
-     throw new Error('Unsupported Ferrari SF26 accessor');
-   }
-   function buf(target,data){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;}
-   const images=[];
-   for(let i=0;i<(doc.images||[]).length;i++){
-     const im=doc.images[i],iv=doc.bufferViews[im.bufferView],off=binStart+(iv.byteOffset||0),bytes=new Uint8Array(full,off,iv.byteLength);
-     const bitmap=await createImageBitmap(new Blob([bytes],{type:im.mimeType||'image/png'}));
-     const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);configureCarTexture(bitmap);
-     images.push(tex);bitmap.close();
-   }
-   const textures=(doc.textures||[]).map(t=>images[t.source]||null);
-   const batches=[];
-   for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[])){
-     if(pr.mode!=null&&pr.mode!==4)continue;
-     const mat=doc.materials&&doc.materials[pr.material]||{};
-     const pbr=mat.pbrMetallicRoughness||{};
-     const texRef=pbr.baseColorTexture;
-     const tex=texRef&&doc.textures?textures[texRef.index]:null;
-     if(!pr.indices||pr.attributes.POSITION==null||pr.attributes.NORMAL==null||pr.attributes.TEXCOORD_0==null)continue;
-     const ids=acc(pr.indices,'u32');
-     const batch={name:mesh.name||mat.name||'Ferrari SF26 part',materialName:mat.name,group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.POSITION,'f32')),nb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.NORMAL,'f32')),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32')),tex,alphaMode:mat.alphaMode||'OPAQUE',alphaCutoff:mat.alphaCutoff==null?0.5:mat.alphaCutoff,baseColorFactor:pbr.baseColorFactor||[1,1,1,1]};
-     batches.push(batch);
-   }
-   if(!batches.length)throw new Error('Ferrari SF26 contains no supported mesh primitives.');
-   ferrariCarAsset={batches,team:'ferrari',modelName:'SF26'};
-   status.textContent='FERRARI SF26 READY · '+batches.length+' MATERIAL BATCHES';status.style.color='#8eeda5';
+   ferrariCarAsset=await loadSplitCar(gl,await new Response(stream).arrayBuffer(),'ferrari','SF26',configureCarTexture);
+   status.textContent='FERRARI SF26 READY · '+ferrariCarAsset.batches.length+' MATERIAL BATCHES';status.style.color='#8eeda5';
    document.querySelectorAll('option[value="ferrari"]').forEach(o=>{o.disabled=false;o.textContent='Ferrari SF26 · Available';});
  }catch(e){status.textContent='FERRARI LOAD FAILED';status.style.color='#ffb2a4';console.error('Could not load Ferrari SF26 model:',e);}
 }
@@ -4987,7 +4909,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=13');
+ const lighting=await import('./lab-lighting.mjs?v=split1');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=20');
