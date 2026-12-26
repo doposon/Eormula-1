@@ -23,10 +23,10 @@ try {
   await Promise.all(Array.from({length:labRequested?1:4}, async () => {
     while(queue.length) {
       const path=queue.shift();
-      const response=await fetch(new URL(path+(/(?:npc|ferrari|user)_car_glb/.test(path)?'?split=2':''),import.meta.url));
+      const response=await fetch(new URL(path+(path.includes('astonmartin_car_glb')?'?amr26=1':/(?:npc|ferrari|user)_car_glb/.test(path)?'?split=2':''),import.meta.url));
       if(!response.ok) throw new Error(path+' ('+response.status+')');
       const blob=await response.blob();
-      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 32676272, "assets/npc_car_glb_deflate_b64.bin": 18447374, "assets/ferrari_car_glb_deflate_b64.bin": 8521484, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
+      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 32676272, "assets/npc_car_glb_deflate_b64.bin": 18447374, "assets/ferrari_car_glb_deflate_b64.bin": 8521484, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 35326035, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
       const resource=/(?:_car_glb_|silverstone_source_glb_)/.test(path) ||
         (labRequested && /(?:silverstone_ground|asset-027)/.test(path))
         ? blob : await new Promise((resolve,reject)=>{
@@ -75,7 +75,7 @@ function bodyDirection(frame, vector) {
 }
 
 function cockpitCamera(frame, mode = 'cockpit') {
-  if (mode !== 'halo' && !['redbull', 'ferrari', 'mclaren'].includes(frame.team)) return null;
+  if (mode !== 'halo' && !['redbull', 'ferrari', 'mclaren', 'astonmartin'].includes(frame.team)) return null;
   const mount = mode === 'halo'
     ? { forward: -.35, height: 1.12, lookDown: 8, fov: 75 }
     : { forward: -.10, height: .72, lookDown: 2, fov: 70 };
@@ -3452,7 +3452,7 @@ function drawCustomCar(viewProj){
  if(selectedPlayerTeam==='redbull')return drawSingleCarAt(viewProj,npcCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,p.x,p.y,p.z,p.heading);
- if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading);
+ if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  return drawSingleCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
 }
 async function loadNpcCar(){
@@ -3516,6 +3516,13 @@ async function loadAdditionalTeamCar(team){
    const zip=await readPackedModel(packed);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
    const full=await new Response(stream).arrayBuffer(),dv=new DataView(full);
+   if(team==='astonmartin'){
+     const asset=await loadSplitCar(gl,full,team,'AMR26',configureCarTexture);
+     asset.wheelAxes[5]=[1,0,0];
+     additionalTeamAssets[team]=asset;
+     if(status)status.textContent='ASTON MARTIN AMR26 READY';
+     return asset;
+   }
    if(dv.getUint32(0,true)!==0x46546c67)throw new Error(teamDisplayName(team)+' GLB header is invalid.');
    const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(full,20,jsonLength)));
    const binHead=20+jsonLength,binType=dv.getUint32(binHead+4,true);
@@ -4881,7 +4888,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=mcl40b');
+ const lighting=await import('./lab-lighting.mjs?v=amr26');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=20');

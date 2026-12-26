@@ -22,7 +22,7 @@ export function bodyDirection(frame, vector) {
 }
 
 export function cockpitCamera(frame, mode = 'cockpit') {
-  if (mode !== 'halo' && !['redbull', 'ferrari'].includes(frame.team)) return null;
+  if (mode !== 'halo' && !['redbull', 'ferrari', 'astonmartin'].includes(frame.team)) return null;
   const mount = mode === 'halo'
     ? { forward: -.35, height: 1.12, lookDown: 8, fov: 75 }
     : { forward: -.10, height: .72, lookDown: 2, fov: 70 };

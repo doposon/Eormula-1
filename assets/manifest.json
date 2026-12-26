@@ -76,8 +76,8 @@
     {
       "id": "asset-010",
       "path": "assets/astonmartin_car_glb_deflate_b64.bin",
-      "bytes": 5997387,
-      "sha256": "dac383c0587cb3b51c787508598f37db09fc312e295734cc56611761eb2537fb",
+      "bytes": 35326035,
+      "sha256": "1a3c6ccf95ebe071bec190b328358ef6c554fd9742e24955aca93cc8296d29f9",
       "quote": "'",
       "label": "astonmartin_car_glb_deflate_b64"
     },

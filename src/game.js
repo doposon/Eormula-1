@@ -1437,7 +1437,7 @@ function drawCustomCar(viewProj){
  if(selectedPlayerTeam==='redbull')return drawSingleCarAt(viewProj,npcCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,p.x,p.y,p.z,p.heading);
- if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading);
+ if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  return drawSingleCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
 }
 async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
@@ -1552,6 +1552,13 @@ async function loadAdditionalTeamCar(team){
    const raw=atob(packed),zip=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)zip[i]=raw.charCodeAt(i);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
    const full=await new Response(stream).arrayBuffer(),dv=new DataView(full);
+   if(team==='astonmartin'){
+     const asset=await loadSplitCar(gl,full,team,'AMR26',configureCarTexture);
+     asset.wheelAxes[5]=[1,0,0];
+     additionalTeamAssets[team]=asset;
+     if(status)status.textContent='ASTON MARTIN AMR26 READY';
+     return asset;
+   }
    if(dv.getUint32(0,true)!==0x46546c67)throw new Error(teamDisplayName(team)+' GLB header is invalid.');
    const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(full,20,jsonLength)));
    const binHead=20+jsonLength,binType=dv.getUint32(binHead+4,true);
