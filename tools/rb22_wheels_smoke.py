@@ -19,7 +19,7 @@ try:
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.route('**/src/game.js*',lambda r:r.fulfill(body=source,content_type='application/javascript'))
   page.goto(f'http://127.0.0.1:{server.server_port}/classic.html');page.locator('.asset-loading').wait_for(state='detached')
-  page.locator('#audioSetupSkip').click();page.locator('#practiceMode').click();page.locator('#selectOvalTrack').click();page.locator('#playerTeamSelect').select_option('redbull');page.locator('#confirmTeamSelection').click()
+  page.locator('#practiceMode').click();page.locator('#selectOvalTrack').click();page.locator('#playerTeamSelect').select_option('redbull');page.locator('#confirmTeamSelection').click()
   page.wait_for_function('rbTest().started');data=page.evaluate('rbTest()');assert set(data['groups'])=={0,1,2,3,4,5};assert len(data['groups'])==42
   page.keyboard.down('w');page.keyboard.down('a');page.wait_for_function('Math.abs(rbTest().spin)>.1 && Math.abs(rbTest().steer)>.03')
   draws=page.evaluate('rbDraw');assert set(draws)=={'0','1','2','3','4','5'}
