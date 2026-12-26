@@ -4,8 +4,8 @@
     {
       "id": "asset-001",
       "path": "assets/user_car_glb_deflate_b64.bin",
-      "bytes": 21505505,
-      "sha256": "8b1c5b4c29f210cbb941d0d6e2a26eb79ad7d0bd48293e33117a48da3f41afc2",
+      "bytes": 32676265,
+      "sha256": "9912ae787f025d07225f5568eff0abd037f407c786e7b406aa827f822f3f62c9",
       "quote": "'",
       "label": "user_car_glb_deflate_b64"
     },

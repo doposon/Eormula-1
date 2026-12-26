@@ -1,5 +1,5 @@
 async function inflate(name) {
-  const response = await fetch('./assets/' + name + '.bin' + (name==='lab-surface'||name==='lab-lod'?'?split=1':''));
+  const response = await fetch('./assets/' + name + '.bin' + (name==='lab-surface'||name==='lab-lod'?'?mcl40=1':''));
   if (!response.ok) throw Error(name + ' · ' + response.status);
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }

@@ -8,7 +8,7 @@ server=ThreadingHTTPServer(('127.0.0.1',0),partial(QuietServer,directory=str(ROO
 threading.Thread(target=server.serve_forever,daemon=True).start()
 source=(ROOT/'src/game.js').read_text().replace('function drawCustomCar(viewProj){', '''window.rbTest=()=>({started:gameStarted,spin:wheelSpin,steer:frontWheelSteer,axes:npcCarAsset?.wheelAxes,centers:npcCarAsset?.wheelCenters,groups:npcCarAsset?.batches.map(b=>b.group)});
 function drawCustomCar(viewProj){''')
-source=source.replace("gl.uniform1f(carLoc.spin,group===5?-steer*8:(asset.team==='redbull'?-spin:spin));gl.uniform1f(carLoc.steer,steer);\n    gl.uniform1f(carLoc.wheelLift", '''gl.uniform1f(carLoc.spin,group===5?-steer*8:(asset.team==='redbull'?-spin:spin));gl.uniform1f(carLoc.steer,steer);
+source=source.replace("gl.uniform1f(carLoc.spin,group===5?-steer*8:((asset.team==='redbull'||asset.team==='mclaren')?-spin:spin));gl.uniform1f(carLoc.steer,steer);\n    gl.uniform1f(carLoc.wheelLift", '''gl.uniform1f(carLoc.spin,group===5?-steer*8:((asset.team==='redbull'||asset.team==='mclaren')?-spin:spin));gl.uniform1f(carLoc.steer,steer);
     if(asset===npcCarAsset){window.rbDraw??={};window.rbDraw[group]={spin:gl.getUniform(carProg,carLoc.spin),steer:gl.getUniform(carProg,carLoc.steer),front:gl.getUniform(carProg,carLoc.front),axis:Array.from(gl.getUniform(carProg,carLoc.axis)),center:Array.from(gl.getUniform(carProg,carLoc.center))};}
     gl.uniform1f(carLoc.wheelLift''')
 errors=[]
