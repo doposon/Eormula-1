@@ -1,7 +1,7 @@
-import {preset} from './graphics-settings.mjs?v=sky1';
+import {preset} from './graphics-settings.mjs';
 export const orbitHome={orbitYaw:-.72,orbitPitch:.66,orbitDistance:15};
-export const ranges={sprayDensity:[0,2],spraySpread:[.4,2],sprayHeight:[.4,2],sprayLife:[.4,2],motionBlur:[0,1],paintReflection:[0,2],lightContrast:[0,1.6],speed:[0,340],cloudTime:[0,86400],orbitYaw:[-Math.PI,Math.PI],orbitPitch:[.025,1.54],orbitDistance:[2.9,55]};
-const defaults={...orbitHome,...preset,cloudTime:20,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:false};
+export const ranges={sprayDensity:[0,2],spraySpread:[.4,2],sprayHeight:[.4,2],sprayLife:[.4,2],motionBlur:[0,1],paintReflection:[0,2],lightContrast:[0,1.6],speed:[0,340],orbitYaw:[-Math.PI,Math.PI],orbitPitch:[.025,1.54],orbitDistance:[2.9,55]};
+const defaults={...orbitHome,...preset,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:false};
 const choices = {fixture:['grid','corner'],camera:['chase','cockpit','halo','frontwing','rear','orbit','broadcast'],weather:['sunny','cloudy','light','medium','heavy'],sun:[0,1,2],scale:[.5,.75,1]};
 export function installLab(gl,canvas,paint){
   let options={...defaults},tick=0,calls=0,triangles=0,last={};

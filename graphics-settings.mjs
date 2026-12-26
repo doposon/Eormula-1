@@ -2,7 +2,7 @@ export const preset={
  paintReflection:1.6,lightContrast:1.6,
  motionBlur:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1,
  sprayDensity:1.1,spraySpread:1.2,sprayHeight:1.05,sprayLife:1.1,
- lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true,cloudShadows:true,sunHaze:true
+ lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
 };
 const names={
  paintReflection:['Car reflection','整车反光',2],lightContrast:['Contrast','明暗对比',1.6],
@@ -10,8 +10,7 @@ const names={
  spraySpread:['Spread','横向扩散',2,.4],sprayHeight:['Spray height','扬水高度',2,.4],
  sprayLife:['Lifetime','留存时间',2,.4],lighting:['Lighting','增强光影'],reflections:['Reflections','环境反射'],
  lod:['Distant LOD','远车简化'],shadow:['Shadows','投影'],selfShadow:['Self-shadow','车身自阴影'],
- occlusion:['Occlusion','环境遮蔽'],rain:['Rain particles','雨粒'],spray:['Spray','扬水'],
- cloudShadows:['Cloud shadows','云影'],sunHaze:['Sun haze','太阳雾']
+ occlusion:['Occlusion','环境遮蔽'],rain:['Rain particles','雨粒'],spray:['Spray','扬水']
 };
 export function graphicsSettings(panel){
  const query=new URLSearchParams(location.search),options={},storage='silverstone.graphics.v1';

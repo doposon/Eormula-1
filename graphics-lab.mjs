@@ -1,4 +1,4 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=18';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=17';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',

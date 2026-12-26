@@ -1554,27 +1554,8 @@ async function loadFerrariCar(){
      images.push(tex);bitmap.close();
    }
    const textures=(doc.textures||[]).map(t=>images[t.source]||null);
-   // Node transforms are baked into the vertices (same maths as the RB22 loader's transformed()):
-   // v' = R(q)*(v*scale) + translation, normals rotate only. Nodes without a transform are returned untouched.
-   function bake(arr,node,isNormal){
-     const q=node.rotation,t=node.translation,s=node.scale;
-     if(!q&&!t&&!s)return arr;
-     const out=new Float32Array(arr.length),[x,y,z,w]=q||[0,0,0,1];
-     for(let i=0;i<arr.length;i+=3){
-       let vx=arr[i],vy=arr[i+1],vz=arr[i+2];
-       if(s&&!isNormal){vx*=s[0];vy*=s[1];vz*=s[2];}
-       const tx=2*(y*vz-z*vy),ty=2*(z*vx-x*vz),tz=2*(x*vy-y*vx);
-       vx+=w*tx+(y*tz-z*ty);vy+=w*ty+(z*tx-x*tz);vz+=w*tz+(x*ty-y*tx);
-       if(!isNormal&&t){vx+=t[0];vy+=t[1];vz+=t[2];}
-       out[i]=vx;out[i+1]=vy;out[i+2]=vz;
-     }
-     return out;
-   }
-   const meshNodes=[];
-   for(const node of (doc.nodes||[]))if(node.mesh!=null&&doc.meshes&&doc.meshes[node.mesh])meshNodes.push([doc.meshes[node.mesh],node]);
-   if(!meshNodes.length)for(const mesh of (doc.meshes||[]))meshNodes.push([mesh,{}]);
    const batches=[];
-   for(const [mesh,node] of meshNodes)for(const pr of (mesh.primitives||[])){
+   for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[])){
      if(pr.mode!=null&&pr.mode!==4)continue;
      const mat=doc.materials&&doc.materials[pr.material]||{};
      const pbr=mat.pbrMetallicRoughness||{};
@@ -1582,7 +1563,7 @@ async function loadFerrariCar(){
      const tex=texRef&&doc.textures?textures[texRef.index]:null;
      if(!pr.indices||pr.attributes.POSITION==null||pr.attributes.NORMAL==null||pr.attributes.TEXCOORD_0==null)continue;
      const ids=acc(pr.indices,'u32');
-     const batch={name:mesh.name||mat.name||'Ferrari SF26 part',group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,bake(acc(pr.attributes.POSITION,'f32'),node,false)),nb:buf(gl.ARRAY_BUFFER,bake(acc(pr.attributes.NORMAL,'f32'),node,true)),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32')),tex,alphaMode:mat.alphaMode||'OPAQUE',alphaCutoff:mat.alphaCutoff==null?0.5:mat.alphaCutoff,baseColorFactor:pbr.baseColorFactor||[1,1,1,1]};
+     const batch={name:mesh.name||mat.name||'Ferrari SF26 part',group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.POSITION,'f32')),nb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.NORMAL,'f32')),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32')),tex,alphaMode:mat.alphaMode||'OPAQUE',alphaCutoff:mat.alphaCutoff==null?0.5:mat.alphaCutoff,baseColorFactor:pbr.baseColorFactor||[1,1,1,1]};
      batches.push(batch);
    }
    if(!batches.length)throw new Error('Ferrari SF26 contains no supported mesh primitives.');

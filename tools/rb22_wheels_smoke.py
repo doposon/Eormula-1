@@ -20,7 +20,7 @@ try:
   page.route('**/src/game.js*',lambda r:r.fulfill(body=source,content_type='application/javascript'))
   page.goto(f'http://127.0.0.1:{server.server_port}/');page.locator('.asset-loading').wait_for(state='detached')
   page.locator('#audioSetupSkip').click();page.locator('#practiceMode').click();page.locator('#selectOvalTrack').click();page.locator('#playerTeamSelect').select_option('redbull');page.locator('#confirmTeamSelection').click()
-  page.wait_for_function('rbTest().started');data=page.evaluate('rbTest()');assert set(data['groups'])=={0,1,2,3,4};assert len(data['groups'])==42
+  page.wait_for_function('rbTest().started');data=page.evaluate('rbTest()');assert set(data['groups'])=={0,1,2,3,4};assert len(data['groups'])==41
   page.keyboard.down('w');page.keyboard.down('a');page.wait_for_function('Math.abs(rbTest().spin)>.1 && Math.abs(rbTest().steer)>.03')
   draws=page.evaluate('rbDraw');assert set(draws)=={'0','1','2','3','4'}
   for i in range(1,5):
@@ -28,5 +28,5 @@ try:
   page.keyboard.up('w');page.keyboard.up('a');page.keyboard.press('Escape')
   out=ROOT/'test-results';out.mkdir(exist_ok=True);page.screenshot(path=str(out/'rb22-wheels.png'))
   assert not errors,errors
-  browser.close();print('PASS all 42 model parts, four wheel pivots, wheel spin and front-only steering uniforms')
+  browser.close();print('PASS all 41 model parts, four wheel pivots, wheel spin and front-only steering uniforms')
 finally:server.shutdown()

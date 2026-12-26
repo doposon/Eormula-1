@@ -1,4 +1,4 @@
-import {graphicsSettings} from './graphics-settings.mjs?v=sky1';
+import {graphicsSettings} from './graphics-settings.mjs';
 import {createRain} from './lab-rain.mjs?v=13';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
@@ -25,7 +25,7 @@ try {
       const response=await fetch(new URL(path,import.meta.url));
       if(!response.ok) throw new Error(path+' ('+response.status+')');
       const blob=await response.blob();
-      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18447374, "assets/ferrari_car_glb_deflate_b64.bin": 8521484, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
+      if(blob.size!=={"assets/user_car_glb_deflate_b64.bin": 21505505, "assets/npc_car_glb_deflate_b64.bin": 18428932, "assets/ferrari_car_glb_deflate_b64.bin": 8450323, "assets/mercedes_car_glb_deflate_b64.bin": 20746510, "assets/williams_car_glb_deflate_b64.bin": 5876077, "assets/alpine_car_glb_deflate_b64.bin": 5773566, "assets/audi_car_glb_deflate_b64.bin": 5923007, "assets/haas_car_glb_deflate_b64.bin": 6027082, "assets/racingbulls_car_glb_deflate_b64.bin": 6018773, "assets/astonmartin_car_glb_deflate_b64.bin": 5997387, "assets/cadillac_car_glb_deflate_b64.bin": 6254929, "assets/track_pos_b64.bin": 426888, "assets/track_col_b64.bin": 426888, "assets/car_pos_b64.bin": 87264, "assets/car_col_b64.bin": 87264, "assets/shanghai_track_deflate_b64.bin": 6902653, "assets/shanghai_route_b64.bin": 108220, "assets/silverstone_source_glb_b64.bin": 46500477, "assets/silverstone_ground_b64.bin": 86287, "assets/spa_precise_terrain_b64.bin": 329085, "assets/spa_road_field_b64.bin": 74812, "assets/spa_original_glb_b64.bin": 46341359, "assets/singapore_original_glb_b64.bin": 29761451, "assets/asset-026.bin": 67935, "assets/asset-027.bin": 114627, "assets/asset-028.bin": 368863, "assets/engine-source.mp3": 1207242}[path]) throw new Error('Incomplete resource: '+path);
       const resource=/(?:_car_glb_|silverstone_source_glb_)/.test(path) ||
         (labRequested && /(?:silverstone_ground|asset-027)/.test(path))
         ? blob : await new Promise((resolve,reject)=>{
@@ -1646,19 +1646,6 @@ float sunlight(highp vec3 world, float cloud){
 vec3 sunColor(){
  return mix(vec3(1.08,1.01,.92),vec3(1.38,.85,.54),uEvening);
 }
-uniform vec4 uSkyAir; // x: cloud clock (s), y: cloud-shadow strength, z: sun-haze strength
-float cloudHash(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
-float cloudNoise(vec2 p){
- vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(cloudHash(i),cloudHash(i+vec2(1.,0.)),f.x),mix(cloudHash(i+vec2(0.,1.)),cloudHash(i+vec2(1.,1.)),f.x),f.y);
-}
-// Drifting patches of shade on the ground: only the direct sun is reduced, the sky fill stays.
-float cloudShadow(highp vec3 world){
- if(uSkyAir.y<.001)return 1.;
- highp vec2 p=world.xz*.0030+vec2(uSkyAir.x*.0200,uSkyAir.x*.0120);   // ~8 m/s drift
- float n=cloudNoise(p)*.60+cloudNoise(p*2.7+vec2(9.2,3.1))*.28+cloudNoise(p*6.1+vec2(1.7,8.4))*.12;
- return 1.-.68*uSkyAir.y*smoothstep(.50,.64,n);
-}
 vec3 reflectedWorld(vec3 ray,float rough,vec2 weather){
  float lod=1.10+rough*4.2;
  #ifdef CAR_LOD
@@ -1678,13 +1665,8 @@ vec3 reflectedWorld(vec3 ray,float rough,vec2 weather){
  return surface*surface*mix(.72,1.34,smoothstep(-.18,.15,ray.y))+(1.-cover)*openSky;
 }
 vec3 air(vec3 rgb,highp vec3 world){
- // Distance haze. Looking towards the sun the haze is brighter, warmer and denser (forward scattering).
- highp vec3 ray=world-uLightEye;
- float dist=length(ray);
- float fog=1.-exp(-dist*.00079);
- float towards=pow(max(dot(ray/max(dist,.001),uLightDir),0.),5.)*uSkyAir.z;
- vec3 haze=mix(vec3(.68,.78,.90),vec3(.95,.73,.57),uEvening)+sunColor()*(.20*towards);
- return mix(rgb,haze,min(1.,fog*(1.+.9*towards)));
+ float fog=1.-exp(-length(world-uLightEye)*.00079);
+ return mix(rgb,mix(vec3(.68,.78,.90),vec3(.95,.73,.57),uEvening),fog);
 }`;
 const carVs=`attribute vec3 aCarPos; attribute vec3 aCarNormal; attribute vec2 aCarUV;
 attribute vec2 aSky;
@@ -1796,7 +1778,7 @@ void main(){
   if(dot(n,view)<0.)n=-n;
   float nl=clamp(dot(n,uLightDir),0.,1.);
   float nv=clamp(dot(n,view),.001,1.);
-  float trackSun=(uLighting.y>.5?sunVisibility(vWorld):1.)*cloudShadow(vWorld);
+  float trackSun=uLighting.y>.5?sunVisibility(vWorld):1.;
   float selfSun=carVisibility(nl,uWeather.x);
   float visible=clamp(trackSun*selfSun,0.,1.);
   float direct=visible*(1.-.82*uWeather.x);
@@ -2846,7 +2828,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   vec3 p=vTrackPosition;
   vec3 n=normalize(vTrackNormal);
   vec3 view=normalize(uLightEye-p);
-  float visibility=(uLighting.y>.5?sunVisibility(p):1.)*cloudShadow(p);
+  float visibility=uLighting.y>.5?sunVisibility(p):1.;
   float direct=visibility*(1.-.82*uWeather.x);
   float facing=max(dot(n,uLightDir),0.);
   float sky=clamp(.52+.48*n.y,0.,1.);
@@ -3591,27 +3573,8 @@ async function loadFerrariCar(){
      images.push(tex);bitmap.close();
    }
    const textures=(doc.textures||[]).map(t=>images[t.source]||null);
-   // Node transforms are baked into the vertices (same maths as the RB22 loader's transformed()):
-   // v' = R(q)*(v*scale) + translation, normals rotate only. Nodes without a transform are returned untouched.
-   function bake(arr,node,isNormal){
-     const q=node.rotation,t=node.translation,s=node.scale;
-     if(!q&&!t&&!s)return arr;
-     const out=new Float32Array(arr.length),[x,y,z,w]=q||[0,0,0,1];
-     for(let i=0;i<arr.length;i+=3){
-       let vx=arr[i],vy=arr[i+1],vz=arr[i+2];
-       if(s&&!isNormal){vx*=s[0];vy*=s[1];vz*=s[2];}
-       const tx=2*(y*vz-z*vy),ty=2*(z*vx-x*vz),tz=2*(x*vy-y*vx);
-       vx+=w*tx+(y*tz-z*ty);vy+=w*ty+(z*tx-x*tz);vz+=w*tz+(x*ty-y*tx);
-       if(!isNormal&&t){vx+=t[0];vy+=t[1];vz+=t[2];}
-       out[i]=vx;out[i+1]=vy;out[i+2]=vz;
-     }
-     return out;
-   }
-   const meshNodes=[];
-   for(const node of (doc.nodes||[]))if(node.mesh!=null&&doc.meshes&&doc.meshes[node.mesh])meshNodes.push([doc.meshes[node.mesh],node]);
-   if(!meshNodes.length)for(const mesh of (doc.meshes||[]))meshNodes.push([mesh,{}]);
    const batches=[];
-   for(const [mesh,node] of meshNodes)for(const pr of (mesh.primitives||[])){
+   for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[])){
      if(pr.mode!=null&&pr.mode!==4)continue;
      const mat=doc.materials&&doc.materials[pr.material]||{};
      const pbr=mat.pbrMetallicRoughness||{};
@@ -3619,7 +3582,7 @@ async function loadFerrariCar(){
      const tex=texRef&&doc.textures?textures[texRef.index]:null;
      if(!pr.indices||pr.attributes.POSITION==null||pr.attributes.NORMAL==null||pr.attributes.TEXCOORD_0==null)continue;
      const ids=acc(pr.indices,'u32');
-     const batch={name:mesh.name||mat.name||'Ferrari SF26 part',materialName:mat.name,group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,bake(acc(pr.attributes.POSITION,'f32'),node,false)),nb:buf(gl.ARRAY_BUFFER,bake(acc(pr.attributes.NORMAL,'f32'),node,true)),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32')),tex,alphaMode:mat.alphaMode||'OPAQUE',alphaCutoff:mat.alphaCutoff==null?0.5:mat.alphaCutoff,baseColorFactor:pbr.baseColorFactor||[1,1,1,1]};
+     const batch={name:mesh.name||mat.name||'Ferrari SF26 part',materialName:mat.name,group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.POSITION,'f32')),nb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.NORMAL,'f32')),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32')),tex,alphaMode:mat.alphaMode||'OPAQUE',alphaCutoff:mat.alphaCutoff==null?0.5:mat.alphaCutoff,baseColorFactor:pbr.baseColorFactor||[1,1,1,1]};
      batches.push(batch);
    }
    if(!batches.length)throw new Error('Ferrari SF26 contains no supported mesh primitives.');
@@ -4301,7 +4264,7 @@ function draw(now,dt){
     liveOptions.lod=preferences.lod && liveOptions.lighting;
     labOptions=liveOptions;
    }
-   labLight(labOptions,sunDirection,eye,carX,carZ,WEATHER[weatherKey].cloud);
+   labLight(labOptions,sunDirection,eye,carX,carZ);
    gl.useProgram(carProg);gl.uniform1f(useAoLoc,+labOptions.occlusion);
  }
  const liveField=!labMode&&labLight&&selectedTrack==='silverstone' ? liveRenderField() : null;
@@ -5024,7 +4987,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=14');
+ const lighting=await import('./lab-lighting.mjs?v=13');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=20');
@@ -5088,7 +5051,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=18');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=17');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
