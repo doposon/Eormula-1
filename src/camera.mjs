@@ -22,10 +22,19 @@ export function bodyDirection(frame, vector) {
 }
 
 export function cockpitCamera(frame, mode = 'cockpit') {
-  if (mode !== 'halo' && !['redbull', 'ferrari', 'astonmartin'].includes(frame.team)) return null;
-  const mount = mode === 'halo'
-    ? { forward: -.35, height: 1.12, lookDown: 8, fov: 75 }
-    : { forward: -.10, height: .72, lookDown: 2, fov: 70 };
+  const halo = mode === 'halo';
+  let mount;
+  if (frame.team === 'mclaren') {
+    mount = halo
+      ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
+      : { forward: .13, height: .81, lookDown: 4, fov: 72 };
+  } else if (halo) {
+    mount = { forward: -.35, height: 1.12, lookDown: 8, fov: 75 };
+  } else if (['redbull', 'ferrari', 'astonmartin'].includes(frame.team)) {
+    mount = { forward: -.10, height: .72, lookDown: 2, fov: 70 };
+  } else {
+    return null;
+  }
   const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, 0]);
   const eye = [frame.x + offset[0], frame.y + offset[1], frame.z + offset[2]];
   const angle = mount.lookDown * Math.PI / 180;

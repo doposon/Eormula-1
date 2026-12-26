@@ -1,4 +1,4 @@
-import {loadSplitCar} from './split-car.mjs';
+import {loadSplitCar} from './split-car.mjs?v=axles1';
 import {graphicsSettings} from './graphics-settings.mjs';
 import {createRain} from './lab-rain.mjs?v=13';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
@@ -75,10 +75,19 @@ function bodyDirection(frame, vector) {
 }
 
 function cockpitCamera(frame, mode = 'cockpit') {
-  if (mode !== 'halo' && !['redbull', 'ferrari', 'mclaren', 'astonmartin'].includes(frame.team)) return null;
-  const mount = mode === 'halo'
-    ? { forward: -.35, height: 1.12, lookDown: 8, fov: 75 }
-    : { forward: -.10, height: .72, lookDown: 2, fov: 70 };
+  const halo = mode === 'halo';
+  let mount;
+  if (frame.team === 'mclaren') {
+    mount = halo
+      ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
+      : { forward: .13, height: .81, lookDown: 4, fov: 72 };
+  } else if (halo) {
+    mount = { forward: -.35, height: 1.12, lookDown: 8, fov: 75 };
+  } else if (['redbull', 'ferrari', 'astonmartin'].includes(frame.team)) {
+    mount = { forward: -.10, height: .72, lookDown: 2, fov: 70 };
+  } else {
+    return null;
+  }
   const offset = bodyDirection(frame, [mount.forward * frame.sign, mount.height - frame.originY, 0]);
   const eye = [frame.x + offset[0], frame.y + offset[1], frame.z + offset[2]];
   const angle = mount.lookDown * Math.PI / 180;
@@ -4117,7 +4126,7 @@ function draw(now,dt){
    const fx=Math.cos(carHeading),fz=Math.sin(carHeading);
    const gy=(['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY:trackGroundY(carX,carZ);
    const bump=playerVisualSuspension.heave*.18;
-   const mountName={halo:'halo view',frontwing:'front wing view',rear:'back view'}[cameraMode];
+   const mountName={frontwing:'front wing view',rear:'back view'}[cameraMode];
    const mount=selectedPlayerTeam==='mclaren'&&userCarAsset?.mounts.find(n=>n.name===mountName);
    if(mount){
      const frame=playerBodyFrame(),offset=bodyDirection(frame,mount.translation);
@@ -4888,7 +4897,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=amr26');
+ const lighting=await import('./lab-lighting.mjs?v=axles1');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=20');

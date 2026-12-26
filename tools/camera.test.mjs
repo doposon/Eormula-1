@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { carBodyFrame, cockpitCamera, bodyDirection, DRIVING_CAMERAS } from '../src/camera.mjs';
 
-const teams = ['redbull','ferrari'];
+const teams = ['redbull','ferrari','astonmartin'];
 const close = (a, b) => assert.ok(Math.abs(a-b) < 1e-9, `${a} != ${b}`);
 const dot = (a,b) => a.reduce((sum,v,i)=>sum+v*b[i],0);
 
@@ -42,7 +42,7 @@ test('camera remains rigid to the rendered chassis on slopes and road feedback',
 });
 
 test('other teams keep their existing cockpit camera', () => {
- for (const team of ['mclaren','mercedes','williams','alpine','audi','haas','racingbulls','astonmartin','cadillac']) {
+ for (const team of ['mercedes','williams','alpine','audi','haas','racingbulls','cadillac']) {
   assert.equal(cockpitCamera(carBodyFrame(team,0,0,0,0,{pitch:0,roll:0})),null);
  }
 });
@@ -58,4 +58,14 @@ test('Halo camera sits above cockpit and follows the same rigid chassis', () => 
   close(dot(offset,axes[1]),1.12-frame.originY);
   assert.ok(halo.near<.1);
  }
+});
+
+test('MCL40 seat clears the headrest and Halo view clears the cockpit rim', () => {
+  const frame = carBodyFrame('mclaren', 0, 0, 0, 0, {pitch:0,roll:0});
+  const seat = cockpitCamera(frame);
+  const halo = cockpitCamera(frame, 'halo');
+  assert.ok(seat.eye[0] > 0 && seat.eye[0] < .4);
+  assert.ok(seat.eye[1] > .69 && seat.eye[1] < .9);
+  assert.ok(halo.eye[1] > 1.1 && halo.eye[0] < seat.eye[0]);
+  assert.ok(halo.center[1] < halo.eye[1]);
 });

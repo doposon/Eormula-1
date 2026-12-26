@@ -252,7 +252,8 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       }
       levels.push({pos,ids,count,color});
     }
-    models.set(name,{bottom,levels,row});
+    // The MCL40 has its contact plane at zero after the chassis lift.
+    models.set(name,{bottom:name==='mclaren'?0:bottom,levels,row});
   }
   const ao=texture(256,2048,gl.LUMINANCE,bottoms);
   const width=1792,height=1152; // Seven by six tiles, including four by four for the player.

@@ -1489,6 +1489,13 @@ async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
    if([1,2,3,4,5].some(i=>!wheelCenters[i]))throw Error(modelName+' is missing a wheel or steering node');
    const mounts=doc.nodes.filter(node=>node.mesh==null);
    if(team==='mclaren')wheelAxes[5]=[1,0,0];
+   // The front tread rings already include camber in these two GLBs.
+   if(team==='mclaren'||team==='astonmartin'){
+     const leftTilt=(team==='mclaren'?-4.03613:2.89972)*Math.PI/180;
+     const y=Math.sin(leftTilt),z=Math.cos(leftTilt);
+     wheelAxes[1]=[0,y,z];
+     wheelAxes[2]=[0,-y,z];
+   }
    return {batches,wheelCenters,wheelAxes,mounts,team,modelName};
 }
 async function loadNpcCar(){
