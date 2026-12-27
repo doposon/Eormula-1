@@ -32,6 +32,8 @@ export function cockpitCamera(frame, mode = 'cockpit') {
     mount = halo
       ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
       : { forward: .13, height: .81, lookDown: 4, fov: 72 };
+  } else if (halo && frame.team === 'redbull') {
+    mount = { forward: -.17, height: 1.02, lookDown: 15, fov: 57 };
   } else if (halo) {
     mount = { forward: -.35, height: 1.12, lookDown: 8, fov: 75 };
   } else if (['redbull', 'ferrari', 'astonmartin'].includes(frame.team)) {

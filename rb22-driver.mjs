@@ -1,7 +1,7 @@
 export async function loadDriver(gl) {
   const root = new URL('./assets/rb22-driver/', import.meta.url);
   async function read(file, method) {
-    const res = await fetch(new URL(file, root));
+    const res = await fetch(new URL(file + "?v=6", root));
     if (!res.ok) throw Error('RB22 driver: ' + file);
     return res[method]();
   }
