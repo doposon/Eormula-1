@@ -45,14 +45,18 @@ const context = {
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
   tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
-  venueContactAt:()=>0, gpCruise(){},raceEndOrbit(){}, clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
+  wheelOffsets:[[1.30,-.67],[1.30,.67],[-1.70,-.67],[-1.70,.67]], frontWheelSteer:0,
+  recordMatchFrame(finish){context.finishRecorded=finish;}, gpCruise(){},raceEndOrbit(){}, clearDriveKeys(){}, fullTrack(){}, gpCompleteRace(){context.done=true;}
 };
 runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
   section('function gpSetPace(', 'function gpCanDrive()') +
   section('function gpCanDrive()', 'function gpPrepareSession()') +
   section('function gpStepOpponent(', 'let labOptions,') +
+  section('const venueContacts=', '// SURFACE_CONTACT_END') +
   section('const SILVERSTONE_FINISH_GEOMETRY =', 'function updateSilverstoneTiming(') +
   `
+  globalThis.addSurface=(kind,positions)=>addVenueContact('silverstone',kind,positions);
+  addVenueContact('silverstone','road',[-1500,0,-1500,1500,0,-1500,-1500,0,1500,1500,0,-1500,1500,0,1500,-1500,0,1500]);
   globalThis.begin = (silverstone, place) => {
     const field = createGrandPrixRoster('ferrari');
     if (silverstone) gpSetPace(field,()=>.5);
@@ -142,6 +146,7 @@ console.log('PASS Oval, grid, GP landmarks and 22-car race', {
 for (const phase of ['qualifying','race']) {
   const weekend={phase,elapsed:0,quickLap:{legal:true,phase:'FLYING_LAP'},player:{}};
   for(let i=0;i<4;i++){
+    weekend.elapsed=i*2000;
     context.gpTrackLimits(weekend,false);
     context.gpTrackLimits(weekend,true);
     context.gpTrackLimits(weekend,true);
@@ -151,9 +156,37 @@ for (const phase of ['qualifying','race']) {
   if(phase==='race')assert.equal(weekend.player.penaltyMs,5000);
   else assert.equal(weekend.quickLap.legal,false);
 }
-assert.equal(context.gpOutsideLimits((x,z)=>z<=-.6,0,0,0),true);
-assert.equal(context.gpOutsideLimits((x,z)=>z<=-.4,0,0,0),false);
-assert.equal(context.gpOutsideLimits((x,z)=>Math.abs(z)<.75,0,0,0),true);
+assert.equal(context.gpOutsideLimits((_x,z,_a,w)=>z-w<=-.9,0,0,0),true);
+assert.equal(context.gpOutsideLimits((_x,z,_a,w)=>z-w<=-.8,0,0,0),false);
+const kerb=[[0,0],[4,0],[4,1],[0,0],[4,1],[0,1]];
+context.addSurface('kerb',kerb.flatMap(([x,z])=>[x+2000,0,z]));
+assert.equal(context.silverstoneTyreTouchesTrack(2002,1.12,0,.1525),true);
+assert.equal(context.silverstoneTyreTouchesTrack(2002,1.16,0,.1525),false);
+assert.equal(context.gpOutsideLimits(context.silverstoneTyreTouchesTrack,2002,1.78,0),false);
+assert.equal(context.gpOutsideLimits(context.silverstoneTyreTouchesTrack,2002,1.88,0),true);
+const cooldown={phase:'race',elapsed:0,player:{}};
+for(const time of [0,600,1999,2000]){
+ cooldown.elapsed=time;
+ context.gpTrackLimits(cooldown,false);
+ context.gpTrackLimits(cooldown,true);
+ assert.equal(cooldown.limitsCount,time===2000?2:1);
+}
+cooldown.elapsed=4500;
+context.gpTrackLimits(cooldown,true);
+assert.equal(cooldown.limitsCount,2);
+
+const finish=context.begin(track,0);
+finish.field=[finish.player];
+Object.assign(finish.player,{progress:length-14,pose:poseAt(-.6,7.5),laps:2,nextSector:4,lapStart:10,penaltyMs:5000});
+finish.elapsed=100000;
+const past=poseAt(.3,7.5);
+Object.assign(context,{carX:past.x,carZ:past.z,carHeading:past.heading,carSpeed:3});
+context.gpStep(.04,40);
+assert.equal(finish.player.laps,3);
+assert.ok(finish.player.finishAt>100000 && finish.player.finishAt<100040);
+assert.equal(finish.player.penaltyMs,5000);
+assert.equal(context.finishRecorded,true);
+
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
 assert.equal(context.gpRaceOrder([punished,following])[0],following);
@@ -168,6 +201,7 @@ assert.equal(warmup.limitsCount,undefined);
 assert.equal(warmup.notice,undefined);
 warmup.quickLap.phase='FLYING_LAP';
 for(let exit=0;exit<4;exit++){
+  warmup.elapsed=exit*2000;
   context.gpTrackLimits(warmup,true);
   context.gpTrackLimits(warmup,false);
 }
