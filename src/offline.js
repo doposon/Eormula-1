@@ -31,7 +31,7 @@ export function enableOfflineDownload(assets) {
         artwork.blob().then(blob => reader.readAsDataURL(blob), reject);
       });
       html = html.replace('src="assets/main-menu.png"', 'src="' + artworkURL + '"');
-      const marker = '<script type="module" src="src/main.js?v=classic1"></script>';
+      const marker = '<script type="module" src="src/main.js?v=classic-w17"></script>';
       if (!html.includes(marker)) throw new Error('Unsupported page version');
       const [before, after] = html.split(marker);
       parts.push(before, '<script>\n');

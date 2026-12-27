@@ -1,6 +1,6 @@
 import { createLoadingScreen } from './loading-screen.js?v=art19';
-import startGame from './game.js?v=nose1';
-import { enableOfflineDownload } from './offline.js?v=classic1';
+import startGame from './game.js?v=w17';
+import { enableOfflineDownload } from './offline.js?v=w17';
 import { i18n } from './i18n.mjs?v=art19';
 
 i18n.init();
@@ -30,7 +30,7 @@ async function checkedFetch(url) {
 }
 
 try {
-  const manifest = await (await checkedFetch(new URL('../assets/manifest.json', import.meta.url))).json();
+  const manifest = await (await checkedFetch(new URL('../assets/manifest.json?v=w17', import.meta.url))).json();
   if (manifest.version !== 1 || !Array.isArray(manifest.assets)) throw new Error('Unsupported resource manifest');
   const assets = Object.create(null);
   let next = 0;
@@ -38,7 +38,7 @@ try {
   async function worker() {
     while (next < manifest.assets.length) {
       const entry = manifest.assets[next++];
-      const response = await checkedFetch(new URL(`../${entry.path}`, import.meta.url));
+      const response = await checkedFetch(new URL(`../${entry.path}${entry.id === "asset-004" ? "?w17=1" : ""}`, import.meta.url));
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength !== entry.bytes) throw new Error(`Incomplete resource: ${entry.label}`);
       assets[entry.id] = encodeBase64(bytes);

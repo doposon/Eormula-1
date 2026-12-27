@@ -28,8 +28,8 @@
     {
       "id": "asset-004",
       "path": "assets/mercedes_car_glb_deflate_b64.bin",
-      "bytes": 20746510,
-      "sha256": "6b4c6062fee3296efe426e9150869dfe56e514fb843aefa969080301c94e8391",
+      "bytes": 35734363,
+      "sha256": "3c7195e124e73b7826f257d337a431184e0527c061dbd00199cdf8fa18f1e972",
       "quote": "'",
       "label": "mercedes_car_glb_deflate_b64"
     },

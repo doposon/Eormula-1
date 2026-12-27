@@ -1436,7 +1436,7 @@ function drawCustomCar(viewProj){
  const p=playerBodyFrame();
  if(selectedPlayerTeam==='redbull')return drawSingleCarAt(viewProj,npcCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(selectedPlayerTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
- if(selectedPlayerTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,p.x,p.y,p.z,p.heading);
+ if(selectedPlayerTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  if(additionalTeamAssets[selectedPlayerTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedPlayerTeam],p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
  return drawSingleCarAt(viewProj,userCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
 }
@@ -1528,20 +1528,8 @@ async function loadMercedesCar(){
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const raw=atob(MERCEDES_CAR_GLB_DEFLATE_B64),zip=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)zip[i]=raw.charCodeAt(i);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
-   const full=await new Response(stream).arrayBuffer(),dv=new DataView(full);
-   if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Mercedes GLB header is invalid.');
-   const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(full,20,jsonLength)));
-   const binHead=20+jsonLength,binLength=dv.getUint32(binHead,true),binType=dv.getUint32(binHead+4,true);
-   if(binType!==0x004e4942)throw new Error('Mercedes GLB binary chunk is missing.');
-   const binStart=binHead+8;
-   function acc(i,kind){const a=doc.accessors[i],v=doc.bufferViews[a.bufferView],off=binStart+(v.byteOffset||0)+(a.byteOffset||0);if(kind==='f32')return new Float32Array(full,off,a.count*({SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type]));if(kind==='u32')return new Uint32Array(full,off,a.count);throw new Error('Unsupported NPC accessor');}
-   function buf(target,data){const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;}
-   const pr=doc.meshes[0].primitives[0],ids=acc(pr.indices,'u32');
-   const batch={name:'mercedesBody',group:0,count:ids.length,ib:buf(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.POSITION,'f32')),nb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.NORMAL,'f32')),uvb:buf(gl.ARRAY_BUFFER,acc(pr.attributes.TEXCOORD_0,'f32'))};
-   const img=doc.images[0],iv=doc.bufferViews[img.bufferView],off=binStart+(iv.byteOffset||0),bytes=new Uint8Array(full,off,iv.byteLength);
-   const bitmap=await createImageBitmap(new Blob([bytes],{type:img.mimeType||'image/jpeg'}));
-   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,bitmap);configureCarTexture(bitmap);
-   mercedesCarAsset={batch,tex};status.textContent='MERCEDES CAR READY';status.style.color='#8be1a2';document.querySelectorAll('option[value="mercedes"]').forEach(o=>{o.disabled=false;o.textContent='Mercedes · Available';});
+   mercedesCarAsset=await loadSplitCar(gl,await new Response(stream).arrayBuffer(),'mercedes','W17',configureCarTexture);
+   status.textContent='MERCEDES CAR READY';status.style.color='#8be1a2';document.querySelectorAll('option[value="mercedes"]').forEach(o=>{o.disabled=false;o.textContent='Mercedes · Available';});
  }catch(e){status.textContent='MERCEDES LOAD FAILED';status.style.color='#ffb2a4';console.error('Could not load Mercedes model:',e);}
 }
 
@@ -1599,7 +1587,7 @@ function drawNpcCar(viewProj){
  const gy=(['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?modelGroundY(selectedNpcTeam,npcRideY+npcKerbSusp.heave):trackGroundY(npcX,npcZ);
  if(selectedNpcTeam==='mclaren')return drawSingleCarAt(viewProj,userCarAsset,npcX,.577+gy,npcZ,npcHeading,npcWheelSpin,npcFrontWheelSteer);
  if(selectedNpcTeam==='ferrari')return drawSingleCarAt(viewProj,ferrariCarAsset,npcX,.5+gy,npcZ,npcHeading+Math.PI);
- if(selectedNpcTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,npcX,.5+gy,npcZ,npcHeading+Math.PI);
+ if(selectedNpcTeam==='mercedes')return drawSingleCarAt(viewProj,mercedesCarAsset,npcX,.5+gy,npcZ,npcHeading+Math.PI,npcWheelSpin,npcFrontWheelSteer);
  if(additionalTeamAssets[selectedNpcTeam])return drawSingleCarAt(viewProj,additionalTeamAssets[selectedNpcTeam],npcX,.5+gy,npcZ,npcHeading+Math.PI);
  return drawSingleCarAt(viewProj,npcCarAsset,npcX,.075+gy,npcZ,npcHeading,npcWheelSpin,npcFrontWheelSteer);
 }
