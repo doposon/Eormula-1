@@ -1,3 +1,4 @@
+import {loadDriver} from './rb22-driver.mjs';
 import {loadSplitCar} from './split-car.mjs?v=axles1';
 import {graphicsSettings} from './graphics-settings.mjs';
 import {createRain} from './lab-rain.mjs?v=13';
@@ -3302,7 +3303,7 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
     const group=batch.group||0,center=asset.wheelCenters?.[group]||[0,0,0];
     gl.uniform3fv(carLoc.axis,asset.wheelAxes?.[group]||[0,0,1]);gl.uniform1f(carLoc.group,group);gl.uniform3fv(carLoc.center,center);gl.uniform1f(carLoc.front,group===1||group===2?1:0);
     const angle=wheelAngle(car,group,spin);
-    gl.uniform1f(carLoc.spin,group===5?-steer*8:((asset.team==='redbull'||asset.team==='mclaren')?-angle:angle));gl.uniform1f(carLoc.steer,steer);
+    gl.uniform1f(carLoc.spin,group===5?(asset.driver?Math.max(-Math.PI*5/12,Math.min(Math.PI*5/12,-steer*8)):-steer*8):((asset.team==='redbull'||asset.team==='mclaren')?-angle:angle));gl.uniform1f(carLoc.steer,steer);
     gl.uniform1f(carLoc.wheelLift,activeCarSuspension&&group>=1&&group<=4?activeCarSuspension.wheels[group-1]*.45:0);
     const alphaMode=batch.alphaMode==='BLEND'?2:(batch.alphaMode==='MASK'?1:0);gl.uniform1f(carLoc.alphaMode,alphaMode);gl.uniform1f(carLoc.alphaCutoff,batch.alphaCutoff==null?0.5:batch.alphaCutoff);const factor=batch.baseColorFactor||[1,1,1,1];gl.uniform4f(carLoc.baseColor,factor[0],factor[1],factor[2],factor[3]);if(alphaMode===2){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.depthMask(false);}else{gl.disable(gl.BLEND);gl.depthMask(true);}
     gl.bindTexture(gl.TEXTURE_2D,tex||asset.tex);
@@ -3314,6 +3315,12 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
  };
   if(asset.batches){const ordered=asset.batches.slice().sort((a,b)=>{const rank=x=>x.alphaMode==='BLEND'?2:(x.alphaMode==='MASK'?1:0);return rank(a)-rank(b);});for(const batch of ordered)drawBatch(batch,batch.tex);}
  else drawBatch(asset.batch,asset.tex);
+  if(asset.driver){
+    const player=car===playerReceiver||car===grandPrix?.player;
+    const batch=asset.driver(steer*8,player && cameraMode==='cockpit');
+    gl.uniform4fv(surfaceLoc,[0,0,0,0]);
+    drawBatch(batch,batch.tex);
+  }
     gl.depthMask(true);gl.disable(gl.BLEND);
  gl.useProgram(prog);return true;
 }
@@ -3476,6 +3483,8 @@ async function loadNpcCar(){
    const zip=await readPackedModel(NPC_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
    npcCarAsset=await loadSplitCar(gl,await new Response(stream).arrayBuffer(),'redbull','RB22',configureCarTexture);
+   const redBull=npcCarAsset;
+   loadDriver(gl).then(driver=>{redBull.driver=driver;}).catch(console.error);
    status.textContent='RED BULL RB22 READY · '+npcCarAsset.batches.length+' MATERIAL PARTS';status.style.color='#8be1a2';
  }catch(e){status.textContent='NPC LOAD FAILED';status.style.color='#ffb2a4';console.error('Could not load Red Bull RB22 model:',e);}
 }
