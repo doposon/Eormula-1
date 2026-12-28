@@ -118,10 +118,12 @@ uniform mat4 vp;
 varying vec2 local;
 varying vec4 data;
 varying vec3 origin;
+varying vec4 projectedAxes;
 void main(){
   vec4 p=vp*vec4(center.xyz,1.);
   p.xy+=2.*p.w*(axes.xy*corner.x+axes.zw*corner.y);
   gl_Position=vec4(p.xy,0.,p.w);
+  projectedAxes=axes;
   local=corner.xy;
   data=vec4(p.w,center.w,corner.zw);
   origin=center.xyz;
@@ -130,11 +132,12 @@ const sprayFS=`
 precision highp float;
 uniform sampler2D scene,noiseTex,uMap;
 uniform vec2 pixel;
-uniform vec3 sun,light;
+uniform vec3 sun,light,sunView,sunCol,skyCol;
 uniform float clock,shadows;
 varying vec2 local;
 varying vec4 data;
 varying vec3 origin;
+varying vec4 projectedAxes;
 void main(){
   vec2 uv=gl_FragCoord.xy*pixel;
   float a=texture2D(scene,uv).a;
@@ -162,7 +165,17 @@ void main(){
   float shade=smoothstep(.38,1.4,texture2D(uMap,sunUV).r*51.-12.-origin.y);
   vec3 tint=light*(1.-.24*shadows*shade)*(.99+.045*local.y+.07*n.g);
   if(data.w>=2.)tint*=vec3(.92,.772,.595);
-  else if(data.w>=1.)tint*=vec3(1.06,1.035,1.);
+  else if(smoke){
+    vec2 screen=(projectedAxes.xy*p.x+projectedAxes.zw*p.y)/pixel;
+    vec2 normalXY=screen/max(length(screen),.0001)*min(length(p),1.);
+    vec3 normal=normalize(vec3(normalXY,sqrt(max(0.,1.-r))+.05));
+    normal=normalize(normal+vec3(n.gb*.9,0.));
+    float wrap=clamp((dot(normal,sunView)+.5)/1.5,0.,1.);
+    float core=mix(1.,.65,smoothstep(.3,1.4,tau));
+    float rim=pow(max(-sunView.z,0.),4.)*(1.-mask);
+    tint=skyCol*(.64+.10*normal.y)
+        +sunCol*(.58*wrap*core+.45*rim)*(1.-.8*shadows*shade);
+  }
   gl_FragColor=vec4(tint,1.-exp(-tau));
 }`;
 
@@ -248,7 +261,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     for(const name of names.split(' '))pass[name]=gl.getUniformLocation(handle,name);
     return pass;
   }
-  const spray=program(sprayVS,sprayFS,'vp scene noiseTex uMap pixel sun light clock shadows');
+  const spray=program(sprayVS,sprayFS,'vp scene noiseTex uMap pixel sun light sunView sunCol skyCol clock shadows');
   const lamp=program(lampVS,lampFS,'vp height');
   const composite=program(`attribute vec2 pos; varying vec2 uv;
     void main(){uv=.5+.5*pos;gl_Position=vec4(pos,0.,1.);}`,composeFS,'scene fog size driving');
@@ -595,6 +608,13 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     gl.uniformMatrix4fv(spray.vp,false,vp);
     gl.uniform2f(spray.pixel,1/w,1/h);
     gl.uniform3fv(spray.sun,sun);
+    const sunlight=[0,1,2].map(i=>sun[0]*view[i]+sun[1]*view[i+4]+sun[2]*view[i+8]);
+    const magnitude=Math.hypot(...sunlight)||1;
+    gl.uniform3f(spray.sunView,...sunlight.map(v=>v/magnitude));
+    const evening=options.sun===2;
+    const direct=(options.lighting?1:.25)*(1-.78*(frame.cloud??rain));
+    gl.uniform3f(spray.sunCol,.82*direct,(evening?.71:.80)*direct,(evening?.60:.77)*direct);
+    gl.uniform3f(spray.skyCol,.79-.09*rain,.81-.08*rain,.84-.08*rain);
     gl.uniform1f(spray.clock,now);
     gl.uniform1f(spray.shadows,+(options.lighting&&options.shadow));
     const backlight=sat(-sun[0]*view[2]-sun[1]*view[6]-sun[2]*view[10]);

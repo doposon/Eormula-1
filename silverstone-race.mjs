@@ -4331,7 +4331,7 @@ function draw(now,dt){
  const spraying=effects && sprayPass.prepare({
     tyreFrame,wetRun,wheelOffsets,
     field:replayView?.match?liveField?.filter(car=>car.player):liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
-    rain:WEATHER[weatherKey].rain,mode:window.labBroadcast?'broadcast':cameraMode,
+    rain:WEATHER[weatherKey].rain,cloud:WEATHER[weatherKey].cloud,mode:window.labBroadcast?'broadcast':cameraMode,
     sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
     dt:gamePaused||resumeCountdownActive?0:dt,playerSpeed:carSpeed>0?silverstoneGroundSpeed(currentDisplayKmh):0,
     ghostSpeed:silverstoneGroundSpeed(npcSpeedKmh)
