@@ -1,5 +1,5 @@
 async function inflate(name) {
-  const response = await fetch('./assets/' + name + '.bin' + (name==='lab-surface'||name==='lab-lod'?'?amr26=1':''));
+  const response = await fetch('./assets/' + name + '.bin' + (name==='lab-surface'||name==='lab-lod'?'?w17b=1':''));
   if (!response.ok) throw Error(name + ' · ' + response.status);
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
@@ -7,9 +7,11 @@ async function inflate(name) {
 export async function loadCarSurfaces(gl) {
   const data = new DataView(await inflate('lab-surface'));
   return assets => {
-    let offset=0;
-    for (const asset of assets) {
-      const batches = asset?.batches || [asset?.batch];
+    for (const [teamIndex,asset] of assets.entries()) {
+      if (!asset) continue;
+      let offset=data.getUint32(teamIndex*4,true);
+      const end=data.getUint32((teamIndex+1)*4,true);
+      const batches=asset.batches || [asset.batch];
       for (const batch of batches) {
         const count=data.getUint32(offset,true), size=data.getUint32(offset+4,true);
         offset+=8;
@@ -24,8 +26,8 @@ export async function loadCarSurfaces(gl) {
         }
         offset+=2*size;
       }
+      if (offset!==end) throw Error('赛车遮蔽文件损坏');
     }
-    if (offset!==data.byteLength) throw Error('赛车遮蔽文件损坏');
   };
 }
 

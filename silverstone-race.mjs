@@ -82,6 +82,10 @@ function cockpitCamera(frame, mode = 'cockpit') {
     const longNose = frame.team === 'mclaren';
     const height = longNose ? .53 : frame.team === 'redbull' ? .48 : .425;
     mount = { forward: longNose ? 2.39 : 1.77, height, left: .22, lookDown: 18, fov: 62 };
+  } else if (frame.team === 'mercedes') {
+    mount = halo
+      ? { forward: -.18, height: 1.17, lookDown: 15, fov: 64 }
+      : { forward: .10, height: .79, lookDown: 5, fov: 72 };
   } else if (frame.team === 'mclaren') {
     mount = halo
       ? { forward: .02, height: 1.19, lookDown: 12, fov: 75 }
@@ -4942,7 +4946,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=axles1');
+ const lighting=await import('./lab-lighting.mjs?v=w17b');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=20');

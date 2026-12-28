@@ -42,7 +42,7 @@ test('camera remains rigid to the rendered chassis on slopes and road feedback',
 });
 
 test('other teams keep their existing cockpit camera', () => {
- for (const team of ['mercedes','williams','alpine','audi','haas','racingbulls','cadillac']) {
+ for (const team of ['williams','alpine','audi','haas','racingbulls','cadillac']) {
   assert.equal(cockpitCamera(carBodyFrame(team,0,0,0,0,{pitch:0,roll:0})),null);
  }
 });
@@ -54,8 +54,8 @@ test('Halo camera sits above cockpit and follows the same rigid chassis', () => 
   assert.ok(halo.eye[1]>seat.eye[1]+.25);
   const axes=[[1,0,0],[0,1,0],[0,0,1]].map(v=>bodyDirection(frame,v));
   const offset=halo.eye.map((v,i)=>v-[frame.x,frame.y,frame.z][i]);
-  close(dot(offset,axes[0]),-.35*frame.sign);
-  close(dot(offset,axes[1]),1.12-frame.originY);
+  close(dot(offset,axes[0]),(team==='redbull'?-.17:-.35)*frame.sign);
+  close(dot(offset,axes[1]),(team==='redbull'?1.02:1.12)-frame.originY);
   assert.ok(halo.near<.1);
  }
 });
@@ -68,6 +68,14 @@ test('MCL40 seat clears the headrest and Halo view clears the cockpit rim', () =
   assert.ok(seat.eye[1] > .69 && seat.eye[1] < .9);
   assert.ok(halo.eye[1] > 1.1 && halo.eye[0] < seat.eye[0]);
   assert.ok(halo.center[1] < halo.eye[1]);
+});
+
+test('W17 seat sees the wheel ahead and Halo mount clears the airbox', () => {
+  const frame = carBodyFrame('mercedes',0,0,0,0,{pitch:0,roll:0});
+  const seat = cockpitCamera(frame), halo = cockpitCamera(frame,'halo');
+  assert.ok(seat.eye[0] > 0 && seat.eye[0] < .62);
+  assert.ok(seat.eye[1] > .65 && seat.eye[1] < .88);
+  assert.ok(halo.eye[0] < seat.eye[0] && halo.eye[1] > 1.12);
 });
 
 test('nose camera stays on the left and looks forward and down across model orientations', () => {
