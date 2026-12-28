@@ -114,6 +114,8 @@ const sprayVS=`
 attribute vec4 center; // world position, camera depth radius
 attribute vec4 axes;   // two half axes in screen UVs
 attribute vec4 corner; // local coordinates, opacity, variation seed
+attribute float age01;
+varying float elapsed;
 uniform mat4 vp;
 varying vec2 local;
 varying vec4 data;
@@ -123,6 +125,7 @@ void main(){
   vec4 p=vp*vec4(center.xyz,1.);
   p.xy+=2.*p.w*(axes.xy*corner.x+axes.zw*corner.y);
   gl_Position=vec4(p.xy,0.,p.w);
+  elapsed=age01;
   projectedAxes=axes;
   local=corner.xy;
   data=vec4(p.w,center.w,corner.zw);
@@ -134,6 +137,7 @@ uniform sampler2D scene,noiseTex,uMap;
 uniform vec2 pixel;
 uniform vec3 sun,light,sunView,sunCol,skyCol;
 uniform float clock,shadows;
+varying float elapsed;
 varying vec2 local;
 varying vec4 data;
 varying vec3 origin;
@@ -149,15 +153,25 @@ void main(){
   bool smoke=data.w>=1. && data.w<2.;
   vec2 phase=vec2(data.w,fract(data.w*41.));
   vec2 q=local*.37+phase;
+  if(smoke){
+    float angle=6.283185*fract(data.w*7.13);
+    float c=cos(angle),s=sin(angle);
+    q=mat2(c,s,-s,c)*(local*.37)+phase;
+  }
   vec3 n=texture2D(noiseTex,q+vec2(.025,-.084)*clock).rgb-.5;
   float tyre=step(1.,data.w);
   vec2 p=local+mix(.25,.55,tyre)*n.gb;
   float r=dot(p,p);
   float mask=max(0.,1.-r);
-  if(smoke)mask*=1.-smoothstep(.62,1.,max(abs(local.x),abs(local.y)));
+  float fine=texture2D(noiseTex,q*2.8+n.gb*.3-vec2(.04,.11)*clock).r;
+  if(smoke){
+    mask*=1.-smoothstep(.62,1.,max(abs(local.x),abs(local.y)));
+    float field=clamp(.5+n.r+(fine-.5)*.7,0.,1.);
+    float cut=elapsed*.8;
+    mask*=smoothstep(cut,cut+.28,field);
+  }
   float thickness=sqrt(mask);
   float visible=clamp((dz+thickness)*.5,0.,thickness);
-  float fine=texture2D(noiseTex,q*2.8+n.gb*.3-vec2(.04,.11)*clock).r;
   float cloud=clamp(.75+1.16*n.r+.64*(fine-.5)+.36*n.b,.15,1.5);
   cloud=mix(cloud,cloud*smoothstep(.20,.62,fine+n.r*.37)*1.65,tyre*.75);
   float tau=mask*visible*data.z*cloud;
@@ -246,7 +260,7 @@ function cloudNoise(bytes){
   }
   return noise;
 }
-const maxPuffs=1800;
+const maxPuffs=1800,vertexStride=13;
 const corners=[-1,-1,1,-1,1,1,-1,-1,1,1,-1,1];
 export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   const target=gl.TEXTURE_2D;
@@ -284,7 +298,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   const scene=texture(),fog=texture(),fb=gl.createFramebuffer(),noise=texture(true);
   gl.texImage2D(target,0,gl.RGBA,256,256,0,gl.RGBA,gl.UNSIGNED_BYTE,cloudNoise(grain));
   gl.generateMipmap(target);
-  const data=new Float32Array(maxPuffs*6*12),lights=new Float32Array(22*4);
+  const data=new Float32Array(maxPuffs*6*vertexStride),lights=new Float32Array(22*4);
   let width,height,w,h,frame,now=0,cursor=0,bulbs=0,wake=0;
   const trails=new Map();
   const tyreTrail=[];
@@ -303,7 +317,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     return ok;
   }
 
-  function puff(x,y,z,c,s,length,wide,tall,density,seed,tilt=0){
+  function puff(x,y,z,c,s,length,wide,tall,density,seed,tilt=0,age01=0){
     if(density<.004||cursor>=data.length)return;
     const {vp,view}=frame;
     const depth=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
@@ -328,7 +342,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       data[cursor++]=x;data[cursor++]=y;data[cursor++]=z;data[cursor++]=thick;
       data[cursor++]=ax;data[cursor++]=ay;data[cursor++]=0;data[cursor++]=by;
       data[cursor++]=corners[k];data[cursor++]=corners[k+1];
-      data[cursor++]=density;data[cursor++]=seed;
+      data[cursor++]=density;data[cursor++]=seed;data[cursor++]=age01;
     }
   }
 
@@ -533,11 +547,11 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
           const seed=rand+(dust?2:1);
           puff(x,ground+.11+rise,z,Math.cos(direction+directionOffset),
             Math.sin(direction+directionOffset),length,width,height,opacity,seed,
-            -.22*Math.cos(roll)*wake);
+            -.22*Math.cos(roll)*wake,age/life);
           if(stamp%2===0&&wake>.20){
             const scatter=spread*(.47+.35*rand)*Math.cos(roll+.7);
             puff(x-s*scatter,ground+.11+rise+spread*(dust?.52:.29),z+c*scatter,
-              c,s,length*.67,width*.70,height*.64,opacity*.38,eddy+(dust?2:1));
+              c,s,length*.67,width*.70,height*.64,opacity*.38,eddy+(dust?2:1),0,age/life);
           }
         }
       }
@@ -622,8 +636,9 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     gl.uniform3f(spray.light,.85*lit,.886*lit,.92*lit);
     gl.bindBuffer(gl.ARRAY_BUFFER,spray.buffer);
     gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,cursor),gl.STREAM_DRAW);
-    bind(spray,'center',4,12,0);bind(spray,'axes',4,12,4);bind(spray,'corner',4,12,8);
-    gl.drawArrays(gl.TRIANGLES,0,cursor/12);
+    bind(spray,'center',4,vertexStride,0);bind(spray,'axes',4,vertexStride,4);bind(spray,'corner',4,vertexStride,8);
+    bind(spray,'age01',1,vertexStride,12);
+    gl.drawArrays(gl.TRIANGLES,0,cursor/vertexStride);
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.clearColor(.69,.83,.97,1);
