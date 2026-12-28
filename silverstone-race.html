@@ -357,7 +357,7 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:a
 .graphics input[type=range]{flex:1;width:70px}
 .graphics output{text-align:right;min-width:38px}
 html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{display:none}
-</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
+</style><style>.assist-controls{color:#b7d2da;padding:10px 0;border-block:1px solid #385059;font:13px system-ui}.assist-controls summary{cursor:pointer;font-weight:800;color:#79e9dd}.assist-controls label{display:flex;align-items:center;gap:7px;margin:8px 0}.assist-controls input{accent-color:#68e9cf}.assist-sliders input{flex:1;min-width:36px}.assist-sliders output{min-width:36px;text-align:right}.assist-hud{position:absolute;bottom:15px;left:12px;background:#08151de8;border-radius:8px;padding:7px;display:flex;gap:8px;pointer-events:none;color:#edf6fa;font:10px system-ui;z-index:4}.assist-hud div{display:grid;justify-items:center;gap:3px}.assist-hud i{display:flex;align-items:flex-end;width:17px;height:40px;border:1px solid #66818b;border-radius:4px;overflow:hidden}.assist-hud b{width:100%;background:#69e9bc;border-top:3px solid #bed3da;transition:height .08s}.assist-hud div:nth-child(2) b{background:#7ebfff}.assist-hud div:nth-child(3) b{background:#ffa66f}.assist-hud[hidden],.assist-sliders[hidden],html:lang(zh) :is(.assist-controls,.assist-hud) [lang=en],html:not(:lang(zh)) :is(.assist-controls,.assist-hud) [lang=zh]{display:none}</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
@@ -537,4 +537,4 @@ html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{displa
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=w17b"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=assist1"></script></body></html>
