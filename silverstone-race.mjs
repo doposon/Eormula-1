@@ -3637,7 +3637,7 @@ let brakePressure=0;
 let brakeHoldTime=0;
 let brakeStartSpeedKmh=0; // speed at the start of the current braking application
 let tireLocked=false;
-let lockedFront=0,smokingFront=0,gravelWheels=0;
+let lockedFront=0,smokingFront=0,smokingRear=0,frontSlip=0,rearSlip=0,gravelWheels=0;
 const frontSpin=[0,0];
 function wheelAngle(car,group,spin){
  if(car!==playerReceiver||selectedTrack!=='silverstone'||group<1||group>2)return spin;
@@ -3863,7 +3863,7 @@ function syncCameraChoice(){document.querySelectorAll('.camera-choice').forEach(
 function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCameraView(CAMERA_SEQUENCE[(idx+1)%CAMERA_SEQUENCE.length]);}
 
 function resetCar(){
- lockedFront=smokingFront=gravelWheels=0;frontSpin.fill(0);
+ lockedFront=smokingFront=smokingRear=frontSlip=rearSlip=gravelWheels=0;frontSpin.fill(0);
  if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
     const silverstoneGridHeading=2.19+Math.PI;
     const silverstoneGridForward=70.5; // modest forward adjustment, preserving known correct straight
@@ -4164,6 +4164,15 @@ function update(dt){
  const directionCatchup=gravelSliding?.08:(movementSurface==='KERB'?3.8:8.5)*(1-rearGrass)+(0.35+0.30*speedRatio)*rearGrass;
  const baseCatch=Math.min(1,dt*directionCatchup*tyreGripAt(2));
  travelHeading+=headingDelta*baseCatch;
+ if(silverstone){
+  frontSlip=smokingFront?brakePressure:0;
+  const rearLateralSpeed=motionSpeed*Math.sin(travelHeading-carHeading)
+    -wheelbase*.5*(carHeading-previousCarHeading)/Math.max(.001,dt);
+  const slipAngle=Math.atan2(Math.abs(rearLateralSpeed),Math.max(2,speedAbs));
+  rearSlip=clamp((slipAngle-.075)/.23,0,1);
+  smokingRear=rearSlip>.09&&carSpeed>0?
+    (surfaces[2]==='ROAD'?4:0)|(surfaces[3]==='ROAD'?8:0):0;
+ }
  assist.show(true,turnAssist,aids.edge,aids.brake&&!isBraking?Math.min(aids.brake,brakePressure):0);
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
@@ -4323,7 +4332,7 @@ function draw(now,dt){
  }
  // Reuse the track's packed depth for soft spray, including car silhouettes.
  const tyreFrame=!labMode&&gameStarted&&gpCanDrive()&&!replayView?
-  {x:carX,z:carZ,heading:carHeading,travelHeading,speed:carSpeed,smokingFront,gravelWheels}:null;
+  {x:carX,z:carZ,heading:carHeading,travelHeading,speed:carSpeed,smokingFront,smokingRear,frontSlip,rearSlip,gravelWheels}:null;
  const wetRun=sprayPass && selectedTrack==='silverstone' && labOptions?.spray &&
     labOptions.sprayDensity>0 && WEATHER[weatherKey].rain>0 && (labMode || gameStarted || replayView);
  const effects=sprayPass&&selectedTrack==='silverstone'&&(wetRun||tyreFrame||replayView);
@@ -4564,7 +4573,7 @@ function drawReplayFrame(now,dt){
 function makePlayerLapSample(t){
  const kmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const audio=gameAudioEngine?.timeline;
- return {t,throttle:!!(keys.w||keys.arrowup),brake:!!(keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
+ return {t,throttle:!!(keys.w||keys.arrowup),brake:!!(keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,smokingRear,frontSlip,rearSlip,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
 }
 function setLightCount(count){document.querySelectorAll('#startLights .light-lamp').forEach((lamp,i)=>lamp.classList.toggle('lit',i<count));}
 function formatStopwatch(ms){
@@ -5043,7 +5052,7 @@ async function prepareSilverstoneGraphics(fullGrid){
  const lighting=await import('./lab-lighting.mjs?v=w17b');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
-   const {createSpray}=await import('./lab-spray.mjs?v=20');
+   const {createSpray}=await import('./lab-spray.mjs?v=21');
    sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed);
   }catch(e){
    if(labMode)throw e;

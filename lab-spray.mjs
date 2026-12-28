@@ -300,6 +300,10 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   gl.generateMipmap(target);
   const data=new Float32Array(maxPuffs*6*vertexStride),lights=new Float32Array(22*4);
   let width,height,w,h,frame,now=0,cursor=0,bulbs=0,wake=0;
+  const depths=new Float32Array(maxPuffs);
+  const order=new Uint16Array(maxPuffs),indices=new Uint16Array(maxPuffs*6);
+  const sortedBuffer=gl.createBuffer();
+  let hasSmoke=false;
   const trails=new Map();
   const tyreTrail=[];
   function reset(){trails.clear();tyreTrail.length=0;now=0;}
@@ -338,6 +342,10 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const ax=rx*scale,ay=shear*scale,by=Math.sqrt(Math.max(.00001,yy-shear*shear))*scale;
     density*=smooth(.36,Math.max(.85,thick*1.28),depth);
     if(density<.005)return;
+    const slot=cursor/(6*vertexStride);
+    depths[slot]=depth;
+    order[slot]=slot;
+    if(seed>=1&&seed<2)hasSmoke=true;
     for(let k=0;k<12;k+=2){
       data[cursor++]=x;data[cursor++]=y;data[cursor++]=z;data[cursor++]=thick;
       data[cursor++]=ax;data[cursor++]=ay;data[cursor++]=0;data[cursor++]=by;
@@ -477,17 +485,55 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       }
     }
   }
+  function emitSmoke(px,pz,c,s,side,speed,age,stamp,i,slip,power){
+    const strength=smooth(.09,.96,slip)*power;
+    if(strength<.01)return;
+    const rand=hash(stamp+11.71*i),seed=1+rand;
+    const coreLife=.46+.08*rand,life=2+.5*rand;
+    if(age>=life)return;
+    const travel=age*speed;
+    const wake=1-Math.exp(-travel*.40);
+    const ground=roadAt(px,pz);
+    const phase=.24*px+.19*pz+1.76*i;
+    const roll=phase+age*4.6;
+    const swirl=Math.sin(roll)+.42*Math.sin(.63*phase-3.1*age);
+    const lift=Math.cos(roll)+.42*Math.cos(.63*phase-3.1*age);
+    const outward=Math.sign(side);
+    if(age<coreLife){
+      const t=age/coreLife;
+      const length=.16+Math.min(.46,travel*.30)+.15*t;
+      const back=.13+length*.75;
+      const drift=outward*(.07+.16*wake)+.10*wake*swirl;
+      const density=strength*(1-smooth(.22,1,t))*(1.70+.50*rand);
+      puff(px-c*back-s*drift,ground+.10+t*(.14+.075*lift),pz-s*back+c*drift,
+        c,s,length,.18+.24*t,.14+.18*t,density,seed,0,t);
+    }
+    // Stagger larger billows along each tyre track to limit overdraw.
+    if((stamp+i)%2)return;
+    const t=age/life;
+    const spread=.43*wake+.76*age;
+    const rise=spread*.8*(.80+.22*lift);
+    const drift=spread*(.30*outward+.46*swirl);
+    const length=.24+Math.min(.72,travel*.22)+spread*.6;
+    const back=.28+.60*wake;
+    const density=strength*(1.13+.38*rand)*smooth(.015,.13,age)*
+      (1-smooth(.38,1,t))/(1+.48*age);
+    puff(px-c*back-s*drift+age*.32,ground+.14+rise,pz-s*back+c*drift+age*.12,
+      c,s,length,.26+spread*.92,.17+spread*.78,density,1+hash(stamp*2.17+8.3*i),
+      -.19*lift*wake,t);
+  }
+
   function emitTyres(){
     const {tyreFrame,replay,wheelOffsets,rain}=frame;
     const samples=replay?replay.lap.samples:tyreTrail;
     if(replay)tyreTrail.length=0;
-    if(tyreFrame){
-      if(!samples.length&&!tyreFrame.smokingFront&&!tyreFrame.gravelWheels)return;
+    if(tyreFrame&&!replay){
+      if(!samples.length&&!tyreFrame.smokingFront&&!tyreFrame.smokingRear&&!tyreFrame.gravelWheels)return;
       const last=samples.at(-1);
       if(last&&Math.hypot(tyreFrame.x-last.x,tyreFrame.z-last.z)>12)samples.length=0;
       if(!samples.length||last.t<now*1000)samples.push({...tyreFrame,t:now*1000});
       while(samples.length>1&&samples[1].t<(now-2.5)*1000)samples.shift();
-      if(!samples[0].smokingFront&&!samples[0].gravelWheels)samples.shift();
+      if(!samples[0].smokingFront&&!samples[0].smokingRear&&!samples[0].gravelWheels)samples.shift();
     }
     if(!samples.length)return;
     let end=samples.length-1;
@@ -503,7 +549,8 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     while(start>0&&samples[start].t>(now-2.5)*1000)start--;
     for(let j=start;j<end;j++){
       const a=samples[j],b=samples[j+1];
-      if(!a.gravelWheels&&!a.smokingFront)continue;
+      const smokingWheels=(a.smokingFront||0)|(a.smokingRear||0);
+      if(!a.gravelWheels&&!smokingWheels)continue;
       const interval=b.t-a.t;
       if(interval<=0||interval>180||Math.hypot(a.x-b.x,a.z-b.z)>15)continue;
       const speed=groundSpeed(Math.abs(a.speed)*340/23);
@@ -517,41 +564,45 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
         const cos=Math.cos(angle),sin=Math.sin(angle);
         for(let i=0;i<4;i++){
           const dust=!!(a.gravelWheels&(1<<i));
-          if(!dust&&(i>1||!(a.smokingFront&(1<<i))))continue;
-          const rand=hash(stamp+11.71*i),eddy=hash(stamp*2.17+8.3*i);
-          const life=(dust?1.95:1.16)*(.75+.5*rand);
-          if(age>=life)continue;
-          const power=dust?smooth(.6,14,speed)*(.28+.72*sat(speed/45))*(1-.96*rain):
-            smooth(2,32,speed)*(1-.83*rain);
+          if(!dust&&!(smokingWheels&(1<<i)))continue;
           const [axle,side]=wheelOffsets[i];
           const px=lerp(a.x,b.x,f)+cos*axle-sin*side,pz=lerp(a.z,b.z,f)+sin*axle+cos*side;
+          if(!dust){
+            const slip=i<2?(a.frontSlip??1):(a.rearSlip??0);
+            emitSmoke(px,pz,c,s,side,speed,age,stamp,i,slip,smooth(1.5,19,speed)*(1-.83*rain));
+            continue;
+          }
+          const rand=hash(stamp+11.71*i),eddy=hash(stamp*2.17+8.3*i);
+          const life=1.95*(.75+.5*rand);
+          if(age>=life)continue;
+          const power=smooth(.6,14,speed)*(.28+.72*sat(speed/45))*(1-.96*rain);
           const wake=1-Math.exp(-age*speed*.38);
-          const spread=wake*(dust?.60:.46)+age*(dust?1.24:.78);
+          const spread=wake*.60+age*1.24;
           const wakePhase=px*.26+pz*.31+i*2.22;
-          const roll=wakePhase+age*(dust?5.1:6.8);
+          const roll=wakePhase+age*5.1;
           const curl=Math.sin(roll);
           const billow=.65+.35*Math.sin(wakePhase*.64+1.3);
           const drift=Math.sign(side)*wake*.22+(eddy-.5)*spread*.70+
-            curl*spread*(dust?.63:.54);
-          const rise=spread*(dust?.65:.39)*(.79+.33*rand+.36*Math.cos(roll));
+            curl*spread*.63;
+          const rise=spread*.65*(.79+.33*rand+.36*Math.cos(roll));
           const width=.25+spread*(.57+.36*eddy+.30*billow);
-          const height=.16+spread*(dust?1.06:.74)*(.62+.48*billow);
-          const opacity=power*(dust?1.12:1.65)*(.65+.56*billow)*
+          const height=.16+spread*1.06*(.62+.48*billow);
+          const opacity=power*1.12*(.65+.56*billow)*
             (1-smooth(.15,life,age))/(1+age*1.85);
           const length=.29+.021*speed+spread*.65;
           const behind=Math.min(.38,age*speed*.5);
-          const directionOffset=(dust?.54:.42)*curl*wake;
+          const directionOffset=.54*curl*wake;
           const x=px-s*drift+age*.42-c*behind;
           const z=pz+c*drift-s*behind;
           const ground=roadAt(px,pz);
-          const seed=rand+(dust?2:1);
+          const seed=rand+2;
           puff(x,ground+.11+rise,z,Math.cos(direction+directionOffset),
             Math.sin(direction+directionOffset),length,width,height,opacity,seed,
             -.22*Math.cos(roll)*wake,age/life);
           if(stamp%2===0&&wake>.20){
             const scatter=spread*(.47+.35*rand)*Math.cos(roll+.7);
-            puff(x-s*scatter,ground+.11+rise+spread*(dust?.52:.29),z+c*scatter,
-              c,s,length*.67,width*.70,height*.64,opacity*.38,eddy+(dust?2:1),0,age/life);
+            puff(x-s*scatter,ground+.11+rise+spread*.52,z+c*scatter,
+              c,s,length*.67,width*.70,height*.64,opacity*.38,eddy+2,0,age/life);
           }
         }
       }
@@ -559,7 +610,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   }
 
   function prepare(input){
-    frame=input;cursor=0;bulbs=0;wake=0;
+    frame=input;cursor=0;hasSmoke=false;bulbs=0;wake=0;
     const {field,options,mode,labTime,replay,dt,playerSpeed,ghostSpeed}=frame;
     if(!field){reset();return false;}
     now=labTime??(replay?replay.time/1000:now+dt);
@@ -622,9 +673,11 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     gl.uniformMatrix4fv(spray.vp,false,vp);
     gl.uniform2f(spray.pixel,1/w,1/h);
     gl.uniform3fv(spray.sun,sun);
-    const sunlight=[0,1,2].map(i=>sun[0]*view[i]+sun[1]*view[i+4]+sun[2]*view[i+8]);
-    const magnitude=Math.hypot(...sunlight)||1;
-    gl.uniform3f(spray.sunView,...sunlight.map(v=>v/magnitude));
+    const sx=sun[0]*view[0]+sun[1]*view[4]+sun[2]*view[8];
+    const sy=sun[0]*view[1]+sun[1]*view[5]+sun[2]*view[9];
+    const sz=sun[0]*view[2]+sun[1]*view[6]+sun[2]*view[10];
+    const magnitude=Math.hypot(sx,sy,sz)||1;
+    gl.uniform3f(spray.sunView,sx/magnitude,sy/magnitude,sz/magnitude);
     const evening=options.sun===2;
     const direct=(options.lighting?1:.25)*(1-.78*(frame.cloud??rain));
     gl.uniform3f(spray.sunCol,.82*direct,(evening?.71:.80)*direct,(evening?.60:.77)*direct);
@@ -638,7 +691,18 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,cursor),gl.STREAM_DRAW);
     bind(spray,'center',4,vertexStride,0);bind(spray,'axes',4,vertexStride,4);bind(spray,'corner',4,vertexStride,8);
     bind(spray,'age01',1,vertexStride,12);
-    gl.drawArrays(gl.TRIANGLES,0,cursor/vertexStride);
+    const vertices=cursor/vertexStride;
+    if(hasSmoke){
+      const puffs=order.subarray(0,vertices/6);
+      puffs.sort((a,b)=>depths[b]-depths[a]||a-b);
+      for(let i=0;i<puffs.length;i++){
+        const start=puffs[i]*6;
+        for(let k=0;k<6;k++)indices[i*6+k]=start+k;
+      }
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,sortedBuffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices.subarray(0,vertices),gl.STREAM_DRAW);
+      gl.drawElements(gl.TRIANGLES,vertices,gl.UNSIGNED_SHORT,0);
+    }else gl.drawArrays(gl.TRIANGLES,0,vertices);
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.clearColor(.69,.83,.97,1);
