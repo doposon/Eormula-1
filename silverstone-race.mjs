@@ -1,4 +1,4 @@
-import {setupAssists} from './driving-assists.mjs';
+import {setupAssists} from './driving-assists.mjs?v=2';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=axles1';
 import {graphicsSettings} from './graphics-settings.mjs';
@@ -3957,10 +3957,10 @@ function updateTyreHud(){
  tyreHealth.forEach((v,i)=>{const el=document.getElementById('tyre'+i);el.querySelector('strong').textContent=v.toFixed(1)+'%';el.querySelector('meter').value=v;});
 }
 // TYRE_WEAR_END
-function drivingAidInput(speed,kmh,manualBrake,driverSteer){
+function drivingAidInput(speed,kmh,manualBrake,driverSteer,manualSteer=!!driverSteer){
  const settings=assist.settings;
- const result={brake:0,edge:0};
- if(!settings.enabled||carSpeed<=0||speed<3||(!settings.brake&&!settings.edge))return result;
+ const result={brake:0,edge:0,steer:0};
+ if(!settings.enabled||carSpeed<=0||speed<3||!settings.strength)return result;
  const oval=selectedTrack==='oval',silver=selectedTrack==='silverstone';
  if(!oval&&!silver&&selectedTrack!=='shanghai'){
   const legal=(x,z)=>venueContactAt(selectedTrack,'road',x,z)!==null||venueContactAt(selectedTrack,'kerb',x,z)!==null;
@@ -3969,23 +3969,32 @@ function drivingAidInput(speed,kmh,manualBrake,driverSteer){
   function roadAhead(d,offset){
    return legal(carX+forward*d-side*offset,carZ+side*d+forward*offset);
   }
-  if(settings.edge){
+  if(!manualSteer&&!gravelSliding){
+   const lead=clamp(speed*.7,6,36);
+   if(!roadAhead(lead,0)){
+    for(let offset=1;offset<=14;offset+=2){
+     const turn=Number(roadAhead(lead,offset))-Number(roadAhead(lead,-offset));
+     if(turn){result.steer=turn*Math.min(settings.strength,offset/lead*2);break;}
+    }
+   }
+  }
+  if(settings.strength){
    const d=Math.min(22,speed*.48);
    const touches=(x,z,a,w)=>legal(x,z)||legal(x-w*Math.sin(a),z+w*Math.cos(a))||legal(x+w*Math.sin(a),z-w*Math.cos(a));
    if(gpOutsideLimits(touches,carX+d*forward,carZ+d*side,carHeading,frontWheelSteer)){
     for(let n=1;n<=12;n+=2){
      const direction=Number(roadAhead(d,n))-Number(roadAhead(d,-n));
-     if(direction){result.edge=clamp(driverSteer+direction*Math.min(settings.edge,n/8),-1,1)-driverSteer;break;}
+     if(direction){result.edge=clamp(driverSteer+direction*Math.min(settings.strength,n/8),-1,1)-driverSteer;break;}
     }
    }
   }
-  if(settings.brake&&!manualBrake){
+  if(settings.strength&&!manualBrake){
    for(let d=10;d<=Math.min(120,speed*2.5);d+=10){
     if(roadAhead(d,0))continue;
     for(let n=3;n<=24;n+=3){
      if(!roadAhead(d,n)&&!roadAhead(d,-n))continue;
      const safe2=45*tyreGripAt(0)*(d*d+n*n)/(2*n);
-     result.brake=clamp((speed*speed-safe2)/(2*d*12),0,settings.brake);break;
+     result.brake=clamp((speed*speed-safe2)/(2*d*12),0,settings.strength);break;
     }
     if(result.brake)break;
    }
@@ -3996,7 +4005,17 @@ function drivingAidInput(speed,kmh,manualBrake,driverSteer){
  const pose=oval?gpOvalPose:silver?silverstonePoseAt:shanghaiPoseAt;
  const here=pose(s,0);
  if(Math.cos(travelHeading-here.heading)<.45)return result;
- if(settings.brake&&!manualBrake){
+ if(!manualSteer&&!gravelSliding){
+  const lead=clamp(speed*.65,5,35);
+  const next=pose(s+lead,0);
+  const headingChange=Math.atan2(Math.sin(next.heading-here.heading),Math.cos(next.heading-here.heading));
+  const error=Math.atan2(Math.sin(next.heading-carHeading),Math.cos(next.heading-carHeading));
+  if(Math.abs(headingChange)>.025 && error*headingChange>0){
+   const lock=Math.max(.02,.42-.40*Math.pow(clamp(kmh/MAX_DASH_SPEED,0,1),.55));
+   result.steer=clamp(Math.atan(3.13*error/lead)/lock,-settings.strength,settings.strength);
+  }
+ }
+ if(settings.strength&&!manualBrake){
   const lateral=(oval?17:45)*tyreGripAt(0);
   const scale=speed/carSpeed;
   const fullDecel=(2+8*Math.pow(1-clamp(kmh/MAX_DASH_SPEED,0,1),.82))*scale*WEATHER[weatherKey].grip;
@@ -4004,17 +4023,17 @@ function drivingAidInput(speed,kmh,manualBrake,driverSteer){
   for(let d=2;d<=lead;d+=4){
    const p=pose(s+d,0),k=oval?(p.curve?1/R:0):p.curvature;
    const demand=(speed*speed-lateral/Math.max(.0001,k))/(2*d*fullDecel);
-   result.brake=Math.max(result.brake,Math.min(settings.brake,demand));
+   result.brake=Math.max(result.brake,Math.min(settings.strength,demand));
   }
  }
- if(settings.edge){
+ if(settings.strength){
   const lead=Math.min(22,speed*.48),angle=travelHeading+frontWheelSteer*lead/(2*3.13);
   const x=carX+lead*Math.cos(angle),z=carZ+lead*Math.sin(angle);
   const mid=pose(s+lead,0);
   const lane=(z-mid.z)*Math.cos(mid.heading)-(x-mid.x)*Math.sin(mid.heading);
   const outside=silver||oval?gpOutsideLimits(silver?silverstoneTyreTouchesTrack:gpOvalTyreTouchesTrack,x,z,carHeading,frontWheelSteer):Math.abs(lane)>8.7;
   if(outside){
-   const correction=-Math.sign(lane)*Math.min(settings.edge,Math.abs(lane)/10);
+   const correction=-Math.sign(lane)*Math.min(settings.strength,Math.abs(lane)/10);
    result.edge=clamp(driverSteer+correction,-1,1)-driverSteer;
   }
  }
@@ -4044,7 +4063,7 @@ function update(dt){
  previousGravelShare=gravelShare;
  const driverSteer=Number(!!right)-Number(!!left);
  const motionScale=['silverstone','spa','singapore'].includes(selectedTrack)?SILVERSTONE_MOTION_SCALE:(selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:1);
- const aids=drivingAidInput(carSpeed*motionMultiplier(currentKmh)*motionScale,currentKmh,brakeOrReverse,driverSteer);
+ const aids=drivingAidInput(carSpeed*motionMultiplier(currentKmh)*motionScale,currentKmh,brakeOrReverse,driverSteer,!!(left||right));
  const forward=throttle&&!gravelSliding&&!aids.brake;
  const reverse=brakeOrReverse&&(!gravelSliding||carSpeed>0);
  const isBraking=reverse && carSpeed>0.001;
@@ -4099,7 +4118,8 @@ function update(dt){
   carSpeed=moveToward(carSpeed,0,resistance*gravelShare*dt);
  }
  const displayedBeforeTurn=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
- const steerTarget=driverSteer+aids.edge,speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
+ const turnAssist=aids.edge?0:aids.steer;
+ const steerTarget=driverSteer+aids.edge+turnAssist,speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
  const speedMotionMultiplier=motionMultiplier(displayedBeforeTurn);
  const motionSpeed=carSpeed*speedMotionMultiplier*motionScale,speedAbs=Math.abs(motionSpeed);
  const steerResponse=12-5.0*speedRatio;
@@ -4127,11 +4147,9 @@ function update(dt){
  const tireGrip=(tireLocked?0.24:recoveryGrip)*(1-.72*frontGrass)*tyreGripAt(0); // grass has very little lateral grip
  const maxLateralAcceleration=((['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?45.0:17.0)*tireGrip; // map-specific grip calibration: keep F1-like lateral grip on full-size circuit
  const maxGripYawRate=speedAbs>0.15?maxLateralAcceleration/speedAbs:Infinity;
- const limitedYaw=Math.sign(bicycleYawRate)*Math.min(Math.abs(bicycleYawRate),maxGripYawRate);
- const stability=assist.settings.enabled&&!gravelSliding?assist.settings.steer:0;
- const yawRate=limitedYaw+stability*(bicycleYawRate-limitedYaw);
+ const yawRate=Math.sign(bicycleYawRate)*Math.min(Math.abs(bicycleYawRate),maxGripYawRate);
  actualTurnRadius=(speedAbs>0.15 && Math.abs(yawRate)>0.002)?speedAbs/Math.abs(yawRate):Infinity;
- carHeading+=yawRate*dt*(1+(1-stability)*Math.max(0,1-tyreGripAt(2))*.7*Math.min(1,speedAbs/10));
+ carHeading+=yawRate*dt*(1+Math.max(0,1-tyreGripAt(2))*.7*Math.min(1,speedAbs/10));
  if(gravelSliding){
   carHeading+=gravelYawRate*dt*Math.min(1,speedAbs/6);
   gravelYawRate*=Math.exp(-1.25*dt);
@@ -4145,9 +4163,8 @@ function update(dt){
  const movementSurface=surfaceBefore;
  const directionCatchup=gravelSliding?.08:(movementSurface==='KERB'?3.8:8.5)*(1-rearGrass)+(0.35+0.30*speedRatio)*rearGrass;
  const baseCatch=Math.min(1,dt*directionCatchup*tyreGripAt(2));
- const stableCatch=Math.min(1,dt*directionCatchup*Math.max(1,tyreGripAt(2)));
- travelHeading+=headingDelta*(baseCatch+stability*(stableCatch-baseCatch));
- assist.show(true,stability*Math.min(1,Math.abs(bicycleYawRate-limitedYaw)/Math.max(.01,Math.abs(bicycleYawRate))+Math.abs(frontWheelSteer)*Math.max(0,1-tyreGripAt(2))),aids.edge,aids.brake&&!isBraking?Math.min(aids.brake,brakePressure):0);
+ travelHeading+=headingDelta*baseCatch;
+ assist.show(true,turnAssist,aids.edge,aids.brake&&!isBraking?Math.min(aids.brake,brakePressure):0);
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
  carZ+=Math.sin(travelHeading)*motionSpeed*dt;

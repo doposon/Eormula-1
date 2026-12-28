@@ -16,13 +16,14 @@ export function setupAssists(panel) {
  document.body.append(hud);
  const settings={enabled:master.checked}, gauges={};
  function save(){try{localStorage.setItem(key,JSON.stringify(settings));}catch{}}
- for(const [id,text] of Object.entries(names)){
-  const row=document.createElement('label');
-  row.innerHTML=label(...text)+'<input type="range" min="0" max="100" step="1"><output></output>';
+ const row=document.createElement('label');
+  row.innerHTML=label('Assist strength','驾驶辅助强度')+'<input type="range" min="0" max="100" step="1"><output></output>';
   const input=row.querySelector('input'),out=row.lastElementChild;
-  input.value=Number.isFinite(saved[id])?100*saved[id]:({steer:25,edge:50,brake:50})[id];
-  function sync(){settings[id]=Number(input.value)/100;out.value=input.value+'%';}
+  const legacy=[saved.steer,saved.edge,saved.brake].filter(Number.isFinite);
+  input.value=100*(Number.isFinite(saved.strength)?saved.strength:legacy.length?Math.min(...legacy):.5);
+  function sync(){settings.strength=Number(input.value)/100;out.value=input.value+'%';}
   sync();input.oninput=()=>{sync();save();};rows.append(row);
+ for(const [id,text] of Object.entries(names)){
   const g=document.createElement('div');g.innerHTML='<i><b></b></i>'+label(...text);hud.append(g);gauges[id]=g.querySelector('b');
  }
  rows.hidden=!master.checked;
@@ -30,6 +31,6 @@ export function setupAssists(panel) {
  hud.hidden=true;
  return {settings,show(active,steer=0,edge=0,brake=0){
    hud.hidden=!settings.enabled||!active;
-   if(!hud.hidden)for(const [id,value] of Object.entries({steer,edge,brake}))gauges[id].style.height=(Math.min(settings[id],Math.abs(value))*100)+'%';
+   if(!hud.hidden)for(const [id,value] of Object.entries({steer,edge,brake}))gauges[id].style.height=(Math.min(settings.strength,Math.abs(value))*100)+'%';
  }};
 }
