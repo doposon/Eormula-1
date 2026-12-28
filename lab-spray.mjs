@@ -143,6 +143,7 @@ void main(){
   float depth=18.*a/max(.001,1.-a);
   float dz=(depth-data.x)/data.y;
   if(dz< -1.)discard;
+  bool smoke=data.w>=1. && data.w<2.;
   vec2 phase=vec2(data.w,fract(data.w*41.));
   vec2 q=local*.37+phase;
   vec3 n=texture2D(noiseTex,q+vec2(.025,-.084)*clock).rgb-.5;
@@ -150,6 +151,7 @@ void main(){
   vec2 p=local+mix(.25,.55,tyre)*n.gb;
   float r=dot(p,p);
   float mask=max(0.,1.-r);
+  if(smoke)mask*=1.-smoothstep(.62,1.,max(abs(local.x),abs(local.y)));
   float thickness=sqrt(mask);
   float visible=clamp((dz+thickness)*.5,0.,thickness);
   float fine=texture2D(noiseTex,q*2.8+n.gb*.3-vec2(.04,.11)*clock).r;
