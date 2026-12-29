@@ -11,7 +11,7 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=17';
+  frame.src='./silverstone-race.html?graphicsLab=18';
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -44,7 +44,7 @@ window.addEventListener('resize',()=>{
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
- const url=new URL('./silverstone-race.html?v=lab17',location.href);
+ const url=new URL('./silverstone-race.html?v=lab18',location.href);
  for(const key of ['spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
@@ -79,11 +79,10 @@ for(const [key,title] of Object.entries(tuning)){
  const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
  label.className='tuning';value.id=key+'Value';value.htmlFor.add(key);
  Object.assign(slider,{id:key,type:'range',min:ranges[key][0],max:ranges[key][1],step:.05,value:key==='motionBlur'?.55:1});
- let next,requested;
+ let next;
  slider.oninput=()=>{
-  requested=Number(slider.value);
-  value.textContent=Math.round(requested*100)+'%';
-  if(!next)next=requestAnimationFrame(()=>{next=0;show(api.configure({[key]:requested}));});
+  value.textContent=Math.round(Number(slider.value)*100)+'%';
+  if(!next)next=requestAnimationFrame(()=>{next=0;show(api.configure({[key]:Number(slider.value)}));});
  };
  if(key==='motionBlur')label.title='银石车载、追尾和环绕机位，车速超过 60 km/h 开始生效。0% 关闭。';
  label.append(title,value,slider);(key.startsWith('spray')?panel:controls).append(label);
@@ -151,6 +150,33 @@ $('tail').onclick=()=>{
  api.configure({fixture:'grid',camera:'orbit',orbitYaw:-.622,orbitPitch:.038,orbitDistance:3.42});
  show(api.seek(0));
 };
+// Pin the P0 settings independently of saved preferences and future default changes.
+// Clouds have no time uniform in this build. Tick zero also fixes the rain and spray clocks.
+const referenceOptions={
+ ...orbitHome,fixture:'grid',camera:'chase',speed:0,field:false,weather:'sunny',sun:1,scale:1,
+ lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true,
+ paintReflection:1.6,lightContrast:1.6,motionBlur:1,sprayDensity:1.1,spraySpread:1.2,sprayHeight:1.05,sprayLife:1.1
+};
+for(const [name,label,patch] of [
+ ['noon','晴天正午',{sun:0,field:true}],
+ ['sunset','傍晚逆光',{sun:2,camera:'orbit',orbitYaw:1.02,orbitPitch:.034,orbitDistance:6.9}],
+ ['overcast','阴天',{fixture:'corner',weather:'cloudy'}],
+ ['rain','大雨',{fixture:'corner',weather:'heavy',speed:235,camera:'orbit',orbitYaw:2.36,orbitPitch:.25,orbitDistance:5.45}]
+]){
+ const button=document.createElement('button');
+ button.dataset.reference=name;
+ button.textContent=label;
+ button.onclick=()=>{
+  pending=null;pause();pointers.clear();
+  $('mix').value=0;$('overlay').hidden=true;
+  const options={...referenceOptions,...patch};
+  for(const key of ['fixture','camera','speed','weather','sun','scale'])$(key).value=options[key];
+  for(const control of controls.querySelectorAll('input[type=checkbox]'))control.checked=options[control.id];
+  if(api.metrics().tick!==0)api.seek(0);
+  show(api.configure(options));
+ };
+ $('references').append(button);
+}
 viewport.addEventListener('dblclick',resetOrbit);
 viewport.addEventListener('pointerdown',e=>{
  if(!viewport.classList.contains('orbit')||e.button!==0||pointers.size>=2)return;
