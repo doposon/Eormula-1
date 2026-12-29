@@ -25,7 +25,7 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
      const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);configureCarTexture(bitmap);
      bitmap.close();textureCache.set(imageIndex,tex);return tex;
    }
-   const batches=[],wheelCenters=[[0,0,0]],wheelAxes=[[0,0,1]],groups={Front_Left:1,Front_Right:2,Rear_Left:3,Rear_Right:4,WHEEL_FL:1,WHEEL_FR:2,WHEEL_RL:3,WHEEL_RR:4,STEERING_WHEEL:5};
+   const smokeTyres=[],batches=[],wheelCenters=[[0,0,0]],wheelAxes=[[0,0,1]],groups={Front_Left:1,Front_Right:2,Rear_Left:3,Rear_Right:4,WHEEL_FL:1,WHEEL_FR:2,WHEEL_RL:3,WHEEL_RR:4,STEERING_WHEEL:5};
    function transformed(node,values,normal=false){
     const out=new Float32Array(values.length),q=node.rotation||[0,0,0,1],scale=node.scale||[1,1,1],t=node.translation||[0,0,0];
     for(let i=0;i<values.length;i+=3){const x=values[i]*(normal?1/scale[0]:scale[0]),y=values[i+1]*(normal?1/scale[1]:scale[1]),z=values[i+2]*(normal?1/scale[2]:scale[2]);
@@ -40,7 +40,16 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
     for(const pr of doc.meshes[node.mesh].primitives){
      const ids=accessorData(pr.indices,'u32');
      const tex=await loadTextureForMaterial(pr.material);
-      const material=doc.materials[pr.material]||{};const batch={name:team==='ferrari'?doc.meshes[node.mesh].name:material.name,materialName:material.name,group,alphaMode:material.alphaMode||'OPAQUE',alphaCutoff:material.alphaCutoff==null?0.5:material.alphaCutoff,baseColorFactor:(material.pbrMetallicRoughness&&material.pbrMetallicRoughness.baseColorFactor)||[1,1,1,1],count:ids.length,ib:buffer(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buffer(gl.ARRAY_BUFFER,transformed(node,accessorData(pr.attributes.POSITION,'f32'))),nb:buffer(gl.ARRAY_BUFFER,transformed(node,accessorData(pr.attributes.NORMAL,'f32'),true)),uvb:buffer(gl.ARRAY_BUFFER,accessorData(pr.attributes.TEXCOORD_0,'f32')),tex};
+     const positions=transformed(node,accessorData(pr.attributes.POSITION,'f32'));
+     if(group===1||group===2){
+       const [axle,,side]=wheelCenters[group],sign=team==='redbull'||team==='mclaren'?1:-1;
+       const tyre=smokeTyres[group-1]??={axle:axle*sign,side:side*sign,radius:0,halfWidth:0};
+       for(let k=0;k<positions.length;k+=3){
+         tyre.radius=Math.max(tyre.radius,Math.abs(positions[k]-axle));
+         tyre.halfWidth=Math.max(tyre.halfWidth,Math.abs(positions[k+2]-side));
+       }
+     }
+      const material=doc.materials[pr.material]||{};const batch={name:team==='ferrari'?doc.meshes[node.mesh].name:material.name,materialName:material.name,group,alphaMode:material.alphaMode||'OPAQUE',alphaCutoff:material.alphaCutoff==null?0.5:material.alphaCutoff,baseColorFactor:(material.pbrMetallicRoughness&&material.pbrMetallicRoughness.baseColorFactor)||[1,1,1,1],count:ids.length,ib:buffer(gl.ELEMENT_ARRAY_BUFFER,ids),pb:buffer(gl.ARRAY_BUFFER,positions),nb:buffer(gl.ARRAY_BUFFER,transformed(node,accessorData(pr.attributes.NORMAL,'f32'),true)),uvb:buffer(gl.ARRAY_BUFFER,accessorData(pr.attributes.TEXCOORD_0,'f32')),tex};
      batches.push(batch);
    }
    }
@@ -54,5 +63,5 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
      wheelAxes[1]=[0,y,z];
      wheelAxes[2]=[0,-y,z];
    }
-   return {batches,wheelCenters,wheelAxes,mounts,team,modelName};
+   return {batches,smokeTyres,wheelCenters,wheelAxes,mounts,team,modelName};
 }
