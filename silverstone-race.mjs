@@ -1,3 +1,4 @@
+import {createRaceMinimap} from './race-minimap.mjs?v=1';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
@@ -218,6 +219,7 @@ const i18n = (() => {
     'OPTIONS': '设置',
     'CHOOSE YOUR TRACK': '选择赛道',
     'CHOOSE A TEAM': '选择车队',
+    'Track minimap': '赛道小地图',
     'Car preview. Drag or use the arrow keys to rotate.': '车辆预览。拖动或使用方向键旋转。',
     'LAP LENGTH': '单圈长度',
     'RACE': '开始比赛',
@@ -896,15 +898,11 @@ const QUICK_FLYING_LAP = Object.freeze({
  trafficCount: 6,
  trafficSpeedKmh: 72,
  ovalBaselineMs: 23_100,
- silverstoneBaselineMs: circuit.lapMs,
  silverstoneMinimumLapDistance: 4700,
  silverstoneFlyingDistanceRatio: .75,
  silverstoneMinimumCells: 20,
  silverstoneCellSize: 100,
  offTrackGraceMs: 800,
- aiJitterMs: 350,
- earlySkipLaps: 2,
- trackEvolutionMs: 140,
  idleRpm: 4500,
  runningRpm: 7000,
  shiftRpm: 12_000,
@@ -916,8 +914,8 @@ const GP_TEAM_DRIVERS = {
  audi:['N. Hulkenberg','G. Bortoleto'], cadillac:['S. Perez','V. Bottas']
 };
 const GP_TEAM_TIME_OFFSETS = {
- mclaren:0, redbull:100, ferrari:180, mercedes:150, astonmartin:720, alpine:980,
- williams:570, haas:840, racingbulls:760, audi:1040, cadillac:1250,
+ mclaren:0, redbull:100, ferrari:180, mercedes:150, astonmartin:940, alpine:1580,
+ williams:810, haas:1360, racingbulls:1220, audi:2220, cadillac:2860,
 };
 let grandPrixMode = 'practice';
 let grandPrix = null;
@@ -1090,31 +1088,29 @@ function qflObserveLap(lap, previousProgress, progress, pose, forward, onTrack, 
  return firstCompletedOutLap ? 'flying' : 'completed';
 }
 
-function gpSetPace(drivers, random = Math.random) {
+function gpSetPace(drivers, random = Math.random, silverstone = selectedTrack==='silverstone') {
  const wet = Math.sqrt(WEATHER[weatherKey].grip);
+ const session=(random()-.5)*.48;
+ const teamForm=Object.fromEntries(Object.keys(GP_TEAM_DRIVERS).map(team=>[team,(random()-.5)*380]));
  for (const car of drivers) {
   if (car.player) continue;
-  const offset = GP_TEAM_TIME_OFFSETS[car.team] + (car.slot*107)%301 - 150;
-  const targetSeconds = 83.7 + offset/520 + (random()-.5)*.45;
-  car.basePace = 1.280 - offset/30000;
-  car.pace = car.basePace + .012;
-  car.qualifyingMs = Math.round(targetSeconds*1000/wet);
+  const tier=GP_TEAM_TIME_OFFSETS[car.team];
+  const lapForm=(random()+random()-1)*(tier<200?480:620);
+  const missedTime=tier>=800&&random()<.19?180+random()*620:0;
+  const offset=tier+teamForm[car.team]+lapForm+missedTime;
+  const baseline=silverstone?83700:QUICK_FLYING_LAP.ovalBaselineMs;
+  const displayOffset=offset*(silverstone?1:.57);
+  car.qualifyingMs=Math.round((baseline+session*1000+displayOffset)/wet);
+  if(silverstone){
+   car.basePace=1.280-(tier*.43+teamForm[car.team]*.40+lapForm*.22)/30000;
+   car.pace=car.basePace+.012;
+  }
  }
 }
 
-function qflClassify(drivers, lap, random = Math.random) {
- const config = QUICK_FLYING_LAP;
- const early = lap.history.length < config.earlySkipLaps;
- const times = drivers.map(car => {
-  if (car.player) return {car,best:lap.best,bestAt:lap.bestAt};
-  if (car.qualifyingMs) return {car,best:car.qualifyingMs,bestAt:Infinity};
-  const teamOffset = GP_TEAM_TIME_OFFSETS[car.team];
-  const driverOffset = ((car.slot * 107) % 301) - 150;
-  const jitter = (random() * 2 - 1) * config.aiJitterMs;
-  const evolution = early && teamOffset <= 180 ? config.trackEvolutionMs : 0;
-  const baseline=selectedTrack==='silverstone'?config.silverstoneBaselineMs:config.ovalBaselineMs;
-  return {car,best:Math.max(1,Math.round(baseline + teamOffset + driverOffset + jitter - evolution)),bestAt:Infinity};
- });
+function qflClassify(drivers, lap) {
+ const times=drivers.map(car=>({car,best:car.player?lap.best:car.qualifyingMs??null,
+  bestAt:car.player?lap.bestAt:Infinity}));
  return times.sort((a,b) => (a.best ?? Infinity) - (b.best ?? Infinity) || a.bestAt - b.bestAt || a.car.slot - b.car.slot)
   .map((row,index) => ({...row,position:index + 1}));
 }
@@ -1225,8 +1221,8 @@ function gpStartQualifying() {
  const state = grandPrix;
  state.phase = 'qualifying';
  state.quickLap = {history:[],best:null,bestAt:Infinity};
+ gpSetPace(state.drivers,labMode?()=>.5:Math.random,!!state.silverstone);
  if (state.silverstone) {
-  gpSetPace(state.drivers, labMode ? () => .5 : Math.random);
   qflStartSilverstoneTraffic(state);
  } else state.field = qflMakeTraffic(state.drivers);
  gpPrepareSession();
@@ -4418,7 +4414,26 @@ function drawStudio(stage,aspect){
  activeCarSuspension=null;activeCarCameraPosition=eye;
  if(b)drawSingleCarAt(vp,asset,-mid*sign,-b.min[1]*scale,0,sign<0?Math.PI:0,0,0,playerReceiver,scale);
 }
+const updateRaceMinimap=createRaceMinimap(gpElement('raceMinimap'));
+function minimapGeometry(track){
+ if(track==='oval')return {line:Array.from({length:160},(_,i)=>{
+  const {x,z}=gpOvalPose(i*TOTAL/160,0);return [x,z];
+ })};
+ if(track==='silverstone')return {line:circuit.center};
+ if(track==='shanghai')return {line:Array.from({length:SHANGHAI_SAMPLE_COUNT},(_,i)=>{
+  const index=i*SHANGHAI_ROUTE_STRIDE;return [SHANGHAI_ROUTE[index],SHANGHAI_ROUTE[index+1]];
+ })};
+ return {triangles:venueContacts[track]?.road?.triangles??[]};
+}
 function draw(now,dt){
+ if(!labMode){
+  const active=(gameStarted||countdownActive||replayView)&&pausePage!=='settings'&&
+   (replayView||!gamePaused||!gpElement('grandPrixRacePanel').classList.contains('hidden'));
+  const player=active?{x:carX,z:carZ,team:selectedPlayerTeam}:null;
+  const field=replayView?replayView.field:grandPrix?.field;
+  const ghost=!grandPrix&&!replayView&&npcGhostActive?{x:npcX,z:npcZ,team:selectedNpcTeam}:null;
+  updateRaceMinimap(selectedTrack,minimapGeometry,player,field,ghost);
+ }
  gl.useProgram(prog);
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
@@ -5050,6 +5065,7 @@ function loop(t){
  if(!gameStarted&&!countdownActive){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
+   gpElement('raceMinimap').hidden=true;
    const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){

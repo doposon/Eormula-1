@@ -340,9 +340,19 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
 #story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
 #modeScreen .menu-hit:hover{transform:none;background:transparent}
 
+#raceMinimap{position:fixed;left:16px;bottom:62px;z-index:5;width:clamp(116px,16vw,208px);max-height:25vh;aspect-ratio:4/3;object-fit:contain;border-radius:10px;background:#07141eaf;pointer-events:none}
+#raceMinimap[hidden],body:has(#settingsPanel:not([hidden])) #raceMinimap,body:has(#gameInfo:not(.help-collapsed)) #raceMinimap{display:none}
+body:has(#grandPrixRacePanel:not(.hidden)) #raceMinimap{left:auto;right:12px;bottom:108px}
+@media(max-width:760px){
+ #raceMinimap{left:8px;bottom:122px;width:clamp(96px,22vw,150px);max-height:20vh}
+ body:has(#grandPrixRacePanel:not(.hidden)) #raceMinimap{bottom:100px}
+}
+body.touch-mode #raceMinimap,body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #raceMinimap{bottom:calc(var(--tc)*1.05 + 27px);left:12px;width:clamp(88px,16vw,140px);max-height:22vh}
+body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #raceMinimap{left:auto;right:12px;bottom:calc(var(--tc)*1.8 + 24px)}
 </style><link rel="stylesheet" href="./race-options.css?v=1"><link rel="stylesheet" href="./race-selection.css?v=4"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
+<canvas id="raceMinimap" width="240" height="180" role="img" aria-label="Track minimap" hidden></canvas>
 <div id="speedFx" aria-hidden="true"></div>
 <div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline" hidden>DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button></div></div>
 <div id="settingsPanel" class="settings-panel" role="dialog" aria-labelledby="settingsTitle" hidden>
@@ -635,4 +645,4 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=racefit1"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=qualimap1"></script></body></html>
