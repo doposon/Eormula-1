@@ -217,6 +217,7 @@ const i18n = (() => {
     'OPTIONS': '设置',
     'CHOOSE YOUR TRACK': '选择赛道',
     'CHOOSE A TEAM': '选择车队',
+    'Car preview. Drag or use the arrow keys to rotate.': '车辆预览。拖动或使用方向键旋转。',
     'LAP LENGTH': '单圈长度',
     'RACE': '开始比赛',
     '← BACK': '← 返回',
@@ -4375,7 +4376,8 @@ function drawStudio(stage,aspect){
  const sign=selectedPlayerTeam==='redbull'||selectedPlayerTeam==='mclaren'?1:-1;
  const width=b?(b.max[2]-b.min[2])*scale*.5:1;
  const radius=Math.max(length*1.7,length*1.72/aspect,length*.70/Math.max(.2,stage.height/innerHeight));
- const eye=[radius*.39,radius*.33,radius*.86];
+ const horizontal=radius*Math.cos(studioPitch);
+ const eye=[horizontal*Math.sin(studioYaw),.58+radius*Math.sin(studioPitch),horizontal*Math.cos(studioYaw)];
  const projection=perspective(42*rad,aspect,.1,180);
  projection[9]=(stage.top+stage.bottom)/innerHeight-1;
  const vp=multiply(projection,lookAt(eye,[0,.58,0],[0,1,0]));
@@ -4398,7 +4400,7 @@ function draw(now,dt){
  gl.useProgram(prog);
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
-  drawStudio(gpElement('teamScreen').querySelector('.car-stage').getBoundingClientRect(),w/h);
+  drawStudio(studioStage.getBoundingClientRect(),w/h);
   requestAnimationFrame(loop);
   return;
  }
@@ -5026,7 +5028,7 @@ function loop(t){
  if(!gameStarted&&!countdownActive){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
-   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5151,6 +5153,34 @@ const teamStrip=teamScreen.querySelector('.team-strip');
 const teamSelect=gpElement('playerTeamSelect');
 const confirmTeam=gpElement('confirmTeamSelection');
 const teamStatus=gpElement('teamLoadStatus');
+const studioStage=teamScreen.querySelector('.car-stage');
+let studioYaw=Math.atan2(.39,.86),studioPitch=.27;
+let studioDrag=null;
+
+function rotateStudio(dx,dy){
+ studioYaw=(studioYaw-dx)%(2*Math.PI);
+ studioPitch=clamp(studioPitch+dy,.03,Math.PI/2-.04);
+}
+studioStage.addEventListener('pointerdown',event=>{
+ if(studioDrag||event.button!==0)return;
+ studioDrag={id:event.pointerId,x:event.clientX,y:event.clientY};
+ studioStage.setPointerCapture(event.pointerId);
+});
+studioStage.addEventListener('pointermove',event=>{
+ if(studioDrag?.id!==event.pointerId)return;
+ rotateStudio((event.clientX-studioDrag.x)*.008,(event.clientY-studioDrag.y)*.008);
+ studioDrag.x=event.clientX;studioDrag.y=event.clientY;
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture']){
+ studioStage.addEventListener(type,event=>{
+  if(studioDrag?.id===event.pointerId)studioDrag=null;
+ });
+}
+studioStage.addEventListener('keydown',event=>{
+ const direction={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,.09],ArrowDown:[0,-.09]}[event.key];
+ if(!direction)return;
+ event.preventDefault();event.stopPropagation();rotateStudio(...direction);
+});
 let teamPreviewRequest=0,teamPreviewAsset=null;
 
 function setTeamStripBusy(busy){
