@@ -192,7 +192,7 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
   };
 }
 
-export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg) {
+export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg, carScale=()=>1) {
   const [bytes,colors]=await Promise.all([
     inflate('lab-casters'),
     inflate('lab-mirror-colors').catch(()=>null)
@@ -385,7 +385,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       const prev=cache[tile];
       const update=!prev||prev.mesh!==mesh||prev.dx!==dx||prev.dz!==dz;
       if(update)dirty=true;
-      const job={x,z,h,c,s,dx,dz,mesh,model,scale,col:tile%7,row:Math.floor(tile/7),tile,update};
+      const job={x,z,h,c,s,worldScale:carScale(car.team),dx,dz,mesh,model,scale,col:tile%7,row:Math.floor(tile/7),tile,update};
       jobs.push(job);
       if(mesh===model.levels[0])receivers.set(car,job);
     }
@@ -424,13 +424,13 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     gl.activeTexture(gl.TEXTURE0);
     if(!ground)return;
     let i=0;
-    for(const {x,z,h,c,s,dx,dz,model,scale,col,row} of jobs){
+    for(const {x,z,h,c,s,dx,dz,model,scale,col,row,worldScale} of jobs){
       let pt=0;
       for(let j=0;j<=3;j++)for(let k=0;k<=4;k++){
         const u=(k-2)*1.88+dx*.5,v=(j-1.5)*1.83+dz*.5;
-        const X=x+c*u-s*v,Z=z+s*u+c*v,Y=roadAt(X,Z);
-        const a=Math.max(.02,Math.min(.98,.5+(u+dx*(Y-h-.5))/8));
-        const b=Math.max(.025,Math.min(.975,.5+(v+dz*(Y-h-.5))/6));
+        const X=x+(c*u-s*v)*worldScale,Z=z+(s*u+c*v)*worldScale,Y=roadAt(X,Z);
+        const a=Math.max(.02,Math.min(.98,.5+(u+dx*((Y-h)/worldScale-.5))/8));
+        const b=Math.max(.025,Math.min(.975,.5+(v+dz*((Y-h)/worldScale-.5))/6));
         const aoX=.5+u/6.4;
         const aoY=.5+v/3.2;
         const vtx=points[pt++];
@@ -463,5 +463,5 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     gl.disable(gl.BLEND);gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
     gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
   }
-  return {draw,bind,bottom:team=>models.get(team).bottom,mirrorMesh:team=>models.get(team)?.levels[1]};
+  return {draw,bind,bottom:team=>models.get(team).bottom,mirrorMesh:team=>models.get(team)?.levels[1],scale:carScale};
 }

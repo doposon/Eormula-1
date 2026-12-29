@@ -91,12 +91,13 @@ export function makeMirror(gl, shader) {
       uniform mat4 uVP;
       uniform vec3 uCenter;
       uniform vec2 uHeading;
+      uniform float uScale;
       uniform vec3 uNormal;
       varying mediump vec3 tint;
       void main(){
         vec3 p=aPoint/8192.;
         vec2 d=vec2(dot(p.xz,vec2(uHeading.x,-uHeading.y)),dot(p.xz,uHeading.yx));
-        vec3 offset=vec3(d.x,p.y,d.y);
+        vec3 offset=vec3(d.x,p.y,d.y)*uScale;
         vec3 reflected=uCenter+offset-2.*dot(offset,uNormal)*uNormal;
         gl_Position=uVP*vec4(reflected,1.);
         tint=aColor*(.38+.37*smoothstep(.02,.7,p.y))+.025;
@@ -110,7 +111,7 @@ export function makeMirror(gl, shader) {
     if(!gl.getProgramParameter(car,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(car));
     const point=gl.getAttribLocation(car,'aPoint'),color=gl.getAttribLocation(car,'aColor');
     const loc=name=>gl.getUniformLocation(car,name);
-    const carVP=loc('uVP'),center=loc('uCenter'),heading=loc('uHeading'),normal=loc('uNormal'),fade=loc('uFade');
+    const carVP=loc('uVP'),center=loc('uCenter'),heading=loc('uHeading'),normal=loc('uNormal'),fade=loc('uFade'),carScale=loc('uScale');
     function drawCars(vp,eye,field,showField,shapes,contact,visible){
       gl.useProgram(car);
       gl.uniformMatrix4fv(carVP,false,vp);
@@ -121,6 +122,7 @@ export function makeMirror(gl, shader) {
         const distance=Math.hypot(x-eye[0],z-eye[2]);
         if(distance>=45)continue;
         const mesh=shapes.mirrorMesh(entry.team);
+        gl.uniform1f(carScale,shapes.scale(entry.team));
         const hit=contact(x,z);
         if(!mesh||!hit||!visible(vp,[x,hit.height-.5,z,3.1]))continue;
         const {height,gradX,gradZ}=hit;

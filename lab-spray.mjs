@@ -489,24 +489,24 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   const defaultFrontTyres=[-.67,.67].map(side=>({axle:1.30,side,radius:.34,halfWidth:.15}));
 
   function frontSmoke(a,b,at,i,age,span,step,source){
-    const tyre=(frame.smokeTyres??defaultFrontTyres)[i];
+    const tyre=(frame.smokeTyres??defaultFrontTyres)[i],scale=frame.smokeScale??1;
     const speed=groundSpeed(Math.abs(lerp(a.speed,b.speed,at))*340/23);
     const strength=smooth(.09,.96,a.frontSlip??1)*smooth(1.5,19,speed)*(1-.83*frame.rain);
     if(strength<.01)return;
     const angle=a.heading+at*Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading));
     const c=Math.cos(angle),s=Math.sin(angle);
-    const px=lerp(a.x,b.x,at)+c*tyre.axle-s*tyre.side;
-    const pz=lerp(a.z,b.z,at)+s*tyre.axle+c*tyre.side;
+    const px=lerp(a.x,b.x,at)+(c*tyre.axle-s*tyre.side)*scale;
+    const pz=lerp(a.z,b.z,at)+(s*tyre.axle+c*tyre.side)*scale;
     const steer=angle+lerp(a.frontWheelSteer||0,b.frontWheelSteer||0,at);
     const wc=Math.cos(steer),ws=Math.sin(steer);
-    const ground=roadAt(px,pz),r=tyre.radius,side=Math.sign(tyre.side);
+    const ground=roadAt(px,pz),r=tyre.radius*scale,halfWidth=tyre.halfWidth*scale,side=Math.sign(tyre.side);
     // Three overlapping lobes hug the rear semicircle of the locked tyre.
     if(source){
       for(const h of [.20,1,1.82]){
         const back=r*Math.sqrt(1-(h-1)**2);
-        const out=side*tyre.halfWidth*.56;
+        const out=side*halfWidth*.56;
         puff(px-wc*back-ws*out,ground+r*h,pz-ws*back+wc*out,wc,ws,
-          r*(h===1?.95:.65),tyre.halfWidth*.94,r*.60,
+          r*(h===1?.95:.65),halfWidth*.94,r*.60,
           strength*(h>1?.68:1.05),1.12+.24*i+h*.08);
       }
       return;
@@ -519,7 +519,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const curl=Math.sin(phase+2.3*age)+.48*Math.sin(.53*phase-3.7*age);
     const eddy=Math.cos(.83*phase+2.6*age)+.44*Math.cos(1.93*phase-1.7*age);
     const spread=.38*mix+.78*age;
-    const drift=side*tyre.halfWidth*.55+spread*(side*.24+.37*curl);
+    const drift=side*halfWidth*.55+spread*(side*.24+.37*curl);
     const back=.82*r;
     const y=ground+r*(.91+.12*eddy)+spread*(.59+.20*eddy);
     const x=px-wc*back-dz*drift+.24*age,z=pz-ws*back+dx*drift+.08*age;
@@ -528,7 +528,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const density=strength*(1-smooth(.32,1,t))*Math.min(1.4,span/length*2)/
       (1+.48*age);
     const seed=1.49+.22*Math.sin(phase*.42+i)+.16*Math.sin(.82*phase+.18*step);
-    puff(x,y,z,dx,dz,length,tyre.halfWidth*1.20+spread*(.88+.12*curl),
+    puff(x,y,z,dx,dz,length,halfWidth*1.20+spread*(.88+.12*curl),
       r*.90+spread*(.65+.12*eddy),density*(1.06+.24*curl),seed,-.12*eddy*mix,t);
   }
 
