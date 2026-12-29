@@ -43,25 +43,22 @@ const test = (name, fn) => tests.push([name, fn]);
 test('starts in English and keeps the original text', async () => {
   i18n.init();
   assert.equal(i18n.language, 'en');
-  assert.equal(text('#practiceMode strong'), 'PRACTICE');
+  assert.equal($('#practiceMode').getAttribute('aria-label'), 'Practice');
   assert.equal(document.documentElement.lang, 'en');
 });
 
-test('the start screen has the language switch under the footer', () => {
-  const panel = $('#modeScreen .mode-panel');
-  const children = [...panel.children];
-  assert.ok(children.indexOf($('#modeScreen .lang-switch')) > children.indexOf($('#modeScreen .mode-footer')));
-  assert.equal(document.querySelectorAll('.lang-switch [data-lang]').length, 4);
+test('the menu artwork and settings each have a language switch', () => {
+  assert.equal(document.querySelectorAll('#modeScreen .menu-art [data-lang]').length, 2);
+  assert.equal(document.querySelectorAll('#settingsPanel .lang-switch [data-lang]').length, 2);
 });
 
 test('clicking 中文 translates the start screen', async () => {
   $('#modeScreen [data-lang="zh"]').click();
   assert.equal(i18n.language, 'zh');
   assert.equal(document.documentElement.lang, 'zh-CN');
-  assert.equal(text('#practiceMode strong'), '练习赛');
-  assert.equal(text('#grandPrixMode strong'), '大奖赛');
-  assert.match(text('#modeTitle'), /选择你的\s*比赛模式/);
-  assert.equal(text('#modeScreen [data-lang="zh"]'), '中文');
+  assert.equal($('#practiceMode').getAttribute('aria-label'), 'Practice');
+  assert.equal($('#grandPrixMode').getAttribute('aria-label'), 'Grand Prix');
+  assert.equal($('#menuChinese').getAttribute('aria-label'), '中文');
   assert.equal($('#modeScreen [data-lang="zh"]').getAttribute('aria-pressed'), 'true');
   assert.equal(localStorage.getItem('formulaLanguage'), 'zh');
   assert.match(document.title, /方程式赛车/);
@@ -84,8 +81,6 @@ test('text the game writes later is translated', async () => {
     ['#lockupAlert', 'LOCK-UP', '抱死'],
     ['#weatherStatus', 'LIGHT RAIN · ROAD GRIP 82%', '小雨 · 路面抓地力 82%'],
     ['#sunAngleButton', 'SUN: EVENING', '光照：傍晚'],
-    ['#ferrariUvToggle', 'FERRARI UV: FLIP U+V', '法拉利 UV：翻转 U+V'],
-    ['#renderQuality', 'RES: AUTO (75%)', '分辨率：自动 (75%)'],
     ['#tyreMode', 'INTERMEDIATE · I · WEAR OFF', '半雨胎 · I · 磨损关闭'],
     ['#teamLoadStatus', 'LOADING McLAREN + RED BULL…', '正在加载 迈凯伦 + 红牛…'],
     ['#teamLoadStatus', 'CARS READY · START LIGHTS NEXT', '赛车已就绪 · 接下来是起步灯'],
@@ -141,8 +136,7 @@ test('switching back restores every English original', async () => {
   $('#modeScreen [data-lang="en"]').click();
   assert.equal(i18n.language, 'en');
   assert.equal(document.documentElement.lang, 'en');
-  assert.equal(text('#practiceMode strong'), 'PRACTICE');
-  assert.match(text('#modeTitle'), /CHOOSE YOUR\s*RACE MODE/);
+  assert.equal($('#practiceMode').getAttribute('aria-label'), 'Practice');
   assert.equal($('#modeScreen [data-lang="en"]').getAttribute('aria-pressed'), 'true');
   assert.equal(document.title, 'Formula Racing 2.17.6 · Cockpit Camera');
   assert.equal($('#tyreHud').getAttribute('hidden'), '');
@@ -159,7 +153,9 @@ test('English mode no longer rewrites text', async () => {
 
 test('settings-panel switch works and the choice is remembered', async () => {
   $('#settingsPanel [data-lang="zh"]').click();
-  assert.equal(text('#settingsPanel .settings-head strong'), '游戏设置');
+  assert.equal(text('#settingsTitle'), '设置');
+  assert.equal(text('#settings-tab-display'), '显示');
+  assert.equal(text('#settingsContinue'), '继续');
   assert.equal($('#modeScreen [data-lang="zh"]').getAttribute('aria-pressed'), 'true');
   assert.equal(localStorage.getItem('formulaLanguage'), 'zh');
 });

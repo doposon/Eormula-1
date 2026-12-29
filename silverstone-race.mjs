@@ -1,7 +1,7 @@
-import {setupAssists} from './driving-assists.mjs?v=2';
+import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=smoke22';
-import {graphicsSettings} from './graphics-settings.mjs';
+import {graphicsSettings} from './graphics-settings.mjs?v=options1';
 import {createRain} from './lab-rain.mjs?v=13';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
 
@@ -194,6 +194,40 @@ const i18n = (() => {
     'Game settings': '游戏设置',
     'GAME SETTINGS': '游戏设置',
     'Close settings': '关闭设置',
+    "REPLAY MATCH": "比赛回放",
+    "Choose your team and the best-lap ghost team.": "选择你的车队和最快圈幽灵车的车队。",
+    "Choose your team. You take one seat and an AI teammate takes the other.": "选择车队。你和 AI 队友各占一个车位。",
+    "Race Laps": "比赛圈数",
+    "FORMULA RACING · GRAND PRIX": "方程式赛车 · 大奖赛",
+    "Start at P7 at 100 km/h. Complete a full out lap before your flying-lap timer begins.": "以 100 km/h 从第 7 位出发。完成一整圈出场圈后开始计时。",
+    "Quick flying lap qualifying followed by the existing Grand Prix race.": "完成快速飞驰圈排位赛后进入大奖赛。",
+    "CHOOSE TEAM": "选择车队",
+    "R · RESET RUN AND KEEP BEST LAP · K / SKIP · SHOW GRID": "R · 重置并保留最快圈 · K / 跳过 · 查看发车位",
+    "← BACK TO RACE MODE": "← 返回赛事模式",
+    "SKIP": "跳过",
+    "QUICK QUALIFYING": "快速排位",
+    "OUT LAP": "出场圈",
+    "PERSONAL BEST": "个人最快",
+    "VALID LAPS": "有效圈",
+    "FORMULA RACING": "方程式赛车",
+    "RETIRE FROM RACE": "退出比赛",
+    "← MAIN MENU": "← 主菜单",
+    "CONTINUE →": "继续 →",
+    "Formula Racing": "方程式赛车",
+    'OPTIONS': '设置',
+    'Options': '设置',
+    'GAMEPLAY': '游戏',
+    'CONTROLS': '操控',
+    'RACE': '赛事',
+    'DISPLAY': '显示',
+    'CONTINUE': '继续',
+    'SUN ANGLE': '太阳角度',
+    'POSITION': '车辆位置',
+    'RENDER RESOLUTION': '渲染分辨率',
+    'Render resolution': '渲染分辨率',
+    'LOW': '低',
+    'MID': '中',
+    'HIGH': '高',
     'CAMERA VIEWS': '镜头视角',
     'V: Chase → Cockpit → Halo → Front wing → Rear': 'V 键：追尾 → 座舱 → 光环 → 前翼 → 车尾',
     'CHASE': '追尾',
@@ -1575,8 +1609,8 @@ function gpStep(dt, frameMs) {
 let labOptions, labLight, carShadows, labMirror, drawMirror, blurTrack;
 let distantCars = new Map();
 const playerReceiver={player:true},ghostReceiver={player:false};
-const assist=setupAssists(gpElement('settingsPanel'));
-const preferences=graphicsSettings(gpElement('settingsPanel'));
+const assist=setupAssists(gpElement('settingsAssistsSlot'));
+const preferences=graphicsSettings(gpElement('settingsVideoGraphicsSlot'));
 const liveOptions={...preferences,field:true,sun:1};
 const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
 function modelRoadHeight(team,x,z){
@@ -1940,7 +1974,7 @@ function setWeather(key){
  gl.useProgram(prog);
  document.getElementById('weatherStatus').textContent=w.label.toUpperCase()+' · ROAD GRIP '+Math.round(w.grip*100)+'%';
 }
-for(const [parent,id] of [[document.querySelector('#teamScreen .session-options'),'practiceWeather'],[document.getElementById('settingsPanel'),'settingsWeather']]){
+for(const [parent,id] of [[document.querySelector('#teamScreen .session-options'),'practiceWeather'],[document.getElementById('settingsRaceWeatherSlot'),'settingsWeather']]){
  const label=document.createElement('label');label.className='weather-control';label.textContent='Weather ';
  const select=document.createElement('select');select.id=id;select.className='weather-select';
  for(const [key,w] of Object.entries(WEATHER)){const opt=document.createElement('option');opt.value=key;opt.textContent=w.label;select.append(opt);}
@@ -3335,8 +3369,7 @@ async function loadCustomCar(){
  }catch(e){status.textContent='MODEL LOAD FAILED · DEFAULT CAR';status.style.color='#ffb2a4';console.error('Could not load embedded custom car model:',e);}
 }
 let activeCarSuspension=null;
-let ferrariUvMode=1;
-const ferrariUvModeNames=['NORMAL','FLIP V','FLIP U','FLIP U+V'];
+const ferrariUvMode=1;
 function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode?grandPrix?.player:playerReceiver){
  if(!asset||(!asset.batch&&!asset.batches))return false;
  gl.useProgram(carProg);
@@ -3515,7 +3548,6 @@ function playerBodyFrame(){
  return carBodyFrame(selectedPlayerTeam,carX,modelGroundY(selectedPlayerTeam,gy),carZ,carHeading,playerVisualSuspension);
 }
 function drawCustomCar(viewProj){
- if(!gameStarted||gamePaused||replayView||labMode||!gpCanDrive())assist.show(false);
  activeCarSuspension=playerVisualSuspension;
  const p=playerBodyFrame();
  if(selectedPlayerTeam==='redbull')return drawSingleCarAt(viewProj,npcCarAsset,p.x,p.y,p.z,p.heading,wheelSpin,frontWheelSteer);
@@ -3815,6 +3847,10 @@ const keys=Object.create(null);
 const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','r',' ']);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
+ if(!settingsPanel.hidden){
+  if(k==='escape'&&!e.repeat){e.preventDefault();finishSettings();}
+  return;
+ }
  if(replayView?.match){
   if(k==='escape'&&!e.repeat){e.preventDefault();closeReplay();}
   if(k!=='v')return;
@@ -4208,7 +4244,6 @@ function update(dt){
  const baseCatch=Math.min(1,dt*directionCatchup*tyreGripAt(2));
  travelHeading+=headingDelta*baseCatch;
  if(silverstone)frontSlip=smokingFront?brakePressure:0;
- assist.show(true,turnAssist,aids.edge,Math.min(assistedPedal,brakePressure));
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
  carZ+=Math.sin(travelHeading)*motionSpeed*dt;
@@ -4531,7 +4566,7 @@ function resumePractice(){
 }
 pauseBack.addEventListener('click',showPauseMenu);
 document.getElementById('pauseTrack').addEventListener('click',()=>{pausePage='track';hidePauseOverlay();pauseBack.hidden=false;fullTrack();});
-document.getElementById('pauseSettings').addEventListener('click',()=>{pausePage='settings';hidePauseOverlay();pauseBack.hidden=false;settingsPanel.hidden=false;settingsToggle.setAttribute('aria-expanded','true');});
+document.getElementById('pauseSettings').addEventListener('click',()=>{pausePage='settings';hidePauseOverlay();openSettings(document.getElementById('pauseSettings'));});
 document.getElementById('pauseQuit').addEventListener('click',()=>{
  if (grandPrix) {gpReturnToMenu();return;}
  gameStarted=false;practiceConfigured=false;gamePaused=false;resumeCountdownActive=false;countdownActive=false;pauseStartedAt=0;
@@ -4828,7 +4863,6 @@ const audioSetup=document.createElement('div');audioSetup.id='audioSetup';audioS
 audioSetup.innerHTML='<div class="audio-setup-card"><h1 id="audioSetupTitle">Engine Audio Setup</h1><p>Select the original video or audio used in Audio Lab, then choose Continue.</p><div id="audioSetupControls"></div><div class="audio-setup-actions"><button id="audioSetupContinue" disabled>Continue</button><button id="audioSetupSkip">Skip for Now</button></div></div>';
 audioSetup.hidden=true;document.body.append(audioSetup);document.getElementById('audioSetupControls').append(audioControls);
 document.getElementById('audioSetupContinue').onclick=document.getElementById('audioSetupSkip').onclick=()=>{audioSetup.hidden=true;document.getElementById('practiceMode').focus();};
-for(const parent of [document.getElementById('settingsPanel')]){const open=document.createElement('button');open.textContent='ENGINE AUDIO';open.onclick=()=>{audioSetup.hidden=false;document.getElementById('engineAudioFile').focus();};parent.append(open);}
 const audioInput=document.getElementById('engineAudioFile'),audioStatus=document.getElementById('engineAudioStatus');
 function engineStore(mode,action){return new Promise((resolve,reject)=>{
  const request=indexedDB.open('formula-engine-audio',1);
@@ -4900,7 +4934,7 @@ function loop(t){
  if(!gameStarted&&!countdownActive){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
-   const key=[menu.id,selectedTrack,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex].join('/');
+   const key=[menu.id,selectedTrack,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -4934,12 +4968,47 @@ function loop(t){
  drawReplayFrame(t,grandPrix?.phase==='grid'?0:dt);
  if(replayView?.match && replayView.time>=replayView.lap.finishTime)message='FINISHED';
  qflSetText('gpNotice',message);
- updateGameAudio(dt);updateFrameRateMeter(t);
+ updateGameAudio(dt);
 }
 if(!labMode)requestAnimationFrame(loop);
 
  const settingsToggle=document.getElementById('settingsToggle'),settingsPanel=document.getElementById('settingsPanel');
- function closeSettings(){settingsPanel.hidden=true;settingsToggle.setAttribute('aria-expanded','false');}
+ const settingsTabs=[...settingsPanel.querySelectorAll('[role=tab]')];
+ let settingsOpener;
+ function activateSettingsTab(tab){
+  for(const choice of settingsTabs){
+   const active=choice===tab;
+   choice.classList.toggle('is-active',active);
+   choice.setAttribute('aria-selected',String(active));
+   choice.tabIndex=active?0:-1;
+   gpElement(choice.getAttribute('aria-controls')).hidden=!active;
+  }
+ }
+ for(const [index,tab] of settingsTabs.entries()){
+  tab.onclick=()=>activateSettingsTab(tab);
+  tab.onkeydown=e=>{
+   const next={ArrowLeft:(index+settingsTabs.length-1)%settingsTabs.length,
+    ArrowRight:(index+1)%settingsTabs.length,Home:0,End:settingsTabs.length-1}[e.key];
+   if(next===undefined)return;
+   e.preventDefault();activateSettingsTab(settingsTabs[next]);settingsTabs[next].focus();
+  };
+ }
+ activateSettingsTab(settingsTabs.at(-1));
+ function openSettings(opener){
+  settingsOpener=opener;
+  clearDriveKeys();
+  settingsPanel.hidden=false;
+  settingsToggle.setAttribute('aria-expanded','true');
+  settingsPanel.querySelector('[aria-selected=true]').focus();
+ }
+ function closeSettings(){
+  settingsPanel.hidden=true;
+  settingsToggle.setAttribute('aria-expanded','false');
+ }
+ function finishSettings(){
+  if(gamePaused&&pausePage==='settings')showPauseMenu();else closeSettings();
+  settingsOpener?.focus();
+ }
  const menuActions = ['practiceMode','grandPrixMode','menuSettings'].map(gpElement);
  function highlightMenu(button) {
   for (const item of menuActions) item.setAttribute('aria-pressed',String(item===button));
@@ -4949,57 +5018,30 @@ if(!labMode)requestAnimationFrame(loop);
    button.addEventListener(event,()=>highlightMenu(button));
   }
  }
- gpElement('menuSettings').addEventListener('click',()=>settingsToggle.click());
- settingsToggle.addEventListener('click',()=>{settingsPanel.hidden=!settingsPanel.hidden;settingsToggle.setAttribute('aria-expanded',String(!settingsPanel.hidden));});
- document.getElementById('settingsClose').addEventListener('click',()=>{if(gamePaused&&pausePage==='settings')showPauseMenu();else closeSettings();});
- settingsPanel.addEventListener('click',e=>e.stopPropagation());
- document.addEventListener('pointerdown',e=>{if(!settingsPanel.hidden&&!settingsPanel.contains(e.target)&&e.target!==settingsToggle)closeSettings();});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!gameStarted)closeSettings();});
- document.querySelectorAll('.camera-choice').forEach(btn=>btn.addEventListener('click',()=>{setCameraView(btn.dataset.view);closeSettings();}));
+ gpElement('menuSettings').addEventListener('click',e=>openSettings(e.currentTarget));
+ settingsToggle.addEventListener('click',()=>settingsPanel.hidden?openSettings(settingsToggle):finishSettings());
+ for(const id of ['settingsClose','settingsContinue'])gpElement(id).addEventListener('click',finishSettings);
+ document.querySelectorAll('.camera-choice').forEach(btn=>btn.addEventListener('click',()=>setCameraView(btn.dataset.view)));
  syncCameraChoice();
  const helpToggle=document.getElementById('helpToggle'),gameInfo=document.getElementById('gameInfo');
  helpToggle.addEventListener('click',()=>{const collapsed=gameInfo.classList.toggle('help-collapsed');helpToggle.setAttribute('aria-expanded',String(!collapsed));helpToggle.textContent=collapsed?'ⓘ HELP':'✕ CLOSE HELP';});
 
-document.getElementById('chaseView').addEventListener('click',chase);
-document.getElementById('topView').addEventListener('click',orbitCar);
-document.getElementById('fullTrackView').addEventListener('click',fullTrack);
-document.getElementById('resetView').addEventListener('click',resetOrbit);
-document.getElementById('ferrariUvToggle').addEventListener('click',()=>{ferrariUvMode=(ferrariUvMode+1)%4;document.getElementById('ferrariUvToggle').textContent='FERRARI UV: '+ferrariUvModeNames[ferrariUvMode];});
-const renderResolutionOptions=[1,0.75,0.5,'auto'];
-let renderResolutionIndex=0,renderResolutionScale=1;
-const fpsReadout=document.createElement('span');
-fpsReadout.id='fpsStat';fpsReadout.style.cssText='font:700 11px Arial;color:#9dd2dc;align-self:center;padding:8px';
-fpsReadout.textContent='FPS: --';
-document.getElementById('renderQuality').insertAdjacentElement('afterend',fpsReadout);
-let fpsSampleStart=0,fpsSampleFrames=0,lastAutoQualityUpdate=0,measuredFps=60;
-function cycleRenderResolution(){
- renderResolutionIndex=(renderResolutionIndex+1)%renderResolutionOptions.length;
- if(renderResolutionIndex===3){
-   renderResolutionScale=['spa','singapore','silverstone'].includes(selectedTrack)?0.75:1.0;
-   lastAutoQualityUpdate=performance.now();
- }else renderResolutionScale=renderResolutionOptions[renderResolutionIndex];
- document.getElementById('renderQuality').textContent=renderResolutionIndex===3?'RES: AUTO ('+Math.round(renderResolutionScale*100)+'%)':'RES: '+Math.round(renderResolutionScale*100)+'%';
+document.getElementById('fullTrackView').addEventListener('click',()=>setCameraView('track'));
+const renderChoices=[...gpElement('renderQuality').querySelectorAll('button')];
+let renderResolutionScale=1;
+function selectRenderResolution(percent){
+ renderResolutionScale=percent/100;
+ for(const choice of renderChoices)choice.setAttribute('aria-pressed',String(Number(choice.dataset.resolution)===percent));
 }
-function updateFrameRateMeter(t){
- if(!fpsSampleStart){fpsSampleStart=t;return;}
- fpsSampleFrames++;
- const elapsed=t-fpsSampleStart;
- if(elapsed<1200)return;
- measuredFps=fpsSampleFrames*1000/elapsed;
- fpsSampleFrames=0;fpsSampleStart=t;
- fpsReadout.textContent='FPS: '+Math.round(measuredFps);
- if(renderResolutionIndex===3 && gameStarted && !gamePaused && t-lastAutoQualityUpdate>=5000){
-   const steps=[0.50,0.75,1.0];let idx=steps.findIndex(v=>Math.abs(v-renderResolutionScale)<0.01);
-   if(idx<0)idx=1;
-   if(measuredFps<40&&idx>0)idx--;
-   else if(measuredFps>56&&idx<steps.length-1)idx++;
-   if(steps[idx]!==renderResolutionScale){
-     renderResolutionScale=steps[idx];lastAutoQualityUpdate=t;
-     document.getElementById('renderQuality').textContent='RES: AUTO ('+Math.round(renderResolutionScale*100)+'%)';
-   }
- }
-}
-document.getElementById('renderQuality').addEventListener('click',cycleRenderResolution);
+try{
+ const saved=Number(localStorage.getItem('formula.renderResolution'));
+ if([50,75,100].includes(saved))selectRenderResolution(saved);
+}catch{}
+for(const choice of renderChoices)choice.onclick=()=>{
+ const percent=Number(choice.dataset.resolution);
+ selectRenderResolution(percent);
+ try{localStorage.setItem('formula.renderResolution',String(percent));}catch{}
+};
 document.getElementById('resetCar').addEventListener('click',resetDrivingPosition);
 canvas.addEventListener('pointerdown',e=>{if(cameraMode==='chase'||replayView&&cameraMode!=='track'&&cameraMode!=='orbit')resetOrbit();drag=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});
 canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-lastX)*.006;pitch=Math.max(cameraMode==='orbit'&&selectedTrack==='silverstone'?.025:.12,Math.min(1.5,pitch+(e.clientY-lastY)*.005));lastX=e.clientX;lastY=e.clientY});
@@ -5014,7 +5056,6 @@ document.getElementById('practiceMode').addEventListener('click',()=>{
 });
 function chooseCircuit(name){
  selectedTrack=name;
- if(['spa','singapore','silverstone'].includes(name)&&renderResolutionIndex===0){renderResolutionIndex=3;renderResolutionScale=0.75;lastAutoQualityUpdate=performance.now();document.getElementById('renderQuality').textContent='RES: AUTO (75%)';}
  trackBuffers=selectedTrack==='silverstone'?silverstoneTrackBuffers:(selectedTrack==='shanghai'?shanghaiTrackBuffers:ovalTrackBuffers); // imported tracks render through their own GLB batch path
  cameraMode='track';fullTrack();
  document.getElementById('trackScreen').classList.add('hidden');

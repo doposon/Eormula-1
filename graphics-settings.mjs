@@ -5,44 +5,38 @@ export const preset={
  lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
 };
 const names={
- paintReflection:['Car reflection','整车反光',2],lightContrast:['Contrast','明暗对比',1.6],
- motionBlur:['Motion blur','动态模糊',1],sprayDensity:['Spray density','水雾浓度',2],
- spraySpread:['Spread','横向扩散',2,.4],sprayHeight:['Spray height','扬水高度',2,.4],
- sprayLife:['Lifetime','留存时间',2,.4],lighting:['Lighting','增强光影'],reflections:['Reflections','环境反射'],
+ lighting:['Lighting','增强光影'],reflections:['Reflections','环境反射'],
  lod:['Distant LOD','远车简化'],shadow:['Shadows','投影'],selfShadow:['Self-shadow','车身自阴影'],
  occlusion:['Occlusion','环境遮蔽'],rain:['Rain particles','雨粒'],spray:['Spray','扬水']
 };
+const ranges={paintReflection:[0,2],lightContrast:[0,1.6],motionBlur:[0,1],sprayDensity:[0,2],
+ spraySpread:[.4,2],sprayHeight:[.4,2],sprayLife:[.4,2]};
 export function graphicsSettings(panel){
  const query=new URLSearchParams(location.search),options={},storage='silverstone.graphics.v1';
  let saved={};
  try{saved=JSON.parse(localStorage.getItem(storage))||{};}catch{}
- const box=document.createElement('details');
- box.className='graphics';box.dataset.noI18n='';
- box.innerHTML='<summary>Silverstone · Graphics / 银石画质</summary><div></div><button type="button">Reset / 重置</button><p><a href="./graphics-lab.html">Graphics Lab</a> · <a href="./classic.html">Classic / 旧版离线下载</a></p>';
- const group=box.querySelector('div'),reset=box.querySelector('button');
- const resets=[];
- for(const [key,[en,zh,max,min=0]] of Object.entries(names)){
-  const label=document.createElement('label'),input=document.createElement('input'),out=document.createElement('output');
-  input.id=key;
-  if(max)Object.assign(input,{type:'range',min,max,step:.05});
-  else input.type='checkbox';
-  label.innerHTML='<span lang="en">'+en+'</span><span lang="zh">'+zh+'</span>';
-  label.append(input);
-  if(max){label.append(out);box.insertBefore(label,reset);}else group.append(label);
-  function update(){
-   options[key]=max?+input.value:input.checked;
-   if(max)out.textContent=Math.round(options[key]*100)+'%';
-  }
-  function set(value){
-   if(max)input.value=value;else input.checked=!!value;
-   update();
-  }
+ const group=document.createElement('div');
+ group.className='graphics';
+ group.dataset.noI18n='';
+ const grid=document.createElement('div');
+ group.append(grid);
+ for(const [key,fallback] of Object.entries(preset)){
   const raw=query.get(key);
-  set(raw && Number.isFinite(+raw)?+raw:typeof saved[key]===typeof preset[key]?saved[key]:preset[key]);
-  input.oninput=()=>{update();saved[key]=options[key];try{localStorage.setItem(storage,JSON.stringify(saved));}catch{}};
-  resets.push(()=>set(preset[key]));
+  const value=raw && Number.isFinite(+raw)?+raw:typeof saved[key]===typeof fallback?saved[key]:fallback;
+  if(typeof fallback==='number'){
+   const [min,max]=ranges[key];
+   options[key]=Math.min(max,Math.max(min,value));
+   continue;
+  }
+  const [en,zh]=names[key],label=document.createElement('label'),input=document.createElement('input');
+  label.innerHTML='<span lang="en">'+en+'</span><span lang="zh">'+zh+'</span>';
+  input.type='checkbox';input.id=key;input.checked=options[key]=!!value;
+  input.oninput=()=>{
+   saved[key]=options[key]=input.checked;
+   try{localStorage.setItem(storage,JSON.stringify(saved));}catch{}
+  };
+  label.append(input);grid.append(label);
  }
- reset.onclick=()=>{saved={};try{localStorage.removeItem(storage);}catch{}resets.forEach(fn=>fn());};
- panel.append(box);
+ panel.append(group);
  return options;
 }

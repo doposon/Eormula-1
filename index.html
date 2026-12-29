@@ -75,14 +75,9 @@
 
 .topbar{align-items:flex-start}.topbar .actions{position:relative;display:block;pointer-events:auto;max-width:none}
 .settings-toggle{font-size:12px;letter-spacing:1px;white-space:nowrap;box-shadow:0 5px 22px #0005}
-.settings-panel{position:absolute;right:0;top:calc(100% + 9px);width:min(355px,calc(100vw - 20px));max-height:min(74vh,650px);overflow:auto;padding:15px;border:1px solid #416474;border-radius:13px;background:rgba(7,19,27,.97);box-shadow:0 22px 60px #000b;z-index:30;backdrop-filter:blur(12px)}
-.settings-panel[hidden]{display:none!important}.settings-head{display:flex;align-items:center;justify-content:space-between;color:#89f1f3;font-size:12px;letter-spacing:1.5px}.settings-head button{padding:6px 9px}
-.settings-section{font-size:10px;color:#9fbcc7;letter-spacing:1.5px;font-weight:900;padding:14px 0 8px}.settings-section small{display:block;margin-top:4px;font-size:9px;letter-spacing:0;color:#8096a0;font-weight:400}
-.camera-choice-grid,.settings-old-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.camera-choice-grid button,.settings-old-buttons button{min-width:0;font-size:10px;line-height:1.35;padding:10px 6px;letter-spacing:0;white-space:normal}.camera-choice.selected{background:#13434b;color:#b6ffff;border-color:#71e4e8}
-.settings-old-buttons{border-top:1px solid #29434d;padding-top:12px}.settings-old-buttons #chaseView,.settings-old-buttons #topView{display:none} .full-track-setting{display:block;width:100%;background:#0d2d38;border-color:#477684;color:#b7f5fa;text-align:center;font-size:11px;padding:12px;margin:2px 0 5px}
 #helpToggle{position:fixed;bottom:16px;left:18px;z-index:7;padding:9px 12px;font-size:11px;background:rgba(8,17,24,.91);border-radius:9px}
 .info.help-collapsed{display:none!important}.info:not(.help-collapsed){bottom:58px;z-index:8;max-height:min(55vh,370px);overflow:auto;pointer-events:auto;box-shadow:0 10px 35px #0008}
-@media(max-width:620px){#helpToggle{left:10px;bottom:84px}.info:not(.help-collapsed){bottom:122px;max-height:43vh}.settings-panel{max-height:70vh}.topbar .actions{max-width:none}}
+@media(max-width:620px){#helpToggle{left:10px;bottom:84px}.info:not(.help-collapsed){bottom:122px;max-height:43vh}.topbar .actions{max-width:none}}
 
 #trackScreen{overflow-y:auto;place-items:start center}
 #trackScreen .mode-panel{margin:auto;max-height:none}
@@ -163,7 +158,6 @@
 .lang-switch .lang-label{font-size:10px;font-weight:800;letter-spacing:2px;color:#9fb6c0;margin-right:4px}
 .lang-switch button{min-width:84px;padding:9px 16px;font-size:12px;letter-spacing:.5px;background:#0b1a22;border-color:#36535f;color:#b6c7cf}
 .lang-switch button[aria-pressed="true"]{background:#13434b;border-color:#71e4e8;color:#b6ffff;cursor:default}
-.settings-panel .lang-switch{margin:12px 0 4px;justify-content:flex-start}
 
 :lang(zh-CN) body,:lang(zh-CN) button,:lang(zh-CN) select,:lang(zh-CN) input{font-family:Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif}
 :lang(zh-CN) .mode-panel h1{letter-spacing:2px;line-height:1.15}
@@ -336,8 +330,6 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
  box-shadow: 0 0 0 5px #05121698, inset 0 0 11px 7px #051216;
 }
 .menu-hit:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-body:has(#modeScreen:not(.hidden)):has(#settingsPanel:not([hidden])) .topbar { z-index: 25; visibility: hidden; }
-body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: visible; top: 0; }
 
 #story{z-index:1000000}
 #story .loading-story-card{border-radius:0;box-shadow:none;background:transparent}
@@ -347,21 +339,101 @@ body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]) { visibility: vi
 #story.studio-card .loading-story-image{object-fit:contain}
 #story:empty{background:#06080b url("assets/loading/studio.png?v=media14") center/contain no-repeat}
 #modeScreen .menu-hit:hover{transform:none;background:transparent}
-body:has(#modeScreen:not(.hidden)) #settingsPanel:not([hidden]){pointer-events:auto}
 
-.graphics{margin:12px 0;color:#d6e9ee;font:13px system-ui;letter-spacing:0;text-align:left}
-.graphics summary,.graphics a{color:#73eedc;cursor:pointer}
-.graphics div{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.graphics label{display:flex;align-items:center;gap:5px;margin:7px 0}
-.graphics input{accent-color:#63e6ce;min-width:0}
-.graphics input[type=range]{flex:1;width:70px}
-.graphics output{text-align:right;min-width:38px}
-html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{display:none}
-</style><style>.assist-controls{color:#b7d2da;padding:10px 0;border-block:1px solid #385059;font:13px system-ui}.assist-controls summary{cursor:pointer;font-weight:800;color:#79e9dd}.assist-controls label{display:flex;align-items:center;gap:7px;margin:8px 0}.assist-controls input{accent-color:#68e9cf}.assist-sliders input{flex:1;min-width:36px}.assist-sliders output{min-width:36px;text-align:right}.assist-hud{position:absolute;bottom:15px;left:12px;background:#08151de8;border-radius:8px;padding:7px;display:flex;gap:8px;pointer-events:none;color:#edf6fa;font:10px system-ui;z-index:4}.assist-hud div{display:grid;justify-items:center;gap:3px}.assist-hud i{display:flex;align-items:flex-end;width:17px;height:40px;border:1px solid #66818b;border-radius:4px;overflow:hidden}.assist-hud b{width:100%;background:#69e9bc;border-top:3px solid #bed3da;transition:height .08s}.assist-hud div:nth-child(2) b{background:#7ebfff}.assist-hud div:nth-child(3) b{background:#ffa66f}.assist-hud[hidden],.assist-sliders[hidden],html:lang(zh) :is(.assist-controls,.assist-hud) [lang=en],html:not(:lang(zh)) :is(.assist-controls,.assist-hud) [lang=zh]{display:none}</style></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
+</style><link rel="stylesheet" href="./race-options.css?v=1"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <div id="speedFx" aria-hidden="true"></div>
-<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline" hidden>DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button><div id="settingsPanel" class="settings-panel" hidden><div class="settings-head"><strong>GAME SETTINGS</strong><button id="settingsClose" aria-label="Close settings">✕</button></div><div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言"><span class="lang-label">LANGUAGE / 语言</span><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="zh" aria-pressed="false">中文</button></div><div class="settings-section">CAMERA VIEWS <small>V: Chase → Cockpit → Halo → Front wing → Rear</small></div><div class="camera-choice-grid"><button class="camera-choice" data-view="chase">CHASE</button><button class="camera-choice" data-view="cockpit">COCKPIT</button><button class="camera-choice" data-view="halo">HALO / T-CAM</button><button class="camera-choice" data-view="frontwing">FRONT WING</button><button class="camera-choice" data-view="rear">REAR VIEW</button></div><div class="settings-section">TRACK OVERVIEW <small>Orbit and overview are independent of V cycling</small></div><button class="camera-choice" data-view="orbit">ORBIT CAR</button><button id="fullTrackView" class="full-track-setting">FULL TRACK OVERVIEW</button><div class="settings-section">ADVANCED &amp; DEBUG</div><div class="settings-old-buttons"><button id="chaseView">CHASE CAM</button><button id="topView">ORBIT CAR</button><button id="resetView">RESET VIEW</button><button id="sunAngleButton" title="Change sunlight angle and real 3D projected shadows">SUN: AFTERNOON</button><button id="ferrariUvToggle" title="Cycles Ferrari texture orientation: normal, flip V, flip U, flip both">FERRARI UV: FLIP V</button><button id="renderQuality" title="Cycles render resolution only; physics and textures stay unchanged">RES: 100%</button><button id="resetCar">RESET GRID (R)</button></div></div></div></div>
+<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline" hidden>DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button></div></div>
+<div id="settingsPanel" class="settings-panel" role="dialog" aria-labelledby="settingsTitle" hidden>
+  <div class="settings-shell">
+
+    <div class="settings-topbar">
+      <div class="settings-topbar-left">
+        <button id="settingsClose" class="settings-back" type="button" aria-label="Close settings">‹</button>
+        <span class="settings-ribbon" id="settingsTitle">OPTIONS</span>
+      </div>
+
+      <div class="settings-tabs" role="tablist" aria-label="Options">
+        <button class="settings-tab" type="button" id="settings-tab-gameplay" data-settings-tab="gameplay" role="tab" aria-controls="settings-gameplay" tabindex="-1" aria-selected="false">GAMEPLAY</button>
+        <button class="settings-tab" type="button" id="settings-tab-controls" data-settings-tab="controls" role="tab" aria-controls="settings-controls" tabindex="-1" aria-selected="false">CONTROLS</button>
+        <button class="settings-tab" type="button" id="settings-tab-race" data-settings-tab="race" role="tab" aria-controls="settings-race" tabindex="-1" aria-selected="false">RACE</button>
+        <button class="settings-tab" type="button" id="settings-tab-display" data-settings-tab="display" role="tab" aria-controls="settings-display" aria-selected="true">DISPLAY</button>
+      </div>
+    </div>
+
+    <div class="settings-body-frame">
+
+      <section class="settings-tab-panel" id="settings-gameplay" data-settings-panel="gameplay" role="tabpanel" aria-labelledby="settings-tab-gameplay" hidden>
+        <div class="lang-switch" data-no-i18n role="group" aria-label="Language / 语言">
+          <span class="lang-label">LANGUAGE / 语言</span>
+          <button type="button" data-lang="en" aria-pressed="true">English</button>
+          <button type="button" data-lang="zh" aria-pressed="false">中文</button>
+        </div>
+      </section>
+
+      <section class="settings-tab-panel" id="settings-controls" data-settings-panel="controls" role="tabpanel" aria-labelledby="settings-tab-controls" hidden>
+        <div id="settingsAssistsSlot"></div>
+        <div class="settings-section">
+          CAMERA VIEWS
+          <small>V: Chase → Cockpit → Halo → Front wing → Rear</small>
+        </div>
+        <div class="camera-choice-grid">
+          <button class="camera-choice" data-view="chase">CHASE</button>
+          <button class="camera-choice" data-view="cockpit">COCKPIT</button>
+          <button class="camera-choice" data-view="halo">HALO / T-CAM</button>
+          <button class="camera-choice" data-view="frontwing">FRONT WING</button>
+          <button class="camera-choice" data-view="rear">REAR VIEW</button>
+        </div>
+
+        <div class="settings-section">
+          TRACK OVERVIEW
+          <small>Orbit and overview are independent of V cycling</small>
+        </div>
+        <div class="settings-row-stack">
+          <button class="camera-choice" data-view="orbit">ORBIT CAR</button>
+          <button id="fullTrackView" class="full-track-setting">FULL TRACK OVERVIEW</button>
+        </div>
+      </section>
+
+      <section class="settings-tab-panel" id="settings-race" data-settings-panel="race" role="tabpanel" aria-labelledby="settings-tab-race" hidden>
+        <div id="settingsRaceWeatherSlot" class="settings-slot"></div>
+
+        <div class="settings-row">
+          <span class="settings-row-label">SUN ANGLE</span>
+          <button id="sunAngleButton" class="settings-btn"
+            title="Change sunlight angle and real 3D projected shadows">SUN: AFTERNOON</button>
+        </div>
+
+        <div class="settings-row">
+          <span class="settings-row-label">POSITION</span>
+          <button id="resetCar" class="settings-btn">RESET GRID (R)</button>
+        </div>
+      </section>
+
+
+
+      <section class="settings-tab-panel" id="settings-display" data-settings-panel="display" role="tabpanel" aria-labelledby="settings-tab-display">
+        <div class="settings-row">
+          <span class="settings-row-label">RENDER RESOLUTION</span>
+          <div id="renderQuality" class="resolution-options" role="group" aria-label="Render resolution">
+          <button type="button" data-resolution="50" aria-pressed="false">LOW <span>50%</span></button>
+          <button type="button" data-resolution="75" aria-pressed="false">MID <span>75%</span></button>
+          <button type="button" data-resolution="100" aria-pressed="true">HIGH <span>100%</span></button>
+        </div>
+        </div>
+        <div id="settingsVideoGraphicsSlot" class="settings-slot"></div>
+      </section>
+
+
+    </div>
+
+    <div class="settings-footer">
+      <button type="button" id="settingsContinue" class="settings-continue">CONTINUE</button>
+    </div>
+
+  </div>
+</div>
 <button id="helpToggle" title="Show controls and information" aria-controls="gameInfo" aria-expanded="false">ⓘ HELP</button><div class="info help-collapsed" id="gameInfo"><b>W</b> accelerate · <b>S</b> progressive brake / reverse · <b>A / D</b> steer · <b>ESC</b> pause menu · <b>SPACE</b> pause/resume (3-second restart) · <b>R</b> reset player + NPC grid · <b>V</b> cycle camera views.<br>Player model: <span id="modelStatus">LOADING CUSTOM CAR…</span><br>NPC model: <span id="npcModelStatus">LOADING AI CAR…</span><br>Ferrari model: <span id="ferrariModelStatus">LOADING FERRARI SF26…</span> · Mercedes model: <span id="mercedesModelStatus">LOADING MERCEDES…</span> · Williams, Alpine, Audi, Haas, Racing Bulls, Aston Martin and Cadillac load when selected · GHOST SPAWNS AFTER YOUR FIRST COMPLETE LAP; IT REPLAYS YOUR BEST RECORDED LAP<br>Tyre lockup requires a high-speed brake application: above 240 km/h it can happen sooner; from 210 km/h it requires a longer sustained brake. Low-speed braking will not lock the tyres. Track selection: Oval Circuit, Silverstone GP, Shanghai International, Spa-Francorchamps and Singapore. Spa and Singapore use your annotated original tracks; the original model is kept at full geometry / texture quality. Singapore uses its annotated FINISH .020 as a timing gate, and Spa uses its authored .026 finish marker. Silverstone uses a provisional virtual finish gate for lap timing; exact painted-line alignment still needs visual calibration. No independent NPC race line or difficulty selection: finish a valid lap to summon your best-lap ghost. Shanghai collisions use actual vertical geometry rather than an invisible raceline boundary. All eleven team models are available: McLaren, Red Bull, Ferrari, Mercedes, Aston Martin, Alpine, Williams, Haas, Racing Bulls, Audi and Cadillac. Green is grass; driving off-road causes strong speed loss and very weak acceleration. Road, edge lines and low red/white kerbs are prebuilt. Cars cast accurate sun-directed silhouettes instead of ellipse decals; the SUN button changes the light angle. Mouse drag orbits; scroll zooms. Chase camera pulls back smoothly and moves forward when braking. Ferrari UV test: use FERRARI UV to compare texture orientations.</div><div id="telemetry"><div class="telelabel">SPEED</div><div class="speedline"><span id="speed">000</span><small> km/h</small></div><div class="gearlines"><span id="gear">N</span><span id="surface">TRACK</span></div><div class="gearlines"><span>TURN RADIUS</span><span id="radius">—</span></div></div>
 <div id="drivingHud" hidden aria-label="Driving instruments"><div id="shiftLights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="dash-values"><div class="dash-side"><span>AUTO</span><small>GEAR</small></div><div class="gear-stack"><strong id="hudGear">N</strong><span id="lockupAlert" hidden>LOCK-UP</span></div><div class="dash-side"><b id="hudSpeed">000</b><small>KM/H</small></div></div></div>
 <section id="sessionResult" hidden role="status" aria-live="polite"></section>
@@ -537,4 +609,4 @@ html:lang(zh) .graphics [lang=en],html:not(:lang(zh)) .graphics [lang=zh]{displa
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=assist-pedals"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=options1"></script></body></html>
