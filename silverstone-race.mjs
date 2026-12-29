@@ -1,4 +1,4 @@
-import {createRaceMinimap} from './race-minimap.mjs?v=1';
+import {createRaceMinimap} from './race-minimap.mjs?v=2';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
@@ -959,7 +959,7 @@ function gpResetDriver(car, index) {
  if (grandPrix.silverstone) {
   car.pace = (car.basePace ?? 1.04) * ({S:1.007,H:.994}[compound] ?? 1);
  }
- Object.assign(car, grid, {compound, bestLap:Infinity, splits:[], targetLane:grid.lane, speed:0, spin:0, steer:0, lapStart:null, nextSector:1, laps:0, finishAt:null, penaltyMs:0, retired:false});
+ Object.assign(car, grid, {compound, bestLap:Infinity, splits:[], targetLane:grid.lane, speed:0, spin:0, steer:0, lapStart:null, nextSector:1, offTimingDistance:0, laps:0, finishAt:null, penaltyMs:0, retired:false});
 }
 
 function gpRecordSplit(car,now) {
@@ -977,6 +977,7 @@ function gpInterval(car,ahead,leader,length,now) {
  if (down>0) return '+'+down+(down===1?' Lap':' Laps');
  if (car.finishAt !== null && ahead.finishAt !== null)
   return '+'+Math.max(0,(car.finishAt+(car.penaltyMs||0)-ahead.finishAt-(ahead.penaltyMs||0))/1000).toFixed(1);
+ if (car.finishAt !== null) return '—';
  const log = ahead.splits;
  let a=0,b=log.length-1;
  if (b<1 || car.progress<log[0][0]) return '—';
@@ -996,8 +997,12 @@ function gpRaceOrder(drivers) {
 }
 
 function gpCheckSector(lap, from, to, length) {
- const checkpoint = lap.nextSector * length / 4;
- if (lap.lapStart !== null && lap.nextSector < 4 && from < checkpoint && to >= checkpoint) lap.nextSector++;
+ if(lap.lapStart===null)return;
+ while(lap.nextSector<4){
+  const checkpoint=lap.nextSector*length/4;
+  if(from>=checkpoint||to<checkpoint)break;
+  lap.nextSector++;
+ }
 }
 
 function gpTrackRaceLap(state, car, previous, progress, time) {
@@ -1537,18 +1542,31 @@ function gpStep(dt, frameMs) {
   if (!silverstone) {
    delta = gpWrap(ovalLapProgress(carX, carZ) - from + TOTAL / 2, TOTAL) - TOTAL / 2;
   } else {
-   const sample = state.silverstone.project(carX, carZ, from);
-   if (sample.distance <= 18) {
-    delta = sample.progress - from;
-   } else {
-    const nearest = state.silverstone.project(carX, carZ);
-    if (nearest.distance <= 9) {
-     player.progress = nearest.progress + Math.round((from-nearest.progress)/length)*length;
-     player.nextSector = 1;
-     player.lapStart = null;
+   const stepDistance=Math.hypot(carX-previousPose.x,carZ-previousPose.z);
+   const sample=state.silverstone.project(carX,carZ,from);
+   if(sample.distance<=18){
+    const change=sample.progress-from;
+    const rejoinDistance=player.offTimingDistance??0;
+    // A local rejoin may cross a timing checkpoint. Keep the sectors already earned.
+    if(Math.abs(change)<=Math.max(8,stepDistance*3+rejoinDistance*2)&&Math.abs(change)<length/4){
+     delta=change;
+    }else if(rejoinDistance&&sample.distance<=9){
+     player.progress=sample.progress;
+     player.nextSector=1;
+     player.lapStart=null;
+    }
+    player.offTimingDistance=0;
+   }else{
+    player.offTimingDistance=(player.offTimingDistance??0)+stepDistance;
+    const nearest=state.silverstone.project(carX,carZ);
+    if(nearest.distance<=9){
+     player.progress=nearest.progress+Math.round((from-nearest.progress)/length)*length;
+     player.nextSector=1;
+     player.lapStart=null;
+     player.offTimingDistance=0;
     }
    }
-   finishFraction = silverstoneFinishFraction(previousPose, {x:carX,z:carZ});
+   finishFraction=stepDistance<=25?silverstoneFinishFraction(previousPose,{x:carX,z:carZ},true):null;
    const remaining = length - gpWrap(from,length);
    if (finishFraction !== null && carSpeed > 0 && remaining < length*.15) {
     delta = Math.max(delta,remaining+.0001);
@@ -1578,7 +1596,7 @@ function gpStep(dt, frameMs) {
    if (qflObserveLap(state.quickLap,from,player.progress,player.pose,carSpeed > 0,!outside,frameStart,frameMs) === 'flying') {
     qflShowBanner('FLYING_LAP');
    }
-  } else if (carSpeed > 0 && delta > 0) {
+  } else if (player.frameStartProgress===from && carSpeed > 0 && delta > 0) {
    const left = gpWrap(from,length);
    const fraction = finishFraction ?? (gpWrap(player.progress,length)<left ? Math.min(1,(length-left)/delta) : 1);
    observations.push([player,from,player.progress,frameStart+dt*1000*fraction]);
@@ -4429,10 +4447,15 @@ function draw(now,dt){
  if(!labMode){
   const active=(gameStarted||countdownActive||replayView)&&pausePage!=='settings'&&
    (replayView||!gamePaused||!gpElement('grandPrixRacePanel').classList.contains('hidden'));
-  const player=active?{x:carX,z:carZ,team:selectedPlayerTeam}:null;
+  const player=active?{x:carX,z:carZ,team:selectedPlayerTeam,slot:grandPrix?.player.slot}:null;
   const field=replayView?replayView.field:grandPrix?.field;
   const ghost=!grandPrix&&!replayView&&npcGhostActive?{x:npcX,z:npcZ,team:selectedNpcTeam}:null;
-  updateRaceMinimap(selectedTrack,minimapGeometry,player,field,ghost);
+  let ranks;
+  if(active&&replayView?.match)ranks=new Map(field.flatMap(car=>car.mapRank?[[car.slot,car.mapRank]]:[]));
+  else if(active&&!replayView&&grandPrix?.phase==='race'){
+   ranks=new Map(gpRaceOrder(field).map((car,index)=>[car.slot,index+1]));
+  }
+  updateRaceMinimap(selectedTrack,minimapGeometry,player,field,ghost,ranks);
  }
  gl.useProgram(prog);
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
@@ -4716,7 +4739,8 @@ function recordMatchFrame(finish=false){
  if(labMode||state?.phase!=='race'||!gameStarted||gamePaused||resumeCountdownActive||replayView||(!finish&&state.player.finishAt!==null)||!lap)return;
  if(!finish&&lap.samples.length&&state.elapsed-lap.duration<50)return;
  const sample=makePlayerLapSample(state.elapsed);
- sample.field=state.field.map(car=>[car.pose.x,car.pose.y??0,car.pose.z,car.pose.heading,car.spin,car.steer,car.speed,car.retired]);
+ const ranks=new Map(gpRaceOrder(state.field).map((car,index)=>[car,index+1]));
+ sample.field=state.field.map(car=>[car.pose.x,car.pose.y??0,car.pose.z,car.pose.heading,car.spin,car.steer,car.speed,car.retired,ranks.get(car)]);
  lap.samples.push(sample);
  lap.duration=sample.t;
  if(finish)lap.finishTime=state.player.finishAt;
@@ -4762,7 +4786,7 @@ function drawReplayFrame(now,dt){
   r.field=grandPrix.field.map((car,i)=>{
    const from=a.field[i],to=b.field[i];
    const at=j=>from[j]+(to[j]-from[j])*u;
-   return {...car,retired:from[7],pose:{x:at(0),y:at(1),z:at(2),heading:lerpAngle(from[3],to[3],u)},
+   return {...car,retired:from[7],mapRank:(u>=1?to:from)[8],pose:{x:at(0),y:at(1),z:at(2),heading:lerpAngle(from[3],to[3],u)},
     spin:lerpAngle(from[4],to[4],u),steer:at(5),speed:at(6)};
   });
  }
@@ -4891,13 +4915,15 @@ function playerLapProgress(){
  }
 const SILVERSTONE_FINISH_GEOMETRY = circuit.gate;
 let silverstonePreviousTimingPosition=null;
-function silverstoneFinishFraction(start,end){
+function silverstoneFinishFraction(start,end,race=false){
  const g=SILVERSTONE_FINISH_GEOMETRY;
  const before=(start.x-g.x)*g.nx+(start.z-g.z)*g.nz;
  const after=(end.x-g.x)*g.nx+(end.z-g.z)*g.nz;
  if(!(before<0&&after>=0))return null;
  const t=-before/(after-before),x=start.x+(end.x-start.x)*t,z=start.z+(end.z-start.z)*t;
- return Math.abs((x-g.x)*g.tx+(z-g.z)*g.tz)<=g.halfWidth?t:null;
+ const lateral=Math.abs((x-g.x)*g.tx+(z-g.z)*g.tz);
+ if(lateral<=g.halfWidth)return t;
+ return race&&lateral<=18&&!gpOutsideLimits(silverstoneTyreTouchesTrack,x,z,Math.atan2(g.nz,g.nx))?t:null;
 }
 function silverstoneFinishCrossed(start,end){
  return silverstoneFinishFraction(start,end)!==null;

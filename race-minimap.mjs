@@ -3,15 +3,17 @@ const teamColors={
  astonmartin:'#229971',alpine:'#ff87bc',williams:'#64c4ff',haas:'#e0e3e5',
  racingbulls:'#8895ff',audi:'#d9a8aa',cadillac:'#d4af37'
 };
-const width=240,height=180,padding=16;
+const width=240,height=180,padding=15,pixelRatio=2;
 
 export function createRaceMinimap(canvas){
  const ctx=canvas.getContext('2d');
  const outline=document.createElement('canvas');
- outline.width=width;outline.height=height;
+ outline.width=width*pixelRatio;outline.height=height*pixelRatio;
  const map=outline.getContext('2d');
  let track,project;
  if(!ctx||!map)return ()=>{};
+ canvas.width=outline.width;canvas.height=outline.height;
+ map.scale(pixelRatio,pixelRatio);ctx.scale(pixelRatio,pixelRatio);
 
  function build(key,{line,triangles}){
   let xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
@@ -36,16 +38,17 @@ export function createRaceMinimap(canvas){
   map.lineJoin='round';
   if(line){
    polygon(line);
-   map.lineWidth=7;map.strokeStyle='#243a47';map.stroke(path);
-   map.lineWidth=3;map.strokeStyle='#b3c5ce';map.stroke(path);
+   map.lineWidth=7;map.strokeStyle='#182732b8';map.stroke(path);
+   map.lineWidth=4.4;map.strokeStyle='#fbfdff';map.stroke(path);
   }else{
    for(const {a,b,c,det} of triangles)polygon(det>0?[a,b,c]:[a,c,b]);
-   map.fillStyle='#b3c5ce';map.fill(path);
-   map.lineWidth=1.2;map.strokeStyle='#b3c5ce';map.stroke(path);
+   map.lineWidth=3.5;map.strokeStyle='#182732b8';map.stroke(path);
+   map.fillStyle='#fbfdff';map.fill(path);
+   map.lineWidth=1.2;map.strokeStyle='#fbfdff';map.stroke(path);
   }
  }
 
- return (key,geometry,player,field,ghost)=>{
+ return (key,geometry,player,field,ghost,ranks)=>{
   if(!player){canvas.hidden=true;return;}
   if(track!==key){
    project=null;
@@ -54,17 +57,30 @@ export function createRaceMinimap(canvas){
   if(!project){canvas.hidden=true;return;}
   canvas.hidden=false;
   ctx.clearRect(0,0,width,height);
-  ctx.drawImage(outline,0,0);
-  function dot({x,z},team,local=false){
+  ctx.drawImage(outline,0,0,width,height);
+  function dot({x,z},team,local=false,rank){
    if(!Number.isFinite(x)||!Number.isFinite(z))return;
+   const radius=rank?(local?8.8:7):(local?6:4.3);
    const [px,py]=project(x,z);
-   ctx.beginPath();
-   ctx.arc(Math.max(6,Math.min(width-6,px)),Math.max(6,Math.min(height-6,py)),local?5.7:3.7,0,Math.PI*2);
-   ctx.fillStyle=teamColors[team]||'#ccdce3';ctx.fill();
-   ctx.lineWidth=local?2:1.2;ctx.strokeStyle=local?'#fff':'#07131b';ctx.stroke();
+   const cx=Math.max(radius+2,Math.min(width-radius-2,px));
+   const cy=Math.max(radius+2,Math.min(height-radius-2,py));
+   ctx.beginPath();ctx.arc(cx,cy,radius,0,Math.PI*2);
+   const color=teamColors[team]||'#ccdce3';
+   ctx.fillStyle=color;ctx.fill();
+   ctx.lineWidth=local?1.8:1.15;ctx.strokeStyle=local?'#fff':'#182732';ctx.stroke();
+   if(!rank)return;
+   const rgb=Number.parseInt(color.slice(1),16);
+   const brightness=.299*(rgb>>16)+.587*((rgb>>8)&255)+.114*(rgb&255);
+   ctx.fillStyle=brightness>=147?'#06131b':'#fff';
+   ctx.font=`bold ${local?10:8.5}px Arial`;
+   ctx.textAlign='center';ctx.textBaseline='middle';
+   ctx.fillText(String(rank),cx,cy+.4);
   }
-  for(const car of field??[])if(!car.player&&!car.retired&&car.pose)dot(car.pose,car.team);
+  // Draw leaders above nearby traffic, with the player's marker always on top.
+  const cars=(field??[]).filter(car=>!car.player&&!car.retired&&car.pose);
+  if(ranks)cars.sort((a,b)=>(ranks.get(b.slot)??99)-(ranks.get(a.slot)??99));
+  for(const car of cars)dot(car.pose,car.team,false,ranks?.get(car.slot));
   if(ghost)dot(ghost,ghost.team);
-  dot(player,player.team,true);
+  dot(player,player.team,true,ranks?.get(player.slot));
  };
 }

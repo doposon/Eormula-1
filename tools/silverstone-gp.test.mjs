@@ -187,6 +187,45 @@ assert.ok(finish.player.finishAt>100000 && finish.player.finishAt<100040);
 assert.equal(finish.player.penaltyMs,5000);
 assert.equal(context.finishRecorded,true);
 
+// Going wide across a sector boundary should not discard an otherwise completed lap.
+const rejoin=context.begin(track,0);
+rejoin.field=[rejoin.player];
+const sector=length*.75;
+Object.assign(rejoin.player,{progress:sector-15,pose:poseAt(sector+10,20),laps:2,
+ nextSector:3,lapStart:10,offTimingDistance:30,penaltyMs:5000});
+const rejoined=poseAt(sector+11,8);
+Object.assign(context,{carX:rejoined.x,carZ:rejoined.z,carHeading:rejoined.heading,carSpeed:3});
+context.gpStep(.04,40);
+assert.equal(rejoin.player.nextSector,4);
+assert.equal(rejoin.player.lapStart,10);
+
+// At the outside edge of the straight, a legal tyre overlap still counts.
+const edge=poseAt(-.5,9.6),edgePast=poseAt(.5,9.6);
+Object.assign(rejoin.player,{progress:length-.5,pose:edge});
+rejoin.elapsed=123000;
+Object.assign(context,{carX:edgePast.x,carZ:edgePast.z,carHeading:edgePast.heading,carSpeed:3});
+assert.equal(context.silverstoneFinishFraction(edge,edgePast),null);
+context.gpStep(.04,40);
+assert.equal(rejoin.player.laps,3);
+assert.equal(context.gpCanDrive(),false);
+assert.equal(rejoin.player.penaltyMs,5000);
+const edgeFinish=rejoin.player.finishAt;
+assert.ok(edgeFinish>123000&&edgeFinish<123040);
+context.gpStep(.04,40);
+assert.equal(rejoin.player.finishAt,edgeFinish);
+
+const afterWinner=context.begin(track,0);
+const lapped=afterWinner.player;
+afterWinner.winner={finishAt:115000};
+Object.assign(lapped,{laps:1,lapStart:80000,nextSector:4,penaltyMs:5000});
+context.gpTrackRaceLap(afterWinner,lapped,length-.3,length+.2,125000);
+assert.equal(lapped.laps,2);
+assert.equal(lapped.finishAt,125000);
+assert.equal(context.gpCanDrive(),false);
+assert.equal(lapped.penaltyMs,5000);
+assert.equal(context.gpInterval(lapped,{finishAt:null,splits:[[length,1000],[2*length,3000]]},
+ {laps:2,finishAt:120000},length,140000),'—');
+
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
 assert.equal(context.gpRaceOrder([punished,following])[0],following);
