@@ -46,6 +46,7 @@ export const i18n = (() => {
     'CHOOSE YOUR TRACK': '选择赛道',
     'CHOOSE A TEAM': '选择车队',
     'Track minimap': '赛道小地图',
+    'Leader': '领跑',
     'Car preview. Drag or use the arrow keys to rotate.': '车辆预览。拖动或使用方向键旋转。',
     'LAP LENGTH': '单圈长度',
     'RACE': '开始比赛',

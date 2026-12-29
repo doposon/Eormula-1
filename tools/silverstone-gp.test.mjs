@@ -59,7 +59,7 @@ runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
   addVenueContact('silverstone','road',[-1500,0,-1500,1500,0,-1500,-1500,0,1500,1500,0,-1500,1500,0,1500,-1500,0,1500]);
   globalThis.begin = (silverstone, place) => {
     const field = createGrandPrixRoster('ferrari');
-    if (silverstone) gpSetPace(field,()=>.5);
+    gpSetPace(field,()=>.5,!!silverstone);
     const player = field.splice(field.findIndex(car=>car.player),1)[0];
     field.splice(place,0,player);
     grandPrix = {field, player, phase:'race', raceLaps:3, silverstone, elapsed:0, lastHud:0};
@@ -99,14 +99,14 @@ assert.ok(Math.max(...original)<track.lapMs);
 console.log('AI qualifying ms', Math.min(...original),Math.max(...original));
 const leader = {progress:200,laps:0,finishAt:null,splits:[[100,2000],[200,4000]]};
 const second = {progress:140,laps:0,finishAt:null};
-assert.equal(context.gpInterval(second,leader,leader,length,4000),'+1.2');
-assert.equal(context.gpInterval(second,null,leader,length,4000),'Interval');
-assert.equal(context.gpInterval({...second,retired:true},leader,leader,length,4000),'Out');
-assert.equal(context.gpInterval({...second,progress:140-length},leader,leader,length,4000),'+1 Lap');
-assert.equal(context.gpInterval({...second,finishAt:6000},{...leader,finishAt:4000},leader,length,6000),'+2.0');
+assert.equal(context.gpGapToLeader(second,leader,length,4000),'+1.2');
+assert.equal(context.gpGapToLeader(leader,leader,length,4000),'Leader');
+assert.equal(context.gpGapToLeader({...second,retired:true},leader,length,4000),'Out');
+assert.equal(context.gpGapToLeader({...second,progress:140-length},leader,length,4000),'+1 Lap');
+assert.equal(context.gpGapToLeader({...second,finishAt:6000},{...leader,finishAt:4000},length,6000),'+2.0');
 const dt = .04;
 let s = player.progress;
-let minDistance = Infinity, worstGap = 0;
+let minDistance = Infinity, worstGap = 0, spreadAtLap3;
 for (let tick=0; tick < 16000 && !context.done; tick++) {
   const p = poseAt(s, player.lane);
   s += Math.min(tick*dt*10, p.speedLimit*.92) * dt;
@@ -117,6 +117,10 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
   context.carSpeed = 10;
   const prev = state.field.map(car=>car.pose);
   context.gpStep(dt,dt*1000);
+  if(!spreadAtLap3 && state.field.some(car=>car.laps===2)){
+    const order=context.gpRaceOrder(state.field.filter(car=>!car.player));
+    spreadAtLap3=order.map(car=>context.gpGapToLeader(car,order[0],length,state.elapsed));
+  }
   for (let i=0;i<state.field.length;i++) {
     const car = state.field[i];
     assert.ok(Math.abs(car.lane)<4.2);
@@ -133,6 +137,11 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
     }
   }
 }
+assert.ok(spreadAtLap3.every((gap,i)=>i===0||/^\+\d+\.\d$/.test(gap)));
+const raceGaps=spreadAtLap3.slice(1).map(Number);
+assert.ok(raceGaps[0]<3 && raceGaps[5]>3 && raceGaps.at(-1)>9, 'Race field should spread by lap 3');
+assert.ok(raceGaps.some((gap,i)=>i>0&&gap-raceGaps[i-1]<.25), 'Some opponents should stay close');
+console.log('NPC gap to leader at start of lap 3',spreadAtLap3);
 assert.ok(context.done);
 assert.ok(minDistance > 2, 'Two racing NPCs have overlapping centres');
 assert.equal(state.winner.laps,3);
@@ -223,13 +232,12 @@ assert.equal(lapped.laps,2);
 assert.equal(lapped.finishAt,125000);
 assert.equal(context.gpCanDrive(),false);
 assert.equal(lapped.penaltyMs,5000);
-assert.equal(context.gpInterval(lapped,{finishAt:null,splits:[[length,1000],[2*length,3000]]},
- {laps:2,finishAt:120000},length,140000),'—');
+assert.equal(context.gpGapToLeader(lapped,{laps:2,finishAt:null,splits:[[length,1000],[2*length,3000]]},length,140000),'—');
 
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
 assert.equal(context.gpRaceOrder([punished,following])[0],following);
-assert.ok(Math.max(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=88000);
+assert.ok(Math.min(...state.field.filter(c=>!c.player).map(c=>c.bestLap))<=88000);
 
 const warmup={phase:'qualifying',quickLap:{phase:'OUT_LAP',legal:true}};
 for(let exit=0;exit<5;exit++){

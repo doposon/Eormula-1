@@ -5,7 +5,7 @@ import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
 import {graphicsSettings} from './graphics-settings.mjs?v=options1';
 import {createRain} from './lab-rain.mjs?v=13';
-import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=entry-brake1';
+import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-gaps';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
 
@@ -220,6 +220,7 @@ const i18n = (() => {
     'CHOOSE YOUR TRACK': '选择赛道',
     'CHOOSE A TEAM': '选择车队',
     'Track minimap': '赛道小地图',
+    'Leader': '领跑',
     'Car preview. Drag or use the arrow keys to rotate.': '车辆预览。拖动或使用方向键旋转。',
     'LAP LENGTH': '单圈长度',
     'RACE': '开始比赛',
@@ -956,7 +957,7 @@ function gpResetDriver(car, index) {
  const grid = grandPrix.silverstone ? grandPrix.silverstone.grid[index] : gpGridSlot(index);
  const rain = WEATHER[weatherKey].rain || 0;
  const compound = car.player ? tyreCompound[0].toUpperCase() : rain >= .6 ? 'W' : rain ? 'I' : 'MMHSMH'[car.slot%6];
- if (grandPrix.silverstone) {
+ if (car.basePace!==undefined || grandPrix.silverstone) {
   car.pace = (car.basePace ?? 1.04) * ({S:1.007,H:.994}[compound] ?? 1);
  }
  Object.assign(car, grid, {compound, bestLap:Infinity, splits:[], targetLane:grid.lane, speed:0, spin:0, steer:0, lapStart:null, nextSector:1, offTimingDistance:0, laps:0, finishAt:null, penaltyMs:0, retired:false});
@@ -969,16 +970,16 @@ function gpRecordSplit(car,now) {
  if (log.length>3600) log.splice(0,600);
 }
 
-function gpInterval(car,ahead,leader,length,now) {
+function gpGapToLeader(car,leader,length,now) {
  if (car.retired) return 'Out';
- if (!ahead) return 'Interval';
+ if (car===leader) return 'Leader';
  const down = car.finishAt !== null ? leader.laps-car.laps :
    Math.floor(((leader.finishAt !== null ? leader.laps*length : leader.progress)-car.progress)/length);
  if (down>0) return '+'+down+(down===1?' Lap':' Laps');
- if (car.finishAt !== null && ahead.finishAt !== null)
-  return '+'+Math.max(0,(car.finishAt+(car.penaltyMs||0)-ahead.finishAt-(ahead.penaltyMs||0))/1000).toFixed(1);
+ if (car.finishAt !== null && leader.finishAt !== null)
+  return '+'+Math.max(0,(car.finishAt+(car.penaltyMs||0)-leader.finishAt-(leader.penaltyMs||0))/1000).toFixed(1);
  if (car.finishAt !== null) return '—';
- const log = ahead.splits;
+ const log = leader.splits;
  let a=0,b=log.length-1;
  if (b<1 || car.progress<log[0][0]) return '—';
  while (b-a>1) {
@@ -1106,10 +1107,10 @@ function gpSetPace(drivers, random = Math.random, silverstone = selectedTrack===
   const baseline=silverstone?83700:QUICK_FLYING_LAP.ovalBaselineMs;
   const displayOffset=offset*(silverstone?1:.57);
   car.qualifyingMs=Math.round((baseline+session*1000+displayOffset)/wet);
-  if(silverstone){
-   car.basePace=1.280-(tier*.43+teamForm[car.team]*.40+lapForm*.22)/30000;
-   car.pace=car.basePace+.012;
-  }
+  const deficit=Math.max(0,tier+teamForm[car.team]*.65+lapForm*.55)/1000;
+  car.racePower=1-deficit*.042;
+  car.basePace=(silverstone?1.280:1.055)-deficit*(silverstone?.038:.044);
+  car.pace=car.basePace+.012;
  }
 }
 
@@ -1431,7 +1432,7 @@ function gpRenderRaceHud() {
    row.classList.toggle('gp-player',car.player);
   }
   row.classList.toggle('out',car.retired);
-  const interval=gpInterval(car,order[i-1],leader,state.silverstone?.length??TOTAL,state.elapsed);
+  const interval=gpGapToLeader(car,leader,state.silverstone?.length??TOTAL,state.elapsed);
   const display=car.penaltyMs && car.finishAt===null ? interval+' ⁺'+car.penaltyMs/1000+'s' : interval;
   if (gap.textContent!==display) gap.textContent=display;
   if (tyre.textContent!==car.compound) {
@@ -1466,7 +1467,7 @@ function gpStepOpponent(car, state, dt) {
  }
  if (ahead && Math.abs(car.lane - ahead.lane) < 1.85) target = Math.min(target, Math.max(0, ahead.speed + (gap(ahead) - 6.15) * 1.45));
  car.lane = moveToward(car.lane, car.targetLane, 2.5 * dt);
- car.speed = moveToward(car.speed, target, (target > car.speed ? 5 : 22) * dt);
+ car.speed = moveToward(car.speed, target, (target > car.speed ? 5*(car.racePower??1) : 22) * dt);
  car.progress += car.speed * dt * (actualCurve ? R / (R - car.lane) : 1);
  car.pose = gpOvalPose(car.progress, car.lane);
  car.spin = (car.spin + car.speed * dt / .3) % (2 * Math.PI);

@@ -309,7 +309,7 @@ export function advanceSilverstoneCar(car, state, dt, grip) {
     if(clear && time>.93)continue;
     acceleration=Math.min(acceleration,-closing*closing/(2*space)-.72*closing);
   }
-  const powered=fullThrottleSpeed(car.speed,dt,grip*tyreGrip);
+  const powered=fullThrottleSpeed(car.speed,dt,grip*tyreGrip*(car.racePower??1));
   const target=Math.min(free,powered,followSpeed,car.speed+acceleration*dt);
   car.speed=Math.max(0,car.speed-56*dt,target);
   car.lateral=(nextLane-car.lane)/dt;
