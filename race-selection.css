@@ -67,7 +67,7 @@ body:has(#teamScreen:not(.hidden)) :is(.topbar,#telemetry,#helpToggle,#gameInfo,
   .team-shell{
     width:100%;min-height:100%;
     display:grid;grid-template-rows:auto minmax(180px,1fr) auto;
-    background:linear-gradient(180deg,rgba(21,34,44,.48),transparent 22%,transparent 78%,rgba(16,28,38,.57));
+    background:linear-gradient(0deg,rgba(12,24,32,.53),transparent 20%);
   }
   .team-head{
     display:flex;justify-content:space-between;align-items:flex-start;
@@ -154,4 +154,4 @@ body:has(#teamScreen:not(.hidden)) :is(.topbar,#telemetry,#helpToggle,#gameInfo,
 }
 
 #teamScreen .team-head h1,
-#teamScreen .team-load {color:#112b36}
+#teamScreen .team-load {color:#edf6f7}

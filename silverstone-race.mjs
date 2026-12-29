@@ -1848,8 +1848,9 @@ void main(){
  if(uStudio){
   vec3 n=normalize(vNormal),v=normalize(uCarCameraPosition-vWorld);
   if(dot(n,v)<0.)n=-n;
-  vec3 key=normalize(vec3(2.,5.,3.)), fill=normalize(vec3(-4.,2.,-2.));
-  float diffuse=.48+.20*max(n.y,0.)+.40*max(dot(n,key),0.)+.12*max(dot(n,fill),0.);
+  vec3 key=normalize(vec3(1.,3.,2.)), fill=normalize(vec3(-2.,2.,-1.));
+  vec3 rimLight=normalize(vec3(2.,2.,-2.));
+  float diffuse=.29+.18*max(n.y,0.)+.42*max(dot(n,key),0.)+.25*max(dot(n,fill),0.)+.13*max(dot(n,rimLight),0.);
   vec3 ray=reflect(-v,n);
   float strip=exp(-pow((ray.z-.44)*6.,2.))*smoothstep(.05,.55,ray.y);
   float rim=pow(1.-max(0.,dot(n,v)),4.);
@@ -4338,10 +4339,11 @@ function drawStudio(stage,aspect){
  if(!studioFloor){
   const handle=gl.createProgram();
   gl.attachShader(handle,shader(gl.VERTEX_SHADER,`attribute vec2 point;
-   uniform mat4 vp; varying vec2 floorPoint;
-   void main(){floorPoint=point;gl_Position=vp*vec4(point.x,0.,point.y,1.);}`));
+   uniform mat4 vp; uniform bool backdrop; varying vec2 floorPoint;
+   void main(){floorPoint=point;gl_Position=backdrop?vec4(point/120.,0.,1.):vp*vec4(point.x,0.,point.y,1.);}`));
   gl.attachShader(handle,shader(gl.FRAGMENT_SHADER,`precision highp float;
    varying vec2 floorPoint; uniform vec2 footprint; uniform vec4 axles;
+   uniform bool backdrop; uniform float invHeight;
    float falloff(vec2 p){return exp(-dot(p,p)*2.);}
    void main(){
     vec2 p=floorPoint;
@@ -4349,8 +4351,12 @@ function drawStudio(stage,aspect){
     float under=falloff(p/vec2(footprint.x*.94,footprint.y*.92));
     float contact=falloff((vec2(p.x,abs(p.y))-axles.xy)/vec2(.32,.24))
                  +falloff((vec2(p.x,abs(p.y))-axles.zw)/vec2(.34,.26));
-    vec3 base=mix(vec3(.93,.943,.958),vec3(.982,.985,.99),smoothstep(1.,26.,length(p-vec2(1.,4.))));
-    gl_FragColor=vec4(base*(1.-.24*castShadow-.23*under-.25*contact),1.);
+    float screenY=gl_FragCoord.y*invHeight;
+    vec3 base=mix(vec3(.62,.65,.68),vec3(.215,.263,.302),smoothstep(.19,.98,screenY));
+    float pool=falloff((p-vec2(.3,1.8))/vec2(7.8,5.1))*.11;
+    float shadow=1.-.23*castShadow-.29*under-.42*contact;
+    gl_FragColor=vec4(backdrop?base:(base+pool)*shadow,1.);
+
    }`));
   gl.linkProgram(handle);
   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(handle));
@@ -4358,7 +4364,8 @@ function drawStudio(stage,aspect){
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-120,-120,120,-120,-120,120,120,120]),gl.STATIC_DRAW);
   studioFloor={handle,buffer,point:gl.getAttribLocation(handle,'point'),
    vp:gl.getUniformLocation(handle,'vp'),footprint:gl.getUniformLocation(handle,'footprint'),
-   axles:gl.getUniformLocation(handle,'axles')};
+   axles:gl.getUniformLocation(handle,'axles'),backdrop:gl.getUniformLocation(handle,'backdrop'),
+   invHeight:gl.getUniformLocation(handle,'invHeight')};
  }
  const asset=teamPreviewAsset,reference=mercedesCarAsset?.bounds;
  const b=asset?.bounds;
@@ -4380,7 +4387,10 @@ function drawStudio(stage,aspect){
   [(wheels[group][0]*scale-mid)*sign,Math.abs(wheels[group][2]*scale)]:[fallback*length,width*.76];
  gl.uniform4f(floor.axles,...contact(1,.24),...contact(3,-.31));
  gl.bindBuffer(gl.ARRAY_BUFFER,floor.buffer);gl.enableVertexAttribArray(floor.point);
- gl.vertexAttribPointer(floor.point,2,gl.FLOAT,false,0,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ gl.vertexAttribPointer(floor.point,2,gl.FLOAT,false,0,0);
+ gl.uniform1f(floor.invHeight,1/gl.drawingBufferHeight);
+ gl.depthMask(false);gl.uniform1i(floor.backdrop,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ gl.depthMask(true);gl.uniform1i(floor.backdrop,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  activeCarSuspension=null;activeCarCameraPosition=eye;
  if(b)drawSingleCarAt(vp,asset,-mid*sign,-b.min[1]*scale,0,sign<0?Math.PI:0,0,0,playerReceiver,scale);
 }
@@ -4388,9 +4398,7 @@ function draw(now,dt){
  gl.useProgram(prog);
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
-  gl.clearColor(.982,.985,.99,1);gl.clear(gl.COLOR_BUFFER_BIT);
   drawStudio(gpElement('teamScreen').querySelector('.car-stage').getBoundingClientRect(),w/h);
-  gl.clearColor(.69,.83,.97,1);
   requestAnimationFrame(loop);
   return;
  }
