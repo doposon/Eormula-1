@@ -3633,7 +3633,8 @@ let gravelSliding=false,previousGravelShare=0,gravelYawRate=0;
 function resetGravelSlide(){gravelSliding=false;previousGravelShare=0;gravelYawRate=0;}
 let travelHeading=0; // movement direction; lags behind body heading on grass to simulate loss of traction
 let wheelSpin=0,frontWheelSteer=0,steeringInput=0,actualTurnRadius=Infinity;
-let brakePressure=0;
+let brakePressure=0,assistedPedal=0;
+let aidPlanAge=Infinity,aidPlan=null,aidSilverHint;
 let brakeHoldTime=0;
 let brakeStartSpeedKmh=0; // speed at the start of the current braking application
 let tireLocked=false;
@@ -3863,6 +3864,7 @@ function syncCameraChoice(){document.querySelectorAll('.camera-choice').forEach(
 function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCameraView(CAMERA_SEQUENCE[(idx+1)%CAMERA_SEQUENCE.length]);}
 
 function resetCar(){
+ assistedPedal=0;aidPlan=null;aidPlanAge=Infinity;aidSilverHint=undefined;
  lockedFront=smokingFront=frontSlip=gravelWheels=0;frontSpin.fill(0);
  if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
     const silverstoneGridHeading=2.19+Math.PI;
@@ -3957,7 +3959,50 @@ function updateTyreHud(){
  tyreHealth.forEach((v,i)=>{const el=document.getElementById('tyre'+i);el.querySelector('strong').textContent=v.toFixed(1)+'%';el.querySelector('meter').value=v;});
 }
 // TYRE_WEAR_END
-function drivingAidInput(speed,kmh,manualBrake,driverSteer,manualSteer=!!driverSteer){
+const wheelbase=3.13;
+function steeringLock(kmh){
+ const v=clamp(kmh/165,0,1);
+ return .42-.40*Math.pow(clamp(kmh/MAX_DASH_SPEED,0,1),.55)+.08*(1-v*v*(3-2*v));
+}
+function fullBrakeDecel(speed){
+ return 2+8*Math.pow(1-clamp(speed/MAX_WORLD_SPEED,0,1),.82);
+}
+function pedalResponse(pressure){return pressure*pressure*(3-2*pressure);}
+function lateralCapacity(frontGrass){
+ const grip=(tireLocked?.24:1-.38*clamp(tireRecovery/1.5,0,1))*(1-.72*frontGrass)*tyreGripAt(0);
+ return (selectedTrack==='oval'?17:45)*grip;
+}
+// Forecast a normal pedal application in track coordinates. The forecast only selects inputs.
+function cornerBrakeRequest(speed,motionScale,brakeGrip,frontGrass,curvatureAt){
+ const cap=assist.settings.strength,service=Math.min(.84,cap);
+ const lateral=lateralCapacity(frontGrass),frontGrip=tyreGripAt(0);
+ const ground=v=>v*motionMultiplier(v/MAX_WORLD_SPEED*MAX_DASH_SPEED)*motionScale;
+ const coastTime=assistedPedal>0?.55:.38;
+ const horizon=Math.min(360,Math.max(20,speed*5));
+ let v=carSpeed,pressure=brakePressure,elapsed=0,request=0;
+ for(let d=0;d<=horizon;d+=4){
+  const pathSpeed=ground(v);
+  if(pathSpeed<3)break;
+  const curvature=curvatureAt(d);
+  if(curvature>0){
+   const available=Math.min(lateral/(pathSpeed*pathSpeed),Math.tan(steeringLock(v/MAX_WORLD_SPEED*MAX_DASH_SPEED))*frontGrip/wheelbase);
+   const ratio=curvature/available;
+   if(ratio>1){
+    request=service;
+    if(ratio>1.65)return cap;
+   }
+  }
+  const dt=4/pathSpeed;
+  const brakingTime=Math.max(0,Math.min(dt,elapsed+dt-coastTime));
+  if(brakingTime>0){
+   pressure=moveToward(pressure,service,brakingTime*1.35);
+   v=Math.max(0,v-fullBrakeDecel(v)*pedalResponse(pressure)*brakeGrip*WEATHER[weatherKey].grip*(tireLocked?.67:1)*brakingTime);
+  }
+  elapsed+=dt;
+ }
+ return request;
+}
+function drivingAidInput(speed,kmh,manualBrake,driverSteer,manualSteer,motionScale,brakeGrip,frontGrass){
  const settings=assist.settings;
  const result={brake:0,edge:0,steer:0};
  if(!settings.enabled||carSpeed<=0||speed<3||!settings.strength)return result;
@@ -3988,21 +4033,24 @@ function drivingAidInput(speed,kmh,manualBrake,driverSteer,manualSteer=!!driverS
     }
    }
   }
-  if(settings.strength&&!manualBrake){
-   for(let d=10;d<=Math.min(120,speed*2.5);d+=10){
-    if(roadAhead(d,0))continue;
-    for(let n=3;n<=24;n+=3){
-     if(!roadAhead(d,n)&&!roadAhead(d,-n))continue;
-     const safe2=45*tyreGripAt(0)*(d*d+n*n)/(2*n);
-     result.brake=clamp((speed*speed-safe2)/(2*d*12),0,settings.strength);break;
+  if(!manualBrake&&!gravelSliding){
+   result.brake=cornerBrakeRequest(speed,motionScale,brakeGrip,frontGrass,d=>{
+    if(d<8||roadAhead(d,0))return 0;
+    for(let n=2;n<=24;n+=2){
+     if(roadAhead(d,n)||roadAhead(d,-n))return 2*n/(d*d+n*n);
     }
-    if(result.brake)break;
-   }
+    return 0;
+   });
   }
   return result;
  }
- const s=playerLapProgress();
- const pose=oval?gpOvalPose:silver?silverstonePoseAt:shanghaiPoseAt;
+ let s;
+ if(silver){
+  let nearest=circuit.project(carX,carZ,aidSilverHint);
+  if(aidSilverHint!==undefined&&nearest.distance>12)nearest=circuit.project(carX,carZ);
+  s=nearest.progress;aidSilverHint=s;
+ }else s=playerLapProgress();
+ const pose=oval?gpOvalPose:silver?circuit.poseAt:shanghaiPoseAt;
  const here=pose(s,0);
  if(Math.cos(travelHeading-here.heading)<.45)return result;
  if(!manualSteer&&!gravelSliding){
@@ -4011,23 +4059,18 @@ function drivingAidInput(speed,kmh,manualBrake,driverSteer,manualSteer=!!driverS
   const headingChange=Math.atan2(Math.sin(next.heading-here.heading),Math.cos(next.heading-here.heading));
   const error=Math.atan2(Math.sin(next.heading-carHeading),Math.cos(next.heading-carHeading));
   if(Math.abs(headingChange)>.025 && error*headingChange>0){
-   const lock=Math.max(.02,.42-.40*Math.pow(clamp(kmh/MAX_DASH_SPEED,0,1),.55));
-   result.steer=clamp(Math.atan(3.13*error/lead)/lock,-settings.strength,settings.strength);
+   const lock=steeringLock(kmh);
+   result.steer=clamp(Math.atan(wheelbase*error/lead)/lock,-settings.strength,settings.strength);
   }
  }
- if(settings.strength&&!manualBrake){
-  const lateral=(oval?17:45)*tyreGripAt(0);
-  const scale=speed/carSpeed;
-  const fullDecel=(2+8*Math.pow(1-clamp(kmh/MAX_DASH_SPEED,0,1),.82))*scale*WEATHER[weatherKey].grip;
-  const lead=Math.min(180,Math.max(16,speed*3));
-  for(let d=2;d<=lead;d+=4){
-   const p=pose(s+d,0),k=oval?(p.curve?1/R:0):p.curvature;
-   const demand=(speed*speed-lateral/Math.max(.0001,k))/(2*d*fullDecel);
-   result.brake=Math.max(result.brake,Math.min(settings.strength,demand));
-  }
+ if(!manualBrake&&!gravelSliding){
+  result.brake=cornerBrakeRequest(speed,motionScale,brakeGrip,frontGrass,d=>{
+   const p=pose(s+d,0);
+   return oval?(p.curve?1/R:0):Math.abs(p.curvature);
+  });
  }
  if(settings.strength){
-  const lead=Math.min(22,speed*.48),angle=travelHeading+frontWheelSteer*lead/(2*3.13);
+  const lead=Math.min(22,speed*.48),angle=travelHeading+frontWheelSteer*lead/(2*wheelbase);
   const x=carX+lead*Math.cos(angle),z=carZ+lead*Math.sin(angle);
   const mid=pose(s+lead,0);
   const lane=(z-mid.z)*Math.cos(mid.heading)-(x-mid.x)*Math.sin(mid.heading);
@@ -4063,10 +4106,21 @@ function update(dt){
  previousGravelShare=gravelShare;
  const driverSteer=Number(!!right)-Number(!!left);
  const motionScale=['silverstone','spa','singapore'].includes(selectedTrack)?SILVERSTONE_MOTION_SCALE:(selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:1);
- const aids=drivingAidInput(carSpeed*motionMultiplier(currentKmh)*motionScale,currentKmh,brakeOrReverse,driverSteer,!!(left||right));
- const forward=throttle&&!gravelSliding&&!aids.brake;
+ const manualSteer=!!(left||right),manualBrake=!!brakeOrReverse,cap=assist.settings.strength;
+ aidPlanAge+=dt;
+ if(!aidPlan||aidPlanAge>=.075||aidPlan.driverSteer!==driverSteer||aidPlan.manualSteer!==manualSteer||
+    aidPlan.manualBrake!==manualBrake||aidPlan.cap!==cap||aidPlan.enabled!==assist.settings.enabled||
+    aidPlan.track!==selectedTrack||aidPlan.sliding!==gravelSliding){
+  const inputs=drivingAidInput(carSpeed*motionMultiplier(currentKmh)*motionScale,currentKmh,manualBrake,driverSteer,manualSteer,motionScale,brakeGrip,frontGrass);
+  aidPlan={...inputs,driverSteer,manualSteer,manualBrake,cap,enabled:assist.settings.enabled,track:selectedTrack,sliding:gravelSliding};
+  aidPlanAge=0;
+ }
+ const aids=aidPlan;
+ assistedPedal=carSpeed>.001?aids.brake:0;
+ const forward=throttle&&!gravelSliding&&!assistedPedal;
  const reverse=brakeOrReverse&&(!gravelSliding||carSpeed>0);
- const isBraking=reverse && carSpeed>0.001;
+ const brakeTarget=reverse?1:assistedPedal;
+ const isBraking=brakeTarget>0 && carSpeed>0.001;
  if(!isBraking){
    if(tireLocked){tireLocked=false;tireRecovery=1.5;}
    else tireRecovery=Math.max(0,tireRecovery-dt);
@@ -4076,22 +4130,17 @@ function update(dt){
  if(isBraking){
    if(brakeHoldTime<=0.0001)brakeStartSpeedKmh=currentKmh;
    brakeHoldTime+=dt;
-   brakePressure=moveToward(brakePressure,1,dt*1.35); // reach full pressure in ~0.74 s
-   const pressure=brakePressure*brakePressure*(3-2*brakePressure); // smooth ramp-in
+   brakePressure=moveToward(brakePressure,brakeTarget,dt*1.35); // reach full pressure in ~0.74 s
+   const pressure=pedalResponse(brakePressure); // smooth ramp-in
    const lockSpeedBlend=clamp((brakeStartSpeedKmh-210)/30,0,1);
    const lockHoldRequired=1.42-0.62*lockSpeedBlend;
    if(!tireLocked && brakeStartSpeedKmh>=210 && currentKmh>=90 && brakePressure>0.88 && brakeHoldTime>lockHoldRequired){
      tireLocked=true;
      tireRecovery=1.5;
    }
-   const v=clamp(carSpeed/MAX_WORLD_SPEED,0,1);
-   const speedDependentDecel=2.0+8.0*Math.pow(1-v,0.82); // faster at lower speeds
+   const speedDependentDecel=fullBrakeDecel(carSpeed);
    const lockEfficiency=tireLocked?0.67:1.0; // locked tyres still slow the car, but less effectively
    carSpeed=Math.max(0,carSpeed-speedDependentDecel*pressure*lockEfficiency*brakeGrip*WEATHER[weatherKey].grip*dt);
- }else if(aids.brake>0){
-   brakePressure=moveToward(brakePressure,aids.brake,dt*2);
-   const v=clamp(carSpeed/MAX_WORLD_SPEED,0,1);
-   carSpeed=Math.max(0,carSpeed-(2+8*Math.pow(1-v,.82))*Math.min(brakePressure,aids.brake)*brakeGrip*WEATHER[weatherKey].grip*dt);
  }else if(forward){
    brakePressure=moveToward(brakePressure,0,dt*3.5);
    if(carSpeed<0)carSpeed=Math.min(0,carSpeed+8.0*dt);
@@ -4119,15 +4168,12 @@ function update(dt){
  }
  const displayedBeforeTurn=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const turnAssist=aids.edge?0:aids.steer;
- const steerTarget=driverSteer+aids.edge+turnAssist,speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
+ const steerTarget=clamp(driverSteer+aids.edge+turnAssist,-1,1),speedRatio=clamp(displayedBeforeTurn/MAX_DASH_SPEED,0,1);
  const speedMotionMultiplier=motionMultiplier(displayedBeforeTurn);
  const motionSpeed=carSpeed*speedMotionMultiplier*motionScale,speedAbs=Math.abs(motionSpeed);
  const steerResponse=12-5.0*speedRatio;
  steeringInput+=(steerTarget-steeringInput)*Math.min(1,dt*steerResponse);
- const lowSpeedT=clamp(displayedBeforeTurn/165,0,1);
- const lowSpeedBlend=1-lowSpeedT*lowSpeedT*(3-2*lowSpeedT);
- const lowSpeedSteerBoost=0.08*lowSpeedBlend; // modest low-speed steering aid; avoids twitchy response and fades by 165 km/h
- const maxFrontLock=.42-.40*Math.pow(speedRatio,.55)+lowSpeedSteerBoost;
+ const maxFrontLock=steeringLock(displayedBeforeTurn);
  frontWheelSteer+=(steeringInput*maxFrontLock-frontWheelSteer)*Math.min(1,dt*(12-3.0*speedRatio));
  const displayForSpin=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
  const spinStep=Math.sign(carSpeed)*(displayForSpin/3.6)/.30*dt;
@@ -4141,11 +4187,8 @@ function update(dt){
   }
  }
  if(silverstone||!tireLocked)wheelSpin=(wheelSpin+spinStep)%(Math.PI*2);
- const wheelbase=3.13;
  const bicycleYawRate=(motionSpeed/wheelbase)*Math.tan(frontWheelSteer)*tyreGripAt(0);
- const recoveryGrip=1.0-0.38*clamp(tireRecovery/1.5,0,1);
- const tireGrip=(tireLocked?0.24:recoveryGrip)*(1-.72*frontGrass)*tyreGripAt(0); // grass has very little lateral grip
- const maxLateralAcceleration=((['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?45.0:17.0)*tireGrip; // map-specific grip calibration: keep F1-like lateral grip on full-size circuit
+ const maxLateralAcceleration=lateralCapacity(frontGrass);
  const maxGripYawRate=speedAbs>0.15?maxLateralAcceleration/speedAbs:Infinity;
  const yawRate=Math.sign(bicycleYawRate)*Math.min(Math.abs(bicycleYawRate),maxGripYawRate);
  actualTurnRadius=(speedAbs>0.15 && Math.abs(yawRate)>0.002)?speedAbs/Math.abs(yawRate):Infinity;
@@ -4165,7 +4208,7 @@ function update(dt){
  const baseCatch=Math.min(1,dt*directionCatchup*tyreGripAt(2));
  travelHeading+=headingDelta*baseCatch;
  if(silverstone)frontSlip=smokingFront?brakePressure:0;
- assist.show(true,turnAssist,aids.edge,aids.brake&&!isBraking?Math.min(aids.brake,brakePressure):0);
+ assist.show(true,turnAssist,aids.edge,Math.min(assistedPedal,brakePressure));
  const previousCarX=carX,previousCarZ=carZ;
  carX+=Math.cos(travelHeading)*motionSpeed*dt;
  carZ+=Math.sin(travelHeading)*motionSpeed*dt;
@@ -4567,7 +4610,7 @@ function drawReplayFrame(now,dt){
 function makePlayerLapSample(t){
  const kmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const audio=gameAudioEngine?.timeline;
- return {t,throttle:!!(keys.w||keys.arrowup),brake:!!(keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,frontSlip,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
+ return {t,throttle:!assistedPedal&&!!(keys.w||keys.arrowup),brake:!!(assistedPedal||keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,frontSlip,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
 }
 function setLightCount(count){document.querySelectorAll('#startLights .light-lamp').forEach((lamp,i)=>lamp.classList.toggle('lit',i<count));}
 function formatStopwatch(ms){
@@ -4837,7 +4880,7 @@ function qflAudioState(dt,throttle,brake){
 
 function updateGameAudio(dt){if(!gameAudioEngine)return;const active=(replayView?replayView.playing:gameStarted&&gpCanDrive()&&!gamePaused&&!resumeCountdownActive)&&!document.hidden&&audioSetup.hidden;
  if(!gameStarted&&!replayView)gameAudioEngine.reset();
- const throttle=replayView?replayView.throttle:!!(keys.w||keys.arrowup),brake=replayView?replayView.brake:!!(keys.s||keys.arrowdown);
+ const throttle=replayView?replayView.throttle:!assistedPedal&&!!(keys.w||keys.arrowup),brake=replayView?replayView.brake:!!(assistedPedal||keys.s||keys.arrowdown);
  const qualifying=grandPrix?.phase==='qualifying';
  const recordedState=qualifying&&active?qflAudioState(dt,throttle,brake):replayView?.audioState;
  gameAudioEngine.update({active,throttle,brake,recordedState,auto:!qualifying,volume:Number(document.getElementById('engineAudioVolume').value)});
