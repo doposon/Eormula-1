@@ -215,6 +215,12 @@ const i18n = (() => {
     "CONTINUE →": "继续 →",
     "Formula Racing": "方程式赛车",
     'OPTIONS': '设置',
+    'CHOOSE YOUR TRACK': '选择赛道',
+    'CHOOSE A TEAM': '选择车队',
+    'LAP LENGTH': '单圈长度',
+    'RACE': '开始比赛',
+    '← BACK': '← 返回',
+    'SHANGHAI INT.': '上海国际赛道',
     'Options': '设置',
     'GAMEPLAY': '游戏',
     'CONTROLS': '操控',
@@ -2742,7 +2748,7 @@ async function loadImportedCircuit(key){
  if(importedLoading[key])return importedLoading[key];
  const card=document.getElementById(key==='spa'?'selectSpaTrack':'selectSingaporeTrack');
  const action=card.querySelector('.mode-action');
- card.disabled=true;action.textContent='DECOMPRESSING ORIGINAL GLB / LOADING TEXTURES…';
+ delete card.dataset.loadError;card.disabled=true;action.textContent='DECOMPRESSING ORIGINAL GLB / LOADING TEXTURES…';
  importedLoading[key]=(async()=>{
   const b64=key==='spa'?SPA_ORIGINAL_GLB_B64:SINGAPORE_ORIGINAL_GLB_B64;
   const ascii=atob(b64),deflated=new Uint8Array(ascii.length);
@@ -2803,7 +2809,7 @@ async function loadImportedCircuit(key){
   console.info(key,'original GLB loaded, primitives',draws.length,'grid count',key==='spa'?SPA_SEMANTIC_META.grid.length:SINGAPORE_SEMANTIC_META.grid.length);
   action.innerHTML='SELECT '+key.toUpperCase()+' PREVIEW <b>→</b>';
   card.disabled=false;return importedTracks[key];
- })().catch(err=>{console.error('Imported track load failed:',err);action.textContent='FAILED: '+err.message;throw err;}).finally(()=>{importedLoading[key]=null;});
+ })().catch(err=>{console.error('Imported track load failed:',err);card.disabled=false;card.dataset.loadError='';action.textContent='FAILED: '+err.message;throw err;}).finally(()=>{importedLoading[key]=null;});
  return importedLoading[key];
 }
 
@@ -3172,7 +3178,7 @@ async function loadSilverstoneTrack(){
   const button=document.getElementById('selectSilverstoneTrack');if(button){button.disabled=false;const action=button.querySelector('.mode-action');if(action)action.innerHTML='SELECT SILVERSTONE 2024 <b>→</b>';}
   const qualifyingButton=document.getElementById('grandPrixSilverstoneMode');
   if(qualifyingButton){qualifyingButton.disabled=false;qualifyingButton.querySelector('.mode-action').textContent='CHOOSE TEAM →';}
-  const footer=document.querySelector('#trackScreen .mode-footer');if(footer)footer.textContent='ORIGINAL SILVERSTONE 2024 GLB · ORIGINAL TEXTURES · FREE-DRIVE PREVIEW';
+
   await Promise.allSettled(texturePromises);
  }catch(err){console.error('Could not load original Silverstone GLB:',err);const footer=document.querySelector('#trackScreen .mode-footer');if(footer)footer.textContent='SILVERSTONE LOAD FAILED · '+err.message;const button=document.getElementById('grandPrixSilverstoneMode');if(button)button.querySelector('.mode-action').textContent='TRACK LOAD FAILED';}
 }
@@ -3300,7 +3306,7 @@ async function loadShanghaiTrack(){
   const button=document.getElementById('selectShanghaiTrack');
   if(button){button.disabled=false;const action=button.querySelector('.mode-action');if(action)action.innerHTML='SELECT SHANGHAI <b>→</b>';}
   const footer=document.querySelector('#trackScreen .mode-footer');
-  if(footer)footer.textContent='SHANGHAI READY · MESH COLLISION BARRIERS · BLUE GRID MARKERS HIDDEN · DAYLIGHT';
+  if(footer)footer.textContent='';
  }catch(err){
   console.error('Could not load Shanghai circuit:',err);
   const button=document.getElementById('selectShanghaiTrack');if(button){button.disabled=true;const action=button.querySelector('.mode-action');if(action)action.textContent='SHANGHAI FAILED TO LOAD';}
@@ -3598,7 +3604,7 @@ async function loadAdditionalTeamCar(team){
  if(additionalTeamLoading[team])return additionalTeamLoading[team];
  const packed=ADDITIONAL_TEAM_MODEL_B64[team];
  if(!packed)throw new Error('No additional model is registered for '+teamDisplayName(team)+'.');
- const status=document.getElementById('teamLoadStatus');
+ const status=document.querySelector('#confirmTeamSelection[data-loading="1"]')&&document.getElementById('teamLoadStatus');
  if(status)status.textContent='LOADING '+teamDisplayName(team)+' MODEL…';
  additionalTeamLoading[team]=(async()=>{
   try{
@@ -4380,7 +4386,18 @@ function draw(now,dt){
    eye=[stand.x,trackGroundY(stand.x,stand.z)+6,stand.z];
    center=[carX,playerRideY+.7,carZ];fovDegrees=28;
  }
- const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650),mvp=multiply(proj,view);
+ const stage=!labMode&&cameraMode==='orbit'&&!gpElement('teamScreen').classList.contains('hidden')
+   ? gpElement('teamScreen').querySelector('.car-stage').getBoundingClientRect():null;
+ if(stage){
+   const usableWidth=Math.max(.2,stage.width/Math.max(1,innerWidth));
+   const usableHeight=Math.max(.22,stage.height/Math.max(1,innerHeight));
+   const radius=Math.max(8.2,7.6/(aspect*usableWidth),4/usableHeight);
+   const factor=radius/distance;
+   eye=eye.map((value,i)=>center[i]+(value-center[i])*factor);
+ }
+ const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650);
+ if(stage)proj[9]=(stage.top+stage.bottom)/innerHeight-1;
+ const mvp=multiply(proj,view);
  activeCarCameraPosition=eye;
  if(labLight&&(labMode||selectedTrack==='silverstone'||liveOptions.lighting)){
    if(!labMode){
@@ -4934,7 +4951,7 @@ function loop(t){
  if(!gameStarted&&!countdownActive){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
-   const key=[menu.id,selectedTrack,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5054,18 +5071,61 @@ document.getElementById('practiceMode').addEventListener('click',()=>{
  document.getElementById('trackScreen').classList.remove('hidden');
  cameraMode='track';fullTrack();
 });
+const teamScreen=gpElement('teamScreen');
+const teamStrip=teamScreen.querySelector('.team-strip');
+const teamSelect=gpElement('playerTeamSelect');
+const confirmTeam=gpElement('confirmTeamSelection');
+const teamStatus=gpElement('teamLoadStatus');
+let teamPreviewRequest=0;
+
+function setTeamStripBusy(busy){
+ for(const chip of teamStrip.querySelectorAll('.team-chip'))chip.disabled=busy;
+}
+async function showTeamPreview(team){
+ const request=++teamPreviewRequest;
+ teamSelect.value=team;
+ selectedPlayerTeam=team;
+ confirmTeam.disabled=true;
+ teamStatus.textContent='LOADING '+teamDisplayName(team)+' MODEL…';
+ for(const chip of teamStrip.querySelectorAll('.team-chip')){
+  const selected=chip.dataset.team===team;
+  chip.classList.toggle('is-active',selected);
+  chip.setAttribute('aria-pressed',String(selected));
+ }
+ try{
+  await ensureTeamModelReady(team);
+  if(request!==teamPreviewRequest||teamScreen.classList.contains('hidden'))return;
+  setupFrame='';
+  teamStatus.textContent=teamDisplayName(team)+' · READY';
+  confirmTeam.disabled=false;
+ }catch(err){
+  if(request===teamPreviewRequest)teamStatus.textContent='CAR LOAD ERROR · '+err.message;
+ }
+}
+teamStrip.addEventListener('click',event=>{
+ const chip=event.target.closest('.team-chip');
+ if(chip&&!chip.disabled)showTeamPreview(chip.dataset.team);
+});
+teamSelect.addEventListener('change',()=>showTeamPreview(teamSelect.value));
+
+const trackLengths={oval:TOTAL,silverstone:circuit.length,shanghai:SHANGHAI_LOOP_LENGTH};
+for(const label of document.querySelectorAll('[data-track-length]')){
+ const length=trackLengths[label.dataset.trackLength];
+ if(length!==undefined)label.textContent=Math.round(length*10)/10;
+}
+
 function chooseCircuit(name){
  selectedTrack=name;
  trackBuffers=selectedTrack==='silverstone'?silverstoneTrackBuffers:(selectedTrack==='shanghai'?shanghaiTrackBuffers:ovalTrackBuffers); // imported tracks render through their own GLB batch path
- cameraMode='track';fullTrack();
+ if(!labMode){
+  resetCar();orbitCar();yaw=Math.PI*.83-carHeading;pitch=.31;
+  showTeamPreview(teamSelect.value||'mclaren');
+ }else fullTrack();
  document.getElementById('trackScreen').classList.add('hidden');
  document.getElementById('teamScreen').classList.remove('hidden');
  const weekend=grandPrixMode==='weekend';
  gpElement('teamScreen').classList.toggle('gp-setup',weekend);
- gpElement('teamLoadStatus').textContent=weekend
-  ? '11 TEAMS · 21 OPPONENTS · YOUR TEAM INCLUDES AN AI TEAMMATE'
-  : 'Choose your player and future best-lap ghost car; the ghost stays hidden until a valid lap is completed.';
- gpElement('confirmTeamSelection').textContent=weekend?'START OUT LAP →':'START SESSION →';
+
 }
  document.getElementById('selectSpaTrack').addEventListener('click',async()=>{try{await loadImportedCircuit('spa');chooseCircuit('spa');}catch(e){alert('Spa model load failed: '+e.message);}});
  document.getElementById('selectSingaporeTrack').addEventListener('click',async()=>{try{await loadImportedCircuit('singapore');chooseCircuit('singapore');}catch(e){alert('Singapore model load failed: '+e.message);}});
@@ -5078,8 +5138,8 @@ function chooseCircuit(name){
  });
 document.getElementById('confirmTeamSelection').addEventListener('click',async function(){
  const button=this,status=document.getElementById('teamLoadStatus'),back=gpElement('backToDifficulty');
- if(button.dataset.loading==='1')return;
- button.dataset.loading='1';button.disabled=true;back.disabled=true;
+ if(button.disabled||button.dataset.loading==='1')return;
+ button.dataset.loading='1';button.disabled=true;back.disabled=true;setTeamStripBusy(true);
  try{
   const playerTeam=document.getElementById('playerTeamSelect').value||'mclaren';
   if(grandPrixMode==='weekend'){
@@ -5100,9 +5160,10 @@ document.getElementById('confirmTeamSelection').addEventListener('click',async f
    beginPracticeStart(selectedNpcDifficulty);
   }
  }catch(err){if(status)status.textContent='CAR LOAD ERROR · '+err.message;console.error('Could not prepare selected grid:',err);}
- finally{button.disabled=false;back.disabled=false;delete button.dataset.loading;}
+ finally{button.disabled=false;back.disabled=false;setTeamStripBusy(false);delete button.dataset.loading;}
 });
 document.getElementById('backToDifficulty').addEventListener('click',()=>{
+ teamPreviewRequest++;
  document.getElementById('teamScreen').classList.add('hidden');
  document.getElementById(grandPrixMode==='weekend'?'grandPrixSessionScreen':'trackScreen').classList.remove('hidden');
 });

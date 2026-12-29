@@ -1,0 +1,156 @@
+.selection-tracks,#teamScreen {
+  --panel2:#0b1c25;--border2:#416474;--selection-border:#36535f;
+  --cyan2:#71e4e8;--text:#edf6f7;--muted:#9fbcc7;
+}
+.selection-tracks.mode-screen:not(.hidden) {
+  display:block;
+  background:radial-gradient(ellipse at 50% 20%,#12303a 0%,#0a151b 65%);
+}
+.selection-tracks .mode-panel {
+  width:100%;max-width:none;max-height:none;padding:0;border:0;
+  background:none;box-shadow:none;overflow:visible;
+}
+.track-head h1 {flex:1;text-align:center;padding-right:80px}
+.selection-tracks .track-grid .track-card {min-width:0;min-height:0;padding:14px;gap:12px;box-shadow:none}
+#teamScreen .team-actions {display:flex}
+#teamScreen .team-actions .back-btn {flex:0 1 auto}
+#teamScreen .team-actions .race-btn {flex:0 0 auto}
+.track-grid .track-preview {width:100%}
+.track-grid .mode-action {display:none}
+.track-grid .track-card:disabled .mode-action,
+.track-grid .track-card[data-load-error] .mode-action {display:block}
+.selection-tracks .mode-footer:empty {display:none}
+#teamScreen .selection-legacy {display:none}
+body:has(#teamScreen:not(.hidden)) :is(.topbar,#telemetry,#helpToggle,#gameInfo,#drivingHud,#tyreHud) {visibility:hidden}
+  .track-head{
+    display:flex;align-items:center;justify-content:space-between;
+    margin-bottom:18px;gap:12px;
+  }
+  .track-head h1{
+    margin:0;font-size:26px;letter-spacing:3px;color:#dffcff;
+  }
+  .back-btn{
+    background:#07131b;border:1px solid var(--border2);
+    color:var(--cyan);border-radius:8px;padding:10px 14px;
+    cursor:pointer;font-size:12px;font-weight:700;
+  }
+  .back-btn:hover{background:#13434b;border-color:var(--cyan2)}
+  .track-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));
+    gap:14px;max-width:1200px;margin:0 auto;
+  }
+  .track-card{
+    display:flex;flex-direction:column;gap:12px;
+    background:var(--panel2);border:1px solid var(--selection-border);
+    border-radius:12px;padding:14px;cursor:pointer;
+    color:var(--text);text-align:left;
+    transition:.18s;
+  }
+  .track-card:hover{
+    border-color:var(--cyan2);
+    transform:translateY(-2px);
+    background:#0e2530;
+  }
+  .track-preview{
+    height:130px;border-radius:8px;background:#08161d;
+    border:1px solid #29434d;display:grid;place-items:center;
+    overflow:hidden;
+  }
+  .track-preview svg{width:90%;height:90%}
+  .track-grid .track-name{font-size:15px;font-weight:800;letter-spacing:1px;color:#dffcff}
+  .track-length{font-size:12px;color:var(--muted)}
+
+  
+  #teamScreen:not(.hidden){
+    display:block;padding:0;background:transparent;backdrop-filter:none;overflow:auto;
+  }
+  .team-shell{
+    width:100%;min-height:100%;
+    display:grid;grid-template-rows:auto minmax(180px,1fr) auto;
+    background:
+      radial-gradient(ellipse at 50% 45%,rgba(19,67,75,.10),transparent 55%),
+      linear-gradient(180deg,rgba(3,9,14,.72),rgba(3,9,14,.03) 55%,rgba(3,9,14,.92));
+  }
+  .team-head{
+    display:flex;justify-content:space-between;align-items:flex-start;
+    padding:18px 22px 0;
+  }
+  .team-head h1{margin:0;font-size:26px;letter-spacing:3px;color:#dffcff}
+  .tyre-panel{
+    display:grid;gap:8px;min-width:190px;
+    padding:12px;border:1px solid var(--border2);border-radius:12px;
+    background:rgba(7,19,27,.82);
+  }
+  .tyre-panel label{display:grid;gap:5px;font-size:11px;color:var(--muted)}
+  .tyre-panel select{
+    background:#101f28;color:#f0fbff;border:1px solid #426471;
+    border-radius:7px;padding:8px;font-size:12px;
+  }
+  .tyre-wear{
+    display:flex!important;align-items:center;gap:8px;
+    font-size:12px!important;color:#dffcff!important;
+  }
+  .tyre-wear input{accent-color:var(--cyan);width:16px;height:16px}
+
+  .car-stage{
+    position:relative;pointer-events:none;
+    display:grid;place-items:center;
+  }
+
+  .team-foot{
+    padding:10px 18px 18px;
+    display:grid;gap:12px;
+  }
+  .team-strip{
+    display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;
+  }
+  .team-chip{
+    flex:0 0 auto;min-width:104px;padding:10px 12px;
+    border:1px solid var(--selection-border);border-radius:8px;
+    background:#0b1c25;color:#cfe6ea;font-size:11px;
+    font-weight:700;cursor:pointer;
+  }
+  .team-chip:hover{border-color:var(--cyan2)}
+  .team-chip.is-active{
+    background:#13434b;border-color:var(--cyan2);color:#dffcff;
+  }
+  .team-actions{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .team-load{
+    flex:1;text-align:center;font-size:11px;color:var(--muted);
+  }
+  .race-btn{
+    min-width:160px;padding:12px 26px;border-radius:999px;
+    border:1px solid var(--cyan2);
+    background:linear-gradient(180deg,#13434b,#07131b);
+    color:#dffcff;font-weight:900;letter-spacing:2px;cursor:pointer;
+  }
+  .race-btn:hover{box-shadow:0 0 18px rgba(104,240,240,.25)}
+
+  @media(max-width:620px){
+    .team-head{flex-direction:column;gap:10px;padding:14px}
+    .tyre-panel{width:100%}
+    .team-actions{flex-wrap:wrap}
+    .race-btn{width:100%}
+  }
+
+.team-head > *,.team-actions > * {min-width:0}
+.tyre-panel select {max-width:min(320px,44vw)}
+.team-load {overflow-wrap:anywhere}
+@media(max-width:620px){
+  .track-grid {grid-template-columns:1fr}
+  .track-head h1 {font-size:19px;padding-right:0}
+  .tyre-panel select {max-width:100%}
+  #teamScreen .team-actions button {min-width:0}
+}
+
+.selection-tracks .track-head h1 {font-size:26px;letter-spacing:3px;margin:0}
+.track-preview path {stroke:inherit;stroke-width:inherit}
+.track-preview svg {stroke:#68f0f0;stroke-width:8}
+.track-preview use {stroke:#13434b;stroke-width:3}
+.tyre-panel .tyre-wear {margin-top:0}
+.team-strip .team-chip {min-width:104px}
+@media(max-width:620px){
+  .selection-tracks .track-head h1 {font-size:19px}
+}
