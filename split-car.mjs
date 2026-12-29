@@ -25,6 +25,7 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
      const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,0);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);configureCarTexture(bitmap);
      bitmap.close();textureCache.set(imageIndex,tex);return tex;
    }
+   const bounds={min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]};
    const smokeTyres=[],batches=[],wheelCenters=[[0,0,0]],wheelAxes=[[0,0,1]],groups={Front_Left:1,Front_Right:2,Rear_Left:3,Rear_Right:4,WHEEL_FL:1,WHEEL_FR:2,WHEEL_RL:3,WHEEL_RR:4,STEERING_WHEEL:5};
    function transformed(node,values,normal=false){
     const out=new Float32Array(values.length),q=node.rotation||[0,0,0,1],scale=node.scale||[1,1,1],t=node.translation||[0,0,0];
@@ -41,6 +42,10 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
      const ids=accessorData(pr.indices,'u32');
      const tex=await loadTextureForMaterial(pr.material);
      const positions=transformed(node,accessorData(pr.attributes.POSITION,'f32'));
+     for(let k=0;k<positions.length;k+=3)for(let axis=0;axis<3;axis++){
+       bounds.min[axis]=Math.min(bounds.min[axis],positions[k+axis]);
+       bounds.max[axis]=Math.max(bounds.max[axis],positions[k+axis]);
+     }
      if(group===1||group===2){
        const [axle,,side]=wheelCenters[group],sign=team==='redbull'||team==='mclaren'?1:-1;
        const tyre=smokeTyres[group-1]??={axle:axle*sign,side:side*sign,radius:0,halfWidth:0};
@@ -63,5 +68,5 @@ export async function loadSplitCar(gl,full,team,modelName,configureCarTexture){
      wheelAxes[1]=[0,y,z];
      wheelAxes[2]=[0,-y,z];
    }
-   return {batches,smokeTyres,wheelCenters,wheelAxes,mounts,team,modelName};
+   return {batches,bounds,smokeTyres,wheelCenters,wheelAxes,mounts,team,modelName};
 }
