@@ -1,4 +1,4 @@
-import {createSceneTarget} from './src/hdr.mjs?v=p2';
+import {createSceneTarget} from './src/hdr.mjs?v=p3';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p2';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
 import {createRaceMinimap} from './race-minimap.mjs?v=2';
@@ -6,7 +6,7 @@ import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
-import {graphicsSettings} from './graphics-settings.mjs?v=p2';
+import {graphicsSettings,lensKeys,showLensControls} from './graphics-settings.mjs?v=p3';
 import {createRain} from './lab-rain.mjs?v=p2';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-gaps';
 
@@ -4555,7 +4555,8 @@ function draw(now,dt){
  }
  gl.useProgram(prog);
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
- sceneTarget.begin((labMode?labOptions:preferences).hdr,renderResolutionScale);
+ const settings=labMode?labOptions:preferences;
+ sceneTarget.begin(settings.hdr,renderResolutionScale,settings);
  const daylight=setDaylight(sceneTarget.active,weatherKey,sunPresetIndex,sunDirection);
  gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
@@ -5194,7 +5195,7 @@ function loop(t){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
    gpElement('raceMinimap').hidden=true;
-   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,studioYaw,studioPitch].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...lensKeys.map(k=>preferences[k]),studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5289,8 +5290,14 @@ if(!labMode)requestAnimationFrame(loop);
 document.getElementById('fullTrackView').addEventListener('click',()=>setCameraView('track'));
 const renderChoices=[...gpElement('renderQuality').querySelectorAll('button')];
 let renderResolutionScale=1;
+function updateLensControls(){
+ showLensControls(document,preferences,preferences.hdr,renderResolutionScale);
+}
+gpElement('hdr').addEventListener('input',updateLensControls);
+updateLensControls();
 function selectRenderResolution(percent){
  renderResolutionScale=percent/100;
+ updateLensControls();
  for(const choice of renderChoices)choice.setAttribute('aria-pressed',String(Number(choice.dataset.resolution)===percent));
 }
 try{
@@ -5523,9 +5530,10 @@ if(labMode){
   await prepareSilverstoneGraphics(true);
   window.labProgress='正在生成第一帧…';
   chooseCircuit('silverstone');
-  gpBeginWeekend('redbull');qflSkip();gpStartRace();
+  const labTeam=new URLSearchParams(location.search).get('team');
+  gpBeginWeekend(Object.hasOwn(GP_TEAM_DRIVERS,labTeam)?labTeam:'redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=p2');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=p3');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};

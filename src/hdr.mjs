@@ -1,3 +1,8 @@
+import {bloomLevels,createBloom} from './bloom.mjs?v=p3';
+
+// Units 0–8 carry the track, lighting and material inputs.
+const BLOOM_UNIT=9;
+
 // The scene's fourth channel carries camera depth, not display opacity.
 // Keep the multisample depth/stencil attachment alive across screen-space
 // effects. Only the colour attachment (including packed depth) is resolved.
@@ -21,31 +26,82 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 uniform highp sampler2D scene;
+uniform highp sampler2D bloom;
+uniform bool useBloom;
+uniform bool colorGrade, vignette, dither, sharpen;
 uniform float exposure;
 out vec4 color;
 vec3 aces(vec3 x) {
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
+const vec3 luma=vec3(.2126,.7152,.0722);
+// A small, bounded luminance correction. Leave silhouettes, lettering
+// and isolated highlights alone where the local contrast is high.
+vec3 detail(vec3 rgb,ivec2 p,ivec2 limit) {
+  vec3 a=texelFetch(scene,max(p-ivec2(1,0),ivec2(0)),0).rgb;
+  vec3 b=texelFetch(scene,min(p+ivec2(1,0),limit),0).rgb;
+  vec3 c=texelFetch(scene,max(p-ivec2(0,1),ivec2(0)),0).rgb;
+  vec3 d=texelFetch(scene,min(p+ivec2(0,1),limit),0).rgb;
+  float y=max(dot(rgb,luma),.015);
+  float delta=dot(rgb-.25*(a+b+c+d),luma)/y;
+  float weight=1.-smoothstep(.15,.5,abs(delta));
+  return rgb*(1.+.22*weight*delta);
+}
+// Display-referred split tone. Taper both ends so blacks stay black
+// and neutral whites don't pick up the highlight tint.
+vec3 grade(vec3 c) {
+  float y=dot(c,luma);
+  float cool=smoothstep(0.,.14,y)*(1.-smoothstep(.18,.45,y));
+  float warm=smoothstep(.36,.77,y)*(1.-smoothstep(.78,1.,y));
+  vec3 slope=4.*c*(1.-c);
+  vec3 tone=cool*vec3(-.012,.001,.021)+warm*vec3(.033,.008,-.024);
+  // Open near-black detail slightly without raising the black point.
+  tone+=.056*(1.-smoothstep(.055,.24,y));
+  // Pull reflected blue out of warm reds without moving neutral decals.
+  float red=smoothstep(.03,.29,c.r-max(c.g,c.b));
+  float spill=max(c.b-c.g,0.);
+  red*=1.-smoothstep(.18,.42,spill);
+  tone+=red*vec3(.065,.024,-.012);
+  c.b-=.72*red*spill;
+  return clamp(c+slope*(.018+tone),0.,1.);
+}
+float grain(vec2 pixel) {
+  // Interleaved gradient noise, locked to the screen and shared by RGB.
+  return fract(52.9829189*fract(dot(pixel,vec2(.06711056,.00583715))))-.5;
+}
 void main(){
-  vec3 hdr = texelFetch(scene,ivec2(gl_FragCoord.xy),0).rgb;
+  ivec2 p=ivec2(gl_FragCoord.xy),size=textureSize(scene,0);
+  vec2 uv=gl_FragCoord.xy/vec2(size);
+  vec3 hdr=texelFetch(scene,p,0).rgb;
+  if (sharpen) hdr=detail(hdr,p,size-1);
+  if (useBloom) hdr+=.065*texture(bloom,uv).rgb;
   vec3 c = aces(max(hdr,vec3(0.)) * exposure);
-  color = vec4(pow(c,vec3(1./2.2)),1.);
+  c=pow(c,vec3(1./2.2));
+  if (colorGrade) c=grade(c);
+  if (vignette) {
+    vec2 r=uv-.5;
+    float radius2=2.*dot(r,r);
+    c*=1.-.045*radius2*radius2;
+  }
+  if (dither) c+=grain(gl_FragCoord.xy)/255.;
+  color=vec4(c,1.);
 }`;
 
-function createOutput({gl,shader}) {
+function fullscreenProgram({gl,shader},sourceCode) {
   const program = gl.createProgram();
-  for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
-    const stage = shader(type,source);
-    gl.attachShader(program,stage);
-    gl.deleteShader(stage);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) {
-    const message = gl.getProgramInfoLog(program);
+  try {
+    for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,sourceCode]]) {
+      const stage = shader(type,source);
+      gl.attachShader(program,stage);
+      gl.deleteShader(stage);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    return program;
+  } catch(error) {
     gl.deleteProgram(program);
-    throw Error(message);
+    throw error;
   }
-  return {program, exposure:gl.getUniformLocation(program,'exposure'), vao:gl.createVertexArray()};
 }
 
 function dispose(gl, t) {
@@ -97,7 +153,8 @@ function allocate(gl, width, height, samples) {
 export function createSceneTarget(renderer) {
   const {gl,webgl2} = renderer;
   let available = webgl2 && !!gl.getExtension('EXT_color_buffer_float');
-  let output, target, key;
+  let output, target, key, bloom;
+  let levels=0, lens;
   let active = false, exposure = 1;
   const modes = {0:0};
   const colors = new WeakMap();
@@ -106,7 +163,12 @@ export function createSceneTarget(renderer) {
       const counts = format => gl.getInternalformatParameter(gl.RENDERBUFFER,format,gl.SAMPLES);
       const color = counts(gl.RGBA16F), depth = counts(gl.DEPTH24_STENCIL8);
       for (const n of [2,4]) modes[n]=supportedSamples(n,color,depth);
-      output = createOutput(renderer);
+      const program=fullscreenProgram(renderer,fragment);
+      const loc=name=>gl.getUniformLocation(program,name);
+      output={program,vao:gl.createVertexArray(),exposure:loc('exposure'),
+              bloom:loc('bloom'),useBloom:loc('useBloom'),colorGrade:loc('colorGrade'),
+              vignette:loc('vignette'),dither:loc('dither'),sharpen:loc('sharpen')};
+      bloom=createBloom(gl,source=>fullscreenProgram(renderer,source));
     } catch (error) {
       available=false;
       console.warn('HDR output unavailable, using LDR',error);
@@ -128,9 +190,12 @@ export function createSceneTarget(renderer) {
     return original;
   }
   function bind() { gl.bindFramebuffer(gl.FRAMEBUFFER,active ? target.draw : null); }
-  function begin(enabled, scale) {
+  function begin(enabled, scale, options={}) {
     const width=gl.drawingBufferWidth, height=gl.drawingBufferHeight;
     const samples=modes[requestedSamples(scale)];
+    lens=options;
+    levels=available && enabled && lens.bloom ? bloomLevels(scale) : 0;
+    if (!levels) bloom?.release();
     if (!available || !enabled) {
       if (target) { dispose(gl,target); target=null; key=null; }
       active=false;
@@ -139,6 +204,7 @@ export function createSceneTarget(renderer) {
     const size=width+'x'+height+'@'+samples;
     if (size!==key) {
       key=size;
+      bloom.release();
       dispose(gl,target);
       target=null;
       for (const count of samples ? [samples,0] : [0]) {
@@ -151,6 +217,7 @@ export function createSceneTarget(renderer) {
       }
     }
     active=!!target;
+    if (!active) levels=0;
     if (active) bind();
   }
   function resolve(nearest=false) {
@@ -172,23 +239,44 @@ export function createSceneTarget(renderer) {
     exposure=active ? value : 1;
     if (!active) return;
     resolve();
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.colorMask(true,true,true,true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(output.vao);
+    if (levels) {
+      const glow=bloom.render(target,levels);
+      if (!glow) levels=0;
+      gl.viewport(0,0,target.width,target.height);
+      gl.activeTexture(gl.TEXTURE0+BLOOM_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D,glow);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,target.texture);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.useProgram(output.program);
     gl.uniform1f(output.exposure,exposure);
-    gl.bindVertexArray(output.vao);
+    gl.uniform1i(output.bloom,levels ? BLOOM_UNIT : 0);
+    gl.uniform1i(output.useBloom,levels>0);
+    gl.uniform1i(output.colorGrade,!!lens.colorGrade);
+    gl.uniform1i(output.vignette,!!lens.vignette);
+    gl.uniform1i(output.dither,!!lens.dither);
+    gl.uniform1i(output.sharpen,!!lens.sharpen);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D,null);
+    if (levels) {
+      gl.activeTexture(gl.TEXTURE0+BLOOM_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D,null);
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.enable(gl.DEPTH_TEST);
   }
   return {
     get available(){return available;},
     get active(){return active;},
+    get bloomLevels(){return levels;},
     get exposure(){return exposure;},
     get samples(){return active ? target.samples : 0;},
     begin,bind,resolve,present,uploadAlbedo,

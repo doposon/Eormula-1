@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright
 from smoke import ROOT, QuietServer
 
 SCENES = ['noon', 'sunset', 'overcast', 'rain']
+LENS = {'bloom': True, 'colorGrade': True, 'vignette': True, 'dither': True, 'sharpen': False}
 # Keep the framebuffer at 1280 x 720, independent of the desktop's DPI.
 VIEWPORT = {'width': 1566, 'height': 1000}
 MEASURE = """async count => {
@@ -43,7 +44,8 @@ MEASURE = """async count => {
     if (error || gl.isContextLost()) throw Error('WebGL error ' + error);
     const {tick, width, height, calls, triangles, options, hdr, hdrAvailable, samples: msaa, exposure} = metrics;
     return {version: gl.getParameter(gl.VERSION), renderer, png,
-            scene: {tick, width, height, calls, triangles, hdr, hdrAvailable, msaa, exposure, options, samples}};
+            scene: {tick, width, height, calls, triangles, hdr, hdrAvailable, msaa, exposure,
+                    bloomLevels: metrics.bloomLevels, options, samples}};
 }"""
 
 
@@ -73,7 +75,8 @@ def capture(browser, url, args):
             WebGL2RenderingContext.prototype.getExtension = function(name) {
                 return name === 'EXT_color_buffer_float' ? null : get.call(this, name);
             };""")
-    page.goto(url if args.hdr or args.disable_float or args.disable_webgl2 else url + '?hdr=0')
+    request_hdr = args.hdr or args.disable_float or args.disable_webgl2
+    page.goto(f'{url}?hdr={int(request_hdr)}&lens={int(args.p3)}')
     page.wait_for_function('!!window.graphicsLab')
     page.evaluate('async () => { await graphicsLab.ready(); }')
     assert page.locator('#status').inner_text().startswith(f'WebGL {args.expect} '), 'Unexpected lab renderer'
@@ -90,6 +93,9 @@ def capture(browser, url, args):
             raise AssertionError(report['version'])
         scene = report['scenes'][name] = result['scene']
         assert scene['hdr'] == args.hdr, (name, scene['hdr'], scene['hdrAvailable'])
+        lens = {key: enabled and args.p3 for key, enabled in LENS.items()}
+        assert all(scene['options'][key] == enabled for key, enabled in lens.items())
+        assert scene['bloomLevels'] == (4 if args.p3 and args.hdr else 0)
         if args.disable_float or args.disable_webgl2:
             assert not scene['hdrAvailable']
         assert (scene['width'], scene['height'], scene['tick']) == (1280, 720, 0)
@@ -102,8 +108,10 @@ def capture(browser, url, args):
             ref = baseline['scenes'][name]
             for key in ('tick', 'width', 'height'):
                 assert scene[key] == ref[key], (name, key, scene[key], ref[key])
-            assert {**ref['options'], 'hdr': args.hdr} == scene['options'], name
+            assert {**ref['options'], 'hdr': args.hdr, **lens} == scene['options'], name
             extra = int(scene['hdr']) - int(ref.get('hdr', False))
+            # One draw per downsample and one per upward step.
+            extra += max(0, 2 * scene['bloomLevels'] - 1) - max(0, 2 * ref.get('bloomLevels', 0) - 1)
             for key in ('calls', 'triangles'):
                 assert scene[key] == ref[key] + extra, (name, key, scene[key], ref[key])
             scene['difference'] = compare(path, args.compare / path.name)
@@ -120,6 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'test-results/graphics')
     parser.add_argument('--compare', type=Path)
+    parser.add_argument('--p3', action='store_true', help='Request the default lens effects. Use with --hdr or a fallback test.')
     parser.add_argument('--expect', choices=['1', '2'], required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--disable-webgl2', action='store_true')

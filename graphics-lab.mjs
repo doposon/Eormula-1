@@ -1,9 +1,12 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p2';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p3';
+import {lensKeys,lensOptions,names,showLensControls} from './graphics-settings.mjs?v=p3';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const raceURL=new URL($('raceLink').href);
-if(new URLSearchParams(location.search).get('webgl')==='1')raceURL.searchParams.set('webgl','1');
-if(new URLSearchParams(location.search).get('hdr')==='0')raceURL.searchParams.set('hdr','0');
+const query=new URLSearchParams(location.search);
+if(query.get('webgl')==='1')raceURL.searchParams.set('webgl','1');
+if(query.get('hdr')==='0')raceURL.searchParams.set('hdr','0');
+for(const [key,value] of Object.entries(lensOptions(query)))raceURL.searchParams.set(key,+value);
 const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',
  sprayDensity:'水雾浓度',spraySpread:'横向扩散',sprayHeight:'扬水高度',sprayLife:'留存时间'};
 const specs=[
@@ -15,7 +18,8 @@ const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
   const labURL=new URL(raceURL);
-  labURL.searchParams.set('graphicsLab','20');
+  labURL.searchParams.set('graphicsLab','22');
+  if(query.has('team'))labURL.searchParams.set('team',query.get('team'));
   frame.src=labURL.href;
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
@@ -35,6 +39,9 @@ const ready=(async()=>{
    api=await frame.contentWindow.labBoot;
    show(api.renderOnce());
    document.querySelector('fieldset').disabled=false;
+   const shot=query.get('shot');
+   if(shot==='front'||shot==='backlit')$(shot).click();
+   if(query.get('compare')==='1')$('compareLens').click();
    return api;
   }finally{clearInterval(progress);}
  }catch(error){
@@ -50,7 +57,7 @@ ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
  const url=new URL(raceURL);
- for(const key of ['hdr','spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
+ for(const key of ['hdr',...lensKeys,'spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
@@ -62,6 +69,9 @@ function show(m){
  if(!orbit){pointers.clear();pending=null;}
  $('hdr').disabled=!m.hdrAvailable;
  $('hdr').checked=m.options.hdr;
+ showLensControls(document,m.options,m.hdr,m.options.scale);
+ $('bloom').checked=m.bloomLevels>0;
+ $('compareLens').disabled=!m.hdr;
  const format=m.hdr?'HDR · '+(m.samples?m.samples+'× MSAA':'MSAA 关')+' · 曝光 '+m.exposure:'LDR';
  $('status').textContent='WebGL '+m.webglVersion+' · '+format+' · 帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
 }
@@ -77,7 +87,8 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const [key,name] of [['lighting','增强光影'],['hdr','HDR 色调映射'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒'],['spray','扬水']]){
+for(const key of ['lighting','hdr',...lensKeys,'reflections','lod','shadow','selfShadow','occlusion','field','rain','spray']){
+ const name=key==='field'?'对手':names[key][1];
  const el=document.createElement('input');el.type='checkbox';el.checked=key!=="field";control(key,name,el,x=>x.checked);
 }
 const panel=document.createElement('details');
@@ -106,8 +117,32 @@ function animate(now){
 $('play').onclick=()=>{if(playing)return pause();playing=true;$('play').textContent='暂停';request=requestAnimationFrame(animate);};
 $('step').onclick=()=>{pause();show(api.step());};
 $('reset').onclick=()=>{pause();show(api.seek(0));};
-$('save').onclick=()=>{pause();baseline=api.capture();$('overlay').src=baseline.png;$('mix').disabled=false;$('mix').value=50;$('mix').oninput();show(baseline.metrics);};
-$('mix').oninput=()=>{$('overlay').hidden=false;$('overlay').style.clipPath='inset(0 '+(100-$('mix').value)+'% 0 0)';};
+function saveFrame(){
+ baseline=api.capture();
+ $('overlay').src=baseline.png;
+ $('mix').disabled=false;
+ $('mix').value=50;
+ $('mix').oninput();
+}
+$('save').onclick=()=>{pause();saveFrame();show(baseline.metrics);};
+$('compareLens').onclick=()=>{
+ pause();
+ const {options}=api.metrics();
+ const restore=Object.fromEntries(lensKeys.map(key=>[key,options[key]]));
+ try{
+  api.configure(Object.fromEntries(lensKeys.map(key=>[key,false])));
+  saveFrame();
+ }finally{
+  show(api.configure(restore));
+ }
+};
+$('mix').oninput=()=>{
+ const x=Number($('mix').value);
+ $('overlay').hidden=x===0;
+ $('overlay').style.clipPath='inset(0 '+(100-x)+'% 0 0)';
+ $('split').hidden=x===0 || x===100;
+ $('split').style.left=x+'%';
+};
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}
 $('png').onclick=()=>download(api.capture().png,'silverstone-frame.png');
 $('json').onclick=()=>download('data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({current:api.metrics(),baseline:baseline?.metrics},null,2)),'silverstone-frame.json');
@@ -149,7 +184,7 @@ $('wetRun').onclick=()=>{
  $('field').checked=false;$('spray').checked=true;
  if(api.metrics().options.sprayDensity===0)shot.sprayDensity=1;
  panel.open=true;
- $('mix').value=0;$('overlay').hidden=true;
+ $('mix').value=0;$('mix').oninput();
  api.configure(shot);show(api.seek(0));
 };
 $('tail').onclick=()=>{
@@ -165,6 +200,20 @@ const referenceOptions={
  lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true,
  paintReflection:1.6,lightContrast:1.6,motionBlur:1,sprayDensity:1.1,spraySpread:1.2,sprayHeight:1.05,sprayLife:1.1
 };
+function reference(patch){
+ pending=null;pause();pointers.clear();
+ $('mix').value=0;$('mix').oninput();
+ const {options:current,tick}=api.metrics();
+ const options={...current,...referenceOptions,...patch};
+ for(const key of ['fixture','camera','speed','weather','sun','scale'])$(key).value=options[key];
+ for(const control of controls.querySelectorAll('input[type=checkbox]'))control.checked=options[control.id];
+ if(tick!==0)api.seek(0);
+ show(api.configure(options));
+}
+// Silverstone starting grid, same low front angle as the SF26 comparison.
+const front={camera:'orbit',orbitPitch:.075,orbitDistance:4.62,orbitYaw:2.5200052167527325,sun:0};
+$('front').onclick=()=>reference(front);
+$('backlit').onclick=()=>reference({...front,orbitYaw:front.orbitYaw-.13,sun:2});
 for(const [name,label,patch] of [
  ['noon','晴天正午',{sun:0,field:true}],
  ['sunset','傍晚逆光',{sun:2,camera:'orbit',orbitYaw:1.02,orbitPitch:.034,orbitDistance:6.9}],
@@ -174,15 +223,7 @@ for(const [name,label,patch] of [
  const button=document.createElement('button');
  button.dataset.reference=name;
  button.textContent=label;
- button.onclick=()=>{
-  pending=null;pause();pointers.clear();
-  $('mix').value=0;$('overlay').hidden=true;
-  const options={...referenceOptions,hdr:api.metrics().options.hdr,...patch};
-  for(const key of ['fixture','camera','speed','weather','sun','scale'])$(key).value=options[key];
-  for(const control of controls.querySelectorAll('input[type=checkbox]'))control.checked=options[control.id];
-  if(api.metrics().tick!==0)api.seek(0);
-  show(api.configure(options));
- };
+ button.onclick=()=>reference(patch);
  $('references').append(button);
 }
 viewport.addEventListener('dblclick',resetOrbit);
