@@ -26,3 +26,5 @@ python3 tools/graphics_baseline.py --expect 1 --disable-webgl2 --compare docs/gr
 ```
 
 本次三个 LDR 路径的四景逐像素比较均无差异。跨设备或浏览器版本可能存在差异。
+
+[后续画质待办与 SF26 对照方法](../GRAPHICS_TODO.md)
