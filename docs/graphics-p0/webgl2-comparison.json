@@ -1,0 +1,257 @@
+{
+  "chromium": "154.0.8037.57",
+  "viewport": {
+    "width": 1566,
+    "height": 1000
+  },
+  "deviceScaleFactor": 1,
+  "timing": "Fixed tick, warm render + 1 pixel readback, excluding PNG and vsync. Software WebGL times are not hardware frame rates.",
+  "scenes": {
+    "noon": {
+      "tick": 0,
+      "width": 1280,
+      "height": 720,
+      "calls": 478,
+      "triangles": 2777434,
+      "options": {
+        "orbitYaw": -0.72,
+        "orbitPitch": 0.66,
+        "orbitDistance": 15,
+        "paintReflection": 1.6,
+        "lightContrast": 1.6,
+        "motionBlur": 1,
+        "sprayDensity": 1.1,
+        "spraySpread": 1.2,
+        "sprayHeight": 1.05,
+        "sprayLife": 1.1,
+        "lighting": true,
+        "reflections": true,
+        "lod": true,
+        "shadow": true,
+        "selfShadow": true,
+        "occlusion": true,
+        "rain": true,
+        "spray": true,
+        "fixture": "grid",
+        "camera": "chase",
+        "weather": "sunny",
+        "sun": 0,
+        "scale": 1,
+        "speed": 0,
+        "field": true
+      },
+      "samples": [
+        {
+          "frameMs": 5269.4,
+          "submitMs": 3.3
+        },
+        {
+          "frameMs": 5285.2,
+          "submitMs": 6.9
+        },
+        {
+          "frameMs": 5011.7,
+          "submitMs": 4.3
+        },
+        {
+          "frameMs": 5189.8,
+          "submitMs": 3
+        },
+        {
+          "frameMs": 5125,
+          "submitMs": 3.3
+        }
+      ],
+      "rgbaSha256": "f91db59e4317b88e01e205057db2f74fa7409e41b4d0b6b83af019b9de384201",
+      "difference": {
+        "differentPixels": 0,
+        "maxChannelDelta": 0
+      }
+    },
+    "sunset": {
+      "tick": 0,
+      "width": 1280,
+      "height": 720,
+      "calls": 87,
+      "triangles": 1451093,
+      "options": {
+        "orbitYaw": 1.02,
+        "orbitPitch": 0.034,
+        "orbitDistance": 6.9,
+        "paintReflection": 1.6,
+        "lightContrast": 1.6,
+        "motionBlur": 1,
+        "sprayDensity": 1.1,
+        "spraySpread": 1.2,
+        "sprayHeight": 1.05,
+        "sprayLife": 1.1,
+        "lighting": true,
+        "reflections": true,
+        "lod": true,
+        "shadow": true,
+        "selfShadow": true,
+        "occlusion": true,
+        "rain": true,
+        "spray": true,
+        "fixture": "grid",
+        "camera": "orbit",
+        "weather": "sunny",
+        "sun": 2,
+        "scale": 1,
+        "speed": 0,
+        "field": false
+      },
+      "samples": [
+        {
+          "frameMs": 2026.8,
+          "submitMs": 0.9
+        },
+        {
+          "frameMs": 2393.3,
+          "submitMs": 1.5
+        },
+        {
+          "frameMs": 1966.9,
+          "submitMs": 1.3
+        },
+        {
+          "frameMs": 1747.9,
+          "submitMs": 1
+        },
+        {
+          "frameMs": 1836.1,
+          "submitMs": 1
+        }
+      ],
+      "rgbaSha256": "c7763e30432a544039e9c6f8ccdbe846b2d8423adb16788093c885db8ea2925f",
+      "difference": {
+        "differentPixels": 0,
+        "maxChannelDelta": 0
+      }
+    },
+    "overcast": {
+      "tick": 0,
+      "width": 1280,
+      "height": 720,
+      "calls": 96,
+      "triangles": 1467022,
+      "options": {
+        "orbitYaw": -0.72,
+        "orbitPitch": 0.66,
+        "orbitDistance": 15,
+        "paintReflection": 1.6,
+        "lightContrast": 1.6,
+        "motionBlur": 1,
+        "sprayDensity": 1.1,
+        "spraySpread": 1.2,
+        "sprayHeight": 1.05,
+        "sprayLife": 1.1,
+        "lighting": true,
+        "reflections": true,
+        "lod": true,
+        "shadow": true,
+        "selfShadow": true,
+        "occlusion": true,
+        "rain": true,
+        "spray": true,
+        "fixture": "corner",
+        "camera": "chase",
+        "weather": "cloudy",
+        "sun": 1,
+        "scale": 1,
+        "speed": 0,
+        "field": false
+      },
+      "samples": [
+        {
+          "frameMs": 2674.9,
+          "submitMs": 1.3
+        },
+        {
+          "frameMs": 2713.1,
+          "submitMs": 1
+        },
+        {
+          "frameMs": 2733.9,
+          "submitMs": 1
+        },
+        {
+          "frameMs": 2683.4,
+          "submitMs": 0.8
+        },
+        {
+          "frameMs": 2640,
+          "submitMs": 1.1
+        }
+      ],
+      "rgbaSha256": "63375a6c6d593b48d2f6f0b5516d0f8f47c90703b6f14b9f07cdaa7f9c074537",
+      "difference": {
+        "differentPixels": 0,
+        "maxChannelDelta": 0
+      }
+    },
+    "rain": {
+      "tick": 0,
+      "width": 1280,
+      "height": 720,
+      "calls": 110,
+      "triangles": 1563864,
+      "options": {
+        "orbitYaw": 2.36,
+        "orbitPitch": 0.25,
+        "orbitDistance": 5.45,
+        "paintReflection": 1.6,
+        "lightContrast": 1.6,
+        "motionBlur": 1,
+        "sprayDensity": 1.1,
+        "spraySpread": 1.2,
+        "sprayHeight": 1.05,
+        "sprayLife": 1.1,
+        "lighting": true,
+        "reflections": true,
+        "lod": true,
+        "shadow": true,
+        "selfShadow": true,
+        "occlusion": true,
+        "rain": true,
+        "spray": true,
+        "fixture": "corner",
+        "camera": "orbit",
+        "weather": "heavy",
+        "sun": 1,
+        "scale": 1,
+        "speed": 235,
+        "field": false
+      },
+      "samples": [
+        {
+          "frameMs": 5521.3,
+          "submitMs": 6.5
+        },
+        {
+          "frameMs": 3991,
+          "submitMs": 5.7
+        },
+        {
+          "frameMs": 3793.6,
+          "submitMs": 3.2
+        },
+        {
+          "frameMs": 3802.2,
+          "submitMs": 7.4
+        },
+        {
+          "frameMs": 3871.5,
+          "submitMs": 4.5
+        }
+      ],
+      "rgbaSha256": "a94f56ea7ce8d95300ec02e9eb562696b4d2569a1a3f9ea3938a8e6f2150419b",
+      "difference": {
+        "differentPixels": 0,
+        "maxChannelDelta": 0
+      }
+    }
+  },
+  "version": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"
+}

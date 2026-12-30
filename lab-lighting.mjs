@@ -94,7 +94,8 @@ function createLightMap(gl, bytes) {
       for (let x = 0; x < width; x++) bytes[y*width+x] = bytes[y*8192+x*2];
     }
   }
-  gl.texImage2D(target, 0, gl.LUMINANCE, width, height, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, bytes.subarray(0,width*height));
+  // Light height and underbody coverage are both sampled through .r.
+  gl.texImage2D(target, 0, gl.R8 ?? gl.LUMINANCE, width, height, 0, gl.RED ?? gl.LUMINANCE, gl.UNSIGNED_BYTE, bytes.subarray(0,width*height));
   gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(target, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(target, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -192,7 +193,8 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
   };
 }
 
-export async function createCarShadows(gl, shader, roadAt, visible, visibilityGLSL, carProg, carScale=()=>1) {
+export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL, carProg, carScale=()=>1) {
+  const {gl, shader, webgl2, derivatives} = renderer;
   const [bytes,colors]=await Promise.all([
     inflate('lab-casters'),
     inflate('lab-mirror-colors').catch(()=>null)
@@ -218,7 +220,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
   const texture=(w,h,format,pixels)=>{
     const t=gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D,t);
-    gl.texImage2D(gl.TEXTURE_2D,0,format,w,h,0,format,gl.UNSIGNED_BYTE,pixels);
+    gl.texImage2D(gl.TEXTURE_2D,0,format===gl.RED?gl.R8:format,w,h,0,format,gl.UNSIGNED_BYTE,pixels);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
@@ -257,7 +259,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     // The MCL40 has its contact plane at zero after the chassis lift.
     models.set(name,{bottom:name==='mclaren'?0:bottom,levels,row});
   }
-  const ao=texture(256,2048,gl.LUMINANCE,bottoms);
+  const ao=texture(256,2048,gl.RED??gl.LUMINANCE,bottoms);
   const width=1792,height=1152; // Seven by six tiles, including four by four for the player.
   const atlas=texture(width,height,gl.RGBA,null);
   const fb=gl.createFramebuffer();
@@ -300,7 +302,6 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
     }`);
   const point=gl.getAttribLocation(cast,'aPoint');
   const slope=gl.getUniformLocation(cast,'uSlope');
-  const derivatives=gl.getExtension('OES_standard_derivatives');
   const dither=gl.isEnabled(gl.DITHER);
   const composite=program(`
     attribute vec3 aWorld;
@@ -314,7 +315,7 @@ export async function createCarShadows(gl, shader, roadAt, visible, visibilityGL
       world=aWorld;mask=aMask;contact=aContact;
       gl_Position=uVP*vec4(world,1.);
     }`,`
-    ${derivatives?'#extension GL_OES_standard_derivatives : enable':''}
+    ${!webgl2&&derivatives?'#extension GL_OES_standard_derivatives : enable':''}
     precision highp float;
     uniform highp sampler2D uShapes;
     uniform sampler2D uUnderbody;

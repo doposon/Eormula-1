@@ -1,6 +1,8 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=17';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=18';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
+const raceURL=new URL($('raceLink').href);
+if(new URLSearchParams(location.search).get('webgl')==='1')raceURL.searchParams.set('webgl','1');
 const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',
  sprayDensity:'水雾浓度',spraySpread:'横向扩散',sprayHeight:'扬水高度',sprayLife:'留存时间'};
 const specs=[
@@ -11,7 +13,9 @@ let api,playing=false,baseline,lastTime,intervals=[];
 const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
-  frame.src='./silverstone-race.html?graphicsLab=18';
+  const labURL=new URL(raceURL);
+  labURL.searchParams.set('graphicsLab','19');
+  frame.src=labURL.href;
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
    const child=frame.contentWindow;
@@ -44,7 +48,7 @@ window.addEventListener('resize',()=>{
 ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
- const url=new URL('./silverstone-race.html?v=lab18',location.href);
+ const url=new URL(raceURL);
  for(const key of ['spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
@@ -55,7 +59,7 @@ function show(m){
  viewport.classList.toggle('orbit',orbit);
  $('orbitTip').hidden=!orbit;
  if(!orbit){pointers.clear();pending=null;}
- $('status').textContent='帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
+ $('status').textContent='WebGL '+m.webglVersion+' · 帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
 }
 function control(key,title,el,read){
  const label=document.createElement('label');label.append(title+' ',el);controls.append(label);el.id=key;

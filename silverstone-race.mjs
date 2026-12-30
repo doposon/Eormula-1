@@ -1,3 +1,4 @@
+import {createRaceRenderer} from './src/webgl.mjs?v=p1';
 import {createRaceMinimap} from './race-minimap.mjs?v=2';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
@@ -885,7 +886,8 @@ window.addEventListener('error',function(event){
 });
 (()=>{'use strict';
 const canvas=document.getElementById('glcanvas');
-const gl=canvas.getContext('webgl',{antialias:true,alpha:true,stencil:true})||canvas.getContext('experimental-webgl',{antialias:true,alpha:true,stencil:true});
+const renderer=createRaceRenderer(canvas,new URLSearchParams(location.search).get('webgl')==='1');
+const {gl,webgl2,shader,uintIndices,derivatives,textureLod}=renderer;
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
 if(!gl){document.getElementById('error').style.display='grid';return;}
 const L=40,R=27,SW=80,ROAD=12,ARC=Math.PI*R,TOTAL=2*SW+2*ARC,rad=Math.PI/180;
@@ -1692,7 +1694,6 @@ function gpDrawField(viewProj) {
 const MAX_WORLD_SPEED=23,MAX_DASH_SPEED=340;
 const vs=`attribute vec3 aPos; attribute vec3 aColor; uniform mat4 uMvp; uniform mat4 uModel; varying vec3 vColor; varying float vLight; void main(){vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMvp*world;vColor=aColor;vLight=0.91+0.09*clamp((world.x*0.004+world.z*0.003+0.5),0.0,1.0);}`;
 const fs=`precision mediump float; varying vec3 vColor; varying float vLight; uniform float uOpacity; void main(){gl_FragColor=vec4(wetRoad(vColor*vLight,1.0),uOpacity);}`;
-function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
 function configureCarTexture(bitmap){
  const pot=n=>n>0&&(n&(n-1))===0,mipmap=pot(bitmap.width)&&pot(bitmap.height);
  if(mipmap)gl.generateMipmap(gl.TEXTURE_2D);
@@ -1808,10 +1809,9 @@ void main(){
  vec2 uv=aCarUV; if(uCarUVFlipMode>0.5 && uCarUVFlipMode<1.5){uv.y=1.0-uv.y;}else if(uCarUVFlipMode>=1.5 && uCarUVFlipMode<2.5){uv.x=1.0-uv.x;}else if(uCarUVFlipMode>=2.5){uv=vec2(1.0-uv.x,1.0-uv.y);}
  vCarUV=uv; gl_Position=uCarVP*vec4(world,1.0);
 }`;
-const carDerivatives=gl.getExtension('OES_standard_derivatives');
-const carTextureLod=gl.getExtension('EXT_shader_texture_lod');
-const carFs=`${carDerivatives?'#extension GL_OES_standard_derivatives : enable':''}
-${carTextureLod?'#extension GL_EXT_shader_texture_lod : enable\n#define CAR_LOD':''}
+const carFs=`${!webgl2&&derivatives?'#extension GL_OES_standard_derivatives : enable':''}
+${!webgl2&&textureLod?'#extension GL_EXT_shader_texture_lod : enable':''}
+${textureLod?'#define CAR_LOD':''}
 precision highp float;
 varying vec2 vCarUV;
 varying float vCarLight;
@@ -1901,7 +1901,7 @@ void main(){
   float rough=mix(uSurface.x,.63,uncoated);
   float wetPaint=uWeather.y*mask*(1.-uncoated)*(1.-smoothstep(.40,.60,uSurface.x));
   rough=max(.21,rough-.07*wetPaint);
-  ${carDerivatives?`// Broaden subpixel GGX peaks where normals vary quickly across a pixel.
+  ${derivatives?`// Broaden subpixel GGX peaks where normals vary quickly across a pixel.
   vec3 dx=dFdx(n),dy=dFdy(n);
   rough=min(1.,sqrt(rough*rough+min(.16,.40*(dot(dx,dx)+dot(dy,dy)))));`:''}
   float metal=uSurface.y;
@@ -1958,7 +1958,6 @@ function bindCarSurface(batch){
  gl.disableVertexAttribArray(skyLocCar);
  gl.vertexAttrib2f(skyLocCar,1,1);
 }
-const uintIndicesExt=gl.getExtension('OES_element_index_uint');
 const cachedStencilBits=gl.getParameter(gl.STENCIL_BITS); // cache expensive WebGL state query instead of every frame
 
 const USER_CAR_GLB_DEFLATE_B64=assets["assets/user_car_glb_deflate_b64.bin"];
@@ -2765,7 +2764,7 @@ function resolveCarWalls(track,from,to){
  return {...p,hit:false};
 }
 
-// The current game uses WebGL1. This is a separate native-GLB drawing path,
+// Separate native GLB drawing path for Spa and Singapore.
 const importedVs=`attribute vec3 aImportPos;attribute vec2 aImportUV;attribute vec3 aImportNormal;
 uniform mat4 uImportVP;uniform mat4 uImportObject;uniform vec3 uImportSun;
 varying vec2 vImportUV;varying float vImportLight;varying float vImportUp;
@@ -2799,7 +2798,6 @@ async function loadImportedCircuit(key){
   const dv=new DataView(decompressed);if(dv.getUint32(0,true)!==0x46546c67)throw new Error('Invalid '+key+' GLB');
   const jsonLength=dv.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(new Uint8Array(decompressed,20,jsonLength)));
   const binOff=20+jsonLength+8,bin=decompressed.slice(binOff,binOff+dv.getUint32(20+jsonLength,true));
-  const ext=gl.getExtension('OES_element_index_uint');
   const white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,white);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
@@ -2836,7 +2834,7 @@ async function loadImportedCircuit(key){
    if(key==='spa'&&[3,66].includes(prim.material))addVenueContact(key,'kerb',p.array,inds?.array,1,true);
    if(key==='singapore'&&[29,182,183,184].includes(prim.material))addVenueContact(key,'road',p.array,inds?.array,2.1,true);
    if(key==='singapore'&&[185,186].includes(prim.material))addVenueContact(key,'kerb',p.array,inds?.array,2.1,true);
-   if(inds&&inds.componentType===5125&&!ext)throw new Error(key+' requires OES_element_index_uint');
+   if(inds&&inds.componentType===5125&&!uintIndices)throw new Error(key+' requires OES_element_index_uint');
    const mat=doc.materials[prim.material]||{},pbr=mat.pbrMetallicRoughness||{},ti=pbr.baseColorTexture;
    const texEntry=ti?doc.textures[ti.index]:null;
    const tarmac=key==='singapore'&&[29,182].includes(prim.material);
@@ -3050,15 +3048,15 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    if(wet>0.){
     vec2 basin=texture2D(uGrain,mat2(.8,.6,-.6,.8)*uv*.00044).gb-.5;
     vec2 q=mat2(.93,-.37,.37,.93)*uv+basin*3.3;
-    vec4 patch=texture2D(uGrain,q*.00135);
-    vec4 edge=texture2D(uGrain,mat2(.6,.8,-.8,.6)*q*.0057+patch.gb*.006);
+    vec4 wetPatch=texture2D(uGrain,q*.00135);
+    vec4 edge=texture2D(uGrain,mat2(.6,.8,-.8,.6)*q*.0057+wetPatch.gb*.006);
     vec4 chips=texture2D(uGrain,uv*.0237+edge.gb*.004);
     vec4 pores=texture2D(uGrain,mat2(.72,-.69,.69,.72)*uv*.093);
-    float hollows=.50+.32*basin.x+.30*(patch.r-.5)+.22*(edge.b-.5)
+    float hollows=.50+.32*basin.x+.30*(wetPatch.r-.5)+.22*(edge.b-.5)
                          +.14*(chips.r-.5)+.095*(pores.g-.5);
-    float lane=abs(vLane+.32*basin.y+.16*(patch.b-.5));
+    float lane=abs(vLane+.32*basin.y+.16*(wetPatch.b-.5));
     float tracks=1.-smoothstep(.12,.68,abs(lane-.71));
-    float drained=(.030*(1.-smoothstep(.6,2.6,lane))+.061*tracks)*(.55+patch.a);
+    float drained=(.030*(1.-smoothstep(.6,2.6,lane))+.061*tracks)*(.55+wetPatch.a);
     float level=hollows+.31*wet-drained;
     pool=smoothstep(.624,.89,level);
     film=wet*(.69+.31*smoothstep(.38,.76,hollows)-drained);
@@ -3173,7 +3171,6 @@ async function loadSilverstoneTrack(){
    doc.nodes.push(node);
   }
   const buffers=bytes.buffer.slice(binStart,binStart+dv.getUint32(20+jsonLength,true));
-  const ext=gl.getExtension('OES_element_index_uint');
   const opaqueWhite=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,opaqueWhite);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   silverstoneOriginalTextures=doc.images.map(()=>opaqueWhite);
   const texturePromises=doc.images.map(async(img,i)=>{
@@ -3202,7 +3199,7 @@ async function loadSilverstoneTrack(){
    if(prim.material===52)addVenueContact('silverstone','pitlane',p.array,indices.array,1,true);
    if(prim.material===55)addVenueContact('silverstone','road',p.array,indices.array,1,true);
    if([44,56].includes(prim.material))addVenueContact('silverstone','kerb',p.array,indices.array,1,true);
-   if(indices.componentType===5125&&!ext)throw new Error('Browser requires OES_element_index_uint to draw original Silverstone geometry');
+   if(indices.componentType===5125&&!uintIndices)throw new Error('Browser requires OES_element_index_uint to draw original Silverstone geometry');
    const material=doc.materials[prim.material]||{},pbr=material.pbrMetallicRoughness||{},texInfo=pbr.baseColorTexture;
    const texEntry=texInfo?doc.textures[texInfo.index]:null;
    result.push({receivesCarShadow:[4,5,6,30,32,44,52,53,54,55,56,57,58,59].includes(prim.material),
@@ -3407,7 +3404,7 @@ function bindMesh(m){gl.bindBuffer(gl.ARRAY_BUFFER,m.pb);gl.enableVertexAttribAr
 async function loadCustomCar(){
  const status=document.getElementById('modelStatus');
  try{
-   if(!uintIndicesExt)throw new Error('This browser lacks 32-bit WebGL index support. Please use a current Chrome or Edge.');
+   if(!uintIndices)throw new Error('This browser lacks 32-bit WebGL index support. Please use a current Chrome or Edge.');
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support. Please use a current Chrome or Edge.');
    const zipped=await readPackedModel(USER_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -3627,7 +3624,7 @@ function drawCustomCar(viewProj){
 async function loadNpcCar(){
  const status=document.getElementById('npcModelStatus');
  try{
-   if(!uintIndicesExt)throw new Error('This browser lacks 32-bit WebGL index support.');
+   if(!uintIndices)throw new Error('This browser lacks 32-bit WebGL index support.');
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(NPC_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -3639,7 +3636,7 @@ async function loadNpcCar(){
 async function loadFerrariCar(){
  const status=document.getElementById('ferrariModelStatus');
  try{
-   if(!uintIndicesExt)throw new Error('This browser lacks 32-bit WebGL index support.');
+   if(!uintIndices)throw new Error('This browser lacks 32-bit WebGL index support.');
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(FERRARI_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -3651,7 +3648,7 @@ async function loadFerrariCar(){
 async function loadMercedesCar(){
  const status=document.getElementById('mercedesModelStatus');
  try{
-   if(!uintIndicesExt)throw new Error('This browser lacks 32-bit WebGL index support.');
+   if(!uintIndices)throw new Error('This browser lacks 32-bit WebGL index support.');
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(MERCEDES_CAR_GLB_DEFLATE_B64);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -3669,7 +3666,7 @@ async function loadAdditionalTeamCar(team){
  if(status)status.textContent='LOADING '+teamDisplayName(team)+' MODEL…';
  additionalTeamLoading[team]=(async()=>{
   try{
-   if(!uintIndicesExt)throw new Error('This browser lacks 32-bit WebGL index support.');
+   if(!uintIndices)throw new Error('This browser lacks 32-bit WebGL index support.');
    if(typeof DecompressionStream==='undefined')throw new Error('This browser lacks built-in DEFLATE support.');
    const zip=await readPackedModel(packed);
    const stream=new Blob([zip]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -5360,7 +5357,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=fit1');
+ const lighting=await import('./lab-lighting.mjs?v=p1');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=fit1');
@@ -5383,7 +5380,7 @@ async function prepareSilverstoneGraphics(fullGrid){
  attachCarSurfaces??=await lighting.loadCarSurfaces(gl);
  attachCarSurfaces(teamAssets);
  if(fullGrid&&!distantCars.size)distantCars=await lighting.loadDistanceModels(gl,teamAssets);
- if(!carShadows)carShadows=await lighting.createCarShadows(gl,shader,roadAt,visibleImportedBounds,sunVisibilityGLSL,carProg,raceCarScale);
+ if(!carShadows)carShadows=await lighting.createCarShadows(renderer,roadAt,visibleImportedBounds,sunVisibilityGLSL,carProg,raceCarScale);
  if(!labLight)labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],silverstoneOriginalTextures,circuit);
 }
 async function prepareLiveGraphics(status,fullGrid){
@@ -5405,7 +5402,7 @@ if(labMode){
   labMirror=makeMirror(gl,shader);
   await loadSilverstoneTrack();
   drawMirror=labMirror.upload(silverstoneProg);
-  if(!gl.getExtension('OES_element_index_uint'))throw new Error('WebGL 缺少 32 位索引支持。请尝试启用硬件加速并重启浏览器。');
+  if(!uintIndices)throw new Error('WebGL 缺少 32 位索引支持。请尝试启用硬件加速并重启浏览器。');
   coreModelLoadPromise=(async()=>{
    for(const [team,load] of [['McLaren',loadCustomCar],['Red Bull',loadNpcCar],['Ferrari',loadFerrariCar],['Mercedes',loadMercedesCar]]){
     window.labProgress='正在解压车辆 · '+team;
@@ -5424,7 +5421,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=17');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=18');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
@@ -5433,7 +5430,7 @@ if(labMode){
    carShadows.draw(vp,grandPrix.field,labOptions.field,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,labOptions.shadow);
    gl.useProgram(prog);
   }
-  return installLab(gl,canvas,(options,tick)=>{
+  return installLab(renderer,canvas,(options,tick)=>{
    labOptions=options;
    const travel=silverstoneGroundSpeed(options.speed)*tick/50;
    const startDistance=options.fixture==='corner'?480:0;

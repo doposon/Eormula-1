@@ -12,7 +12,7 @@ from pathlib import Path
 import threading
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
-from smoke import QuietServer, ROOT
+from smoke import QuietServer, ROOT, webgl_active
 
 TEAMS = ['mclaren','redbull','ferrari','mercedes','williams','alpine','audi','haas','racingbulls','astonmartin','cadillac']
 
@@ -77,7 +77,7 @@ def main():
                     frame(page)
                     if track=='oval':
                         page.screenshot(path=str(output/f'oval-{team}-{mode}.png'))
-                assert page.evaluate("!document.querySelector('canvas').getContext('webgl').isContextLost()")
+                assert webgl_active(page)
                 page.keyboard.down('w')
                 try:
                     page.wait_for_function("parseInt(document.querySelector('.speedline').textContent,10)>0",timeout=30000)

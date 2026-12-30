@@ -22,7 +22,7 @@ MEASURE = """async count => {
     const lab = window.graphicsLab;
     const frame = document.querySelector('iframe').contentDocument;
     const canvas = frame.getElementById('glcanvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+    const gl = canvas.getContext(lab.metrics().webglVersion === 2 ? 'webgl2' : 'webgl');
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
     const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
     const pixel = new Uint8Array(4);
@@ -71,6 +71,7 @@ def capture(browser, url, args):
     page.goto(url)
     page.wait_for_function('!!window.graphicsLab')
     page.evaluate('async () => { await graphicsLab.ready(); }')
+    assert page.locator('#status').inner_text().startswith(f'WebGL {args.expect} '), 'Unexpected lab renderer'
     baseline = json.loads((args.compare / 'metrics.json').read_text()) if args.compare else None
     report = {'chromium': browser.version, 'viewport': VIEWPORT, 'deviceScaleFactor': 1,
               'timing': 'Fixed tick, warm render + 1 pixel readback, excluding PNG and vsync. '

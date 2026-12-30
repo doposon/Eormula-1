@@ -6,6 +6,8 @@
 
 需要 Python 3 和支持 WebGL、`DecompressionStream` 的现代浏览器（例如 Chrome 或 Edge）。没有生产环境 npm 依赖，也不需要打包。
 
+主游戏和 [Graphics Lab](graphics-lab.html) 默认使用 WebGL 2。浏览器无法创建 WebGL 2 上下文时自动回退到 WebGL 1。可在网址后加 `?webgl=1` 手动对照。实验室顶部显示实际版本，固定场景和测量方法见[画面对照记录](docs/graphics-p0/README.md)。
+
 在项目文件夹中运行：
 
 ```sh

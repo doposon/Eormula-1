@@ -11,8 +11,18 @@
 
 [测量记录](metrics.json) 包含浏览器、渲染器、场景参数、绘制次数、三角形数、RGBA 指纹与每场景 5 次计时。使用 Chromium + SwiftShader，画布 1280 × 720，DPR 1。预热后用 `performance.now()` 记录命令提交时间 `submitMs`，并通过单像素同步回读测得含等待与回读开销的 `frameMs`。截图编码和浏览器刷新等待不计入。软件渲染读数不能代表玩家设备的帧率。
 
-安装 `tools/requirements-test.txt` 和 Chromium 后，在仓库根目录运行以下命令复测 WebGL1。默认输出到 `test-results/graphics`。同一浏览器与渲染器下检查场景参数、绘制规模和每个 RGBA 像素，任何差异都会报告。
+## P1 · WebGL 2 迁移
+
+主游戏和实验室优先使用 WebGL 2。若创建上下文失败则自动尝试 WebGL 1。可在[实验室强制使用 WebGL 1](../../graphics-lab.html?webgl=1)，「进入游戏」会保留该参数。实验室顶部和导出的 JSON 都会显示实际版本。独立的 `classic.html` 仍使用原有渲染器。
+
+WebGL 2 使用 GLSL ES 3.00，直接使用内置的 32 位索引、导数和纹理 LOD 功能。WebGL 1 按原有扩展能力渲染。两条路径共用着色计算，保留场景 alpha 中的深度数据，供烟雾与动态模糊使用。
+
+在同一 Chromium 与 SwiftShader 上，[WebGL 2 复测](webgl2-comparison.json)与自动回退到 WebGL 1 的复测均与 P0 一致。4 个场景共 3,686,400 个像素，RGBA 差异为 0。绘制次数与三角形数量也一致。跨设备和不同浏览器可能有浮点或抗锯齿差异。
+
+安装 `tools/requirements-test.txt` 和 Chromium 后，在仓库根目录运行以下命令。第二条浏览器测试会模拟无法创建 WebGL 2 上下文的设备。仅在同一环境下要求逐像素一致。
 
 ```sh
-python3 tools/graphics_baseline.py --expect 1 --disable-webgl2 --compare docs/graphics-p0
+node tools/webgl.test.mjs
+python3 tools/graphics_baseline.py --expect 2 --compare docs/graphics-p0 --output test-results/p1
+python3 tools/graphics_baseline.py --expect 1 --disable-webgl2 --compare docs/graphics-p0 --output test-results/fallback
 ```

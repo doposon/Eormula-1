@@ -30,6 +30,14 @@ class QuietServer(SimpleHTTPRequestHandler):
         pass
 
 
+def webgl_active(page):
+    return page.evaluate("""() => {
+        const canvas = document.getElementById('glcanvas');
+        const gl = canvas.getContext('webgl2') || canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        return !!gl && !gl.isContextLost();
+    }""")
+
+
 def run_case(p, url, case, results_dir):
     track, player, ghost = case
     name = f'{track}-{player}'
@@ -66,7 +74,7 @@ def run_case(p, url, case, results_dir):
             page.keyboard.up('w')
         report['telemetry'] = page.locator('#telemetry').inner_text()
         report['timing'] = page.locator('#practiceTiming').inner_text()
-        report['webgl_active'] = page.evaluate("!document.querySelector('canvas').getContext('webgl').isContextLost()")
+        report['webgl_active'] = webgl_active(page)
         assert report['webgl_active'], 'Lost WebGL context'
         assert not report['page_errors'], report['page_errors']
         assert not report['failed_requests'], report['failed_requests']
