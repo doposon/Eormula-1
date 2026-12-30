@@ -1,8 +1,9 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=18';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p2';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const raceURL=new URL($('raceLink').href);
 if(new URLSearchParams(location.search).get('webgl')==='1')raceURL.searchParams.set('webgl','1');
+if(new URLSearchParams(location.search).get('hdr')==='0')raceURL.searchParams.set('hdr','0');
 const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',
  sprayDensity:'水雾浓度',spraySpread:'横向扩散',sprayHeight:'扬水高度',sprayLife:'留存时间'};
 const specs=[
@@ -14,7 +15,7 @@ const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
   const labURL=new URL(raceURL);
-  labURL.searchParams.set('graphicsLab','19');
+  labURL.searchParams.set('graphicsLab','20');
   frame.src=labURL.href;
   const limit=Date.now()+300000;
   while(!frame.contentWindow.labBoot){
@@ -49,7 +50,7 @@ ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
  const url=new URL(raceURL);
- for(const key of ['spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
+ for(const key of ['hdr','spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
@@ -59,7 +60,10 @@ function show(m){
  viewport.classList.toggle('orbit',orbit);
  $('orbitTip').hidden=!orbit;
  if(!orbit){pointers.clear();pending=null;}
- $('status').textContent='WebGL '+m.webglVersion+' · 帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
+ $('hdr').disabled=!m.hdrAvailable;
+ $('hdr').checked=m.options.hdr;
+ const format=m.hdr?'HDR · '+(m.samples?m.samples+'× MSAA':'MSAA 关')+' · 曝光 '+m.exposure:'LDR';
+ $('status').textContent='WebGL '+m.webglVersion+' · '+format+' · 帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
 }
 function control(key,title,el,read){
  const label=document.createElement('label');label.append(title+' ',el);controls.append(label);el.id=key;
@@ -73,7 +77,7 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const [key,name] of [['lighting','增强光影'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒'],['spray','扬水']]){
+for(const [key,name] of [['lighting','增强光影'],['hdr','HDR 色调映射'],['reflections','环境反射'],['lod','远车简化'],['shadow','投影'],['selfShadow','车身自阴影'],['occlusion','环境遮蔽'],['field','对手'],['rain','雨粒'],['spray','扬水']]){
  const el=document.createElement('input');el.type='checkbox';el.checked=key!=="field";control(key,name,el,x=>x.checked);
 }
 const panel=document.createElement('details');
@@ -173,7 +177,7 @@ for(const [name,label,patch] of [
  button.onclick=()=>{
   pending=null;pause();pointers.clear();
   $('mix').value=0;$('overlay').hidden=true;
-  const options={...referenceOptions,...patch};
+  const options={...referenceOptions,hdr:api.metrics().options.hdr,...patch};
   for(const key of ['fixture','camera','speed','weather','sun','scale'])$(key).value=options[key];
   for(const control of controls.querySelectorAll('input[type=checkbox]'))control.checked=options[control.id];
   if(api.metrics().tick!==0)api.seek(0);

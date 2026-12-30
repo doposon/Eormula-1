@@ -1,4 +1,4 @@
-export function createTrackBlur(gl,shader){
+export function createTrackBlur(gl,shader,sceneTarget){
   const program=gl.createProgram();
   gl.attachShader(program,shader(gl.VERTEX_SHADER,`
     attribute vec2 pos;
@@ -7,7 +7,7 @@ export function createTrackBlur(gl,shader){
   `));
   gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
     precision highp float;
-    uniform sampler2D scene;
+    uniform highp sampler2D scene;
     uniform vec3 deltaClip;
     uniform float depthScale;
     uniform vec2 size;
@@ -52,13 +52,16 @@ export function createTrackBlur(gl,shader){
   let width=0,height=0;
   return (vp,heading,travel,depthScale=3)=>{
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(target,tex);
-    if(w!==width||h!==height){
-      width=w;height=h;
-      gl.texImage2D(target,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    if(sceneTarget.active)sceneTarget.resolve();
+    else {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(target,tex);
+      if(w!==width||h!==height){
+        width=w;height=h;
+        gl.texImage2D(target,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      }
+      gl.copyTexSubImage2D(target,0,0,0,0,0,w,h);
     }
-    gl.copyTexSubImage2D(target,0,0,0,0,0,w,h);
     gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
     gl.disable(gl.STENCIL_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);
     gl.useProgram(program);

@@ -319,6 +319,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     precision highp float;
     uniform highp sampler2D uShapes;
     uniform sampler2D uUnderbody;
+    uniform bool uHDR;
     uniform float uCloud;
     varying highp vec3 world;
     varying highp vec3 mask;
@@ -348,13 +349,15 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       vec2 patchUV=clamp(contact.xy,vec2(.003,.006),vec2(.997,.994));
       float ambient=texture2D(uUnderbody,vec2(patchUV.x,(contact.z+patchUV.y)/16.)).r;
       float strength=mix(.59,.68,smoothstep(.45,.92,uLightDir.y));
+      if(uHDR)strength=mix(.70,.82,smoothstep(.45,.92,uLightDir.y));
       float shadow=coverage*sunVisibility(world)*mix(strength,.075,uCloud);
       float alpha=1.-(1.-shadow)*(1.-.79*ambient);
-      gl_FragColor=vec4(.018,.024,.036,alpha);
+      gl_FragColor=uHDR?vec4(.002,.003,.005,alpha):vec4(.018,.024,.036,alpha);
     }`);
   const loc=name=>gl.getUniformLocation(composite,name);
   gl.useProgram(composite);
   gl.uniform1i(loc('uMap'),1);
+  const hdrLoc=loc('uHDR');
   gl.uniform1i(loc('uShapes'),5);
   gl.uniform1i(loc('uUnderbody'),6);
   const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep');
@@ -416,7 +419,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       }
       gl.disable(gl.SCISSOR_TEST);
       if(dither)gl.enable(gl.DITHER);
-      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      renderer.scene.bind();
       gl.colorMask(true,true,true,false);
       gl.clearColor(.69,.83,.97,1);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
@@ -444,6 +447,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       }
     }
     gl.useProgram(composite);
+    gl.uniform1i(hdrLoc,+renderer.scene.active);
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(sunLoc,sun);
     gl.uniform2f(stepLoc,1/mapWidth,1/(mapWidth*1.5));

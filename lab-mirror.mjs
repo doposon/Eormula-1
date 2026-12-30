@@ -1,4 +1,4 @@
-export function makeMirror(gl, shader) {
+export function makeMirror(gl, shader, sceneTarget) {
   const surfaces=new Map([
     [.26,[16,17,18,20,35,46,49,51,68]], // stands and bridges
     [.52,[19,23,24,33,36,39,40,42,50]], // concrete and pit buildings
@@ -74,13 +74,16 @@ export function makeMirror(gl, shader) {
     gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
       precision mediump float;
       varying vec3 info;
+      uniform bool uHDR;
       void main(){
         if(info.x<.02)discard;
         float weight=smoothstep(.02,.42,info.x)*(1.-smoothstep(50.,115.,info.y));
-        gl_FragColor=vec4(vec3(.88,.94,1.)*info.z*weight,weight);
+        vec3 rgb=vec3(.88,.94,1.)*info.z;
+        gl_FragColor=vec4((uHDR?rgb*rgb:rgb)*weight,weight);
       }`));
     gl.linkProgram(program);
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+    const hdrLoc=gl.getUniformLocation(program,'uHDR');
     const vertex=gl.getAttribLocation(program,'aSource');
     const vpLoc=gl.getUniformLocation(program,'uVP');
     const plane=gl.getUniformLocation(program,'uPlane');
@@ -105,15 +108,17 @@ export function makeMirror(gl, shader) {
     gl.attachShader(car,shader(gl.FRAGMENT_SHADER,`
       precision mediump float;
       varying mediump vec3 tint;
+      uniform bool uHDR;
       uniform float uFade;
-      void main(){gl_FragColor=vec4(tint*uFade,uFade);}`));
+      void main(){gl_FragColor=vec4((uHDR?tint*tint:tint)*uFade,uFade);}`));
     gl.linkProgram(car);
     if(!gl.getProgramParameter(car,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(car));
     const point=gl.getAttribLocation(car,'aPoint'),color=gl.getAttribLocation(car,'aColor');
     const loc=name=>gl.getUniformLocation(car,name);
-    const carVP=loc('uVP'),center=loc('uCenter'),heading=loc('uHeading'),normal=loc('uNormal'),fade=loc('uFade'),carScale=loc('uScale');
+    const carHDR=loc('uHDR'),carVP=loc('uVP'),center=loc('uCenter'),heading=loc('uHeading'),normal=loc('uNormal'),fade=loc('uFade'),carScale=loc('uScale');
     function drawCars(vp,eye,field,showField,shapes,contact,visible){
       gl.useProgram(car);
+      gl.uniform1i(carHDR,+sceneTarget.active);
       gl.uniformMatrix4fv(carVP,false,vp);
       gl.enableVertexAttribArray(point);
       for(const entry of field){
@@ -163,6 +168,7 @@ export function makeMirror(gl, shader) {
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
       gl.useProgram(program);
+      gl.uniform1i(hdrLoc,+sceneTarget.active);
       gl.uniformMatrix4fv(vpLoc,false,vp);
       gl.uniform4fv(plane,eq);
       gl.uniform3fv(camera,eye);
@@ -171,7 +177,7 @@ export function makeMirror(gl, shader) {
       gl.vertexAttribPointer(vertex,4,gl.FLOAT,false,0,0);
       gl.drawArrays(gl.TRIANGLES,0,count);
       if(shapes && field)drawCars(vp,eye,field,showField,shapes,contact,visible);
-      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      sceneTarget.bind();
       gl.clearColor(.69,.83,.97,1);
       gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
     };

@@ -41,9 +41,9 @@ MEASURE = """async count => {
     const {metrics, png} = lab.capture();
     const error = gl.getError();
     if (error || gl.isContextLost()) throw Error('WebGL error ' + error);
-    const {tick, width, height, calls, triangles, options} = metrics;
+    const {tick, width, height, calls, triangles, options, hdr, hdrAvailable, samples: msaa, exposure} = metrics;
     return {version: gl.getParameter(gl.VERSION), renderer, png,
-            scene: {tick, width, height, calls, triangles, options, samples}};
+            scene: {tick, width, height, calls, triangles, hdr, hdrAvailable, msaa, exposure, options, samples}};
 }"""
 
 
@@ -68,7 +68,12 @@ def capture(browser, url, args):
             HTMLCanvasElement.prototype.getContext = function(type, ...options) {
                 return type === 'webgl2' ? null : get.call(this, type, ...options);
             };""")
-    page.goto(url)
+    if args.disable_float:
+        page.add_init_script("""const get = WebGL2RenderingContext.prototype.getExtension;
+            WebGL2RenderingContext.prototype.getExtension = function(name) {
+                return name === 'EXT_color_buffer_float' ? null : get.call(this, name);
+            };""")
+    page.goto(url if args.hdr or args.disable_float or args.disable_webgl2 else url + '?hdr=0')
     page.wait_for_function('!!window.graphicsLab')
     page.evaluate('async () => { await graphicsLab.ready(); }')
     assert page.locator('#status').inner_text().startswith(f'WebGL {args.expect} '), 'Unexpected lab renderer'
@@ -84,6 +89,9 @@ def capture(browser, url, args):
         if not report['version'].startswith(f'WebGL {args.expect}.'):
             raise AssertionError(report['version'])
         scene = report['scenes'][name] = result['scene']
+        assert scene['hdr'] == args.hdr, (name, scene['hdr'], scene['hdrAvailable'])
+        if args.disable_float or args.disable_webgl2:
+            assert not scene['hdrAvailable']
         assert (scene['width'], scene['height'], scene['tick']) == (1280, 720, 0)
         path = args.output / f'{name}.png'
         path.write_bytes(base64.b64decode(result['png'].split(',')[1]))
@@ -92,10 +100,15 @@ def capture(browser, url, args):
             scene['rgbaSha256'] = hashlib.sha256(png.convert('RGBA').tobytes()).hexdigest()
         if baseline:
             ref = baseline['scenes'][name]
-            for key in ('options', 'tick', 'width', 'height', 'calls', 'triangles'):
+            for key in ('tick', 'width', 'height'):
                 assert scene[key] == ref[key], (name, key, scene[key], ref[key])
+            assert {**ref['options'], 'hdr': args.hdr} == scene['options'], name
+            extra = int(scene['hdr']) - int(ref.get('hdr', False))
+            for key in ('calls', 'triangles'):
+                assert scene[key] == ref[key] + extra, (name, key, scene[key], ref[key])
             scene['difference'] = compare(path, args.compare / path.name)
-            mismatch |= scene['difference']['differentPixels'] != 0
+            if not extra:
+                mismatch |= scene['difference']['differentPixels'] != 0
         print(name, report['version'], scene['samples'], scene.get('difference', ''), flush=True)
     assert not errors, errors
     (args.output / 'metrics.json').write_text(json.dumps(report, indent=2) + '\n')
@@ -108,7 +121,10 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'test-results/graphics')
     parser.add_argument('--compare', type=Path)
     parser.add_argument('--expect', choices=['1', '2'], required=True)
-    parser.add_argument('--disable-webgl2', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--disable-webgl2', action='store_true')
+    mode.add_argument('--disable-float', action='store_true', help='Request HDR without float render targets')
+    mode.add_argument('--hdr', action='store_true', help='Require HDR output. Default compares LDR to P0.')
     parser.add_argument('--samples', type=int, default=5)
     args = parser.parse_args()
     if args.samples < 1 or (args.compare and args.compare.resolve() == args.output.resolve()):

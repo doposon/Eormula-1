@@ -1,11 +1,11 @@
-import {preset} from './graphics-settings.mjs';
+import {preset} from './graphics-settings.mjs?v=p2';
 export const orbitHome={orbitYaw:-.72,orbitPitch:.66,orbitDistance:15};
 export const ranges={sprayDensity:[0,2],spraySpread:[.4,2],sprayHeight:[.4,2],sprayLife:[.4,2],motionBlur:[0,1],paintReflection:[0,2],lightContrast:[0,1.6],speed:[0,340],orbitYaw:[-Math.PI,Math.PI],orbitPitch:[.025,1.54],orbitDistance:[2.9,55]};
 const defaults={...orbitHome,...preset,fixture:'grid',camera:'chase',weather:'sunny',sun:1,scale:.75,speed:0,field:false};
 const choices = {fixture:['grid','corner'],camera:['chase','cockpit','halo','frontwing','rear','orbit','broadcast'],weather:['sunny','cloudy','light','medium','heavy'],sun:[0,1,2],scale:[.5,.75,1]};
-export function installLab({gl,webgl2},canvas,paint){
+export function installLab({gl,webgl2,scene},canvas,paint){
   const webglVersion=webgl2?2:1;
-  let options={...defaults},tick=0,calls=0,triangles=0,last={};
+  let options={...defaults,hdr:scene.available&&new URLSearchParams(location.search).get('hdr')!=='0'},tick=0,calls=0,triangles=0,last={};
   for(const method of ['drawArrays','drawElements']){
     const original=gl[method].bind(gl);
     gl[method]=(...args)=>{
@@ -20,7 +20,8 @@ export function installLab({gl,webgl2},canvas,paint){
     calls=triangles=0;
     const start=performance.now();
     paint(options,tick);
-    last={webglVersion,tick,options:{...options},calls,triangles,submitMs:performance.now()-start,width:canvas.width,height:canvas.height};
+    last={webglVersion,hdr:scene.active,hdrAvailable:scene.available,samples:scene.samples,exposure:scene.exposure,
+          tick,options:{...options},calls,triangles,submitMs:performance.now()-start,width:canvas.width,height:canvas.height};
     return structuredClone(last);
   };
   function seek(frame){
@@ -37,6 +38,7 @@ export function installLab({gl,webgl2},canvas,paint){
       if(!valid)throw Error('Invalid setting: '+key);
     }
     options={...options,...patch};
+    options.hdr=options.hdr&&scene.available;
     if(advance)return seek(tick+1);
     return renderOnce();
   }

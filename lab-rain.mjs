@@ -33,10 +33,11 @@ const streakFragment = `
 precision mediump float;
 varying vec2 local;
 varying float strength;
+uniform bool hdr;
 void main(){
   float profile=1.-smoothstep(.0,1.,abs(local.x));
   float tip=(1.-smoothstep(.18,1.,abs(local.y)))*(.81+.19*local.y);
-  gl_FragColor=vec4(.77,.83,.86,profile*tip*strength);
+  gl_FragColor=vec4(hdr?vec3(.38,.42,.46):vec3(.77,.83,.86),profile*tip*strength);
 }`;
 
 const lensVertex = `
@@ -56,7 +57,7 @@ void main(){
 }`;
 const lensFragment = `
 precision highp float;
-uniform sampler2D scene;
+uniform highp sampler2D scene;
 uniform vec2 size;
 varying mediump vec2 local;
 varying mediump vec3 optics;
@@ -92,7 +93,7 @@ function random(n){
   return value-Math.floor(value);
 }
 
-export function createRain(gl,shader){
+export function createRain(gl,shader,sceneTarget){
   function program(vertex,fragment){
     const handle=gl.createProgram();
     gl.attachShader(handle,shader(gl.VERTEX_SHADER,vertex));
@@ -202,17 +203,20 @@ export function createRain(gl,shader){
         }
       }
     }
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,scene);
-    if(width!==w||height!==h){
-      width=w;height=h;
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    if(sceneTarget.active)sceneTarget.resolve();
+    else {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,scene);
+      if(width!==w||height!==h){
+        width=w;height=h;
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      }
+      gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
     }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(lens.handle);
     gl.uniform2f(lens.size,w,h);
@@ -234,6 +238,7 @@ export function createRain(gl,shader){
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(streak.handle);
+    gl.uniform1i(streak.hdr,+sceneTarget.active);
     gl.uniformMatrix4fv(streak.vp,false,vp);
     gl.uniform3fv(streak.eye,eye);
     gl.uniform3f(streak.velocity,speed*Math.cos(heading),0,speed*Math.sin(heading));

@@ -1,11 +1,13 @@
+import {createSceneTarget} from './src/hdr.mjs?v=p2';
+import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p2';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
 import {createRaceMinimap} from './race-minimap.mjs?v=2';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
-import {graphicsSettings} from './graphics-settings.mjs?v=options1';
-import {createRain} from './lab-rain.mjs?v=13';
+import {graphicsSettings} from './graphics-settings.mjs?v=p2';
+import {createRain} from './lab-rain.mjs?v=p2';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-gaps';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
@@ -890,6 +892,8 @@ const renderer=createRaceRenderer(canvas,new URLSearchParams(location.search).ge
 const {gl,webgl2,shader,uintIndices,derivatives,textureLod}=renderer;
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
 if(!gl){document.getElementById('error').style.display='grid';return;}
+const sceneTarget=createSceneTarget(renderer);
+renderer.scene=sceneTarget;
 const L=40,R=27,SW=80,ROAD=12,ARC=Math.PI*R,TOTAL=2*SW+2*ARC,rad=Math.PI/180;
 
 const QUICK_FLYING_LAP = Object.freeze({
@@ -1635,7 +1639,7 @@ let labOptions, labLight, carShadows, labMirror, drawMirror, blurTrack;
 let distantCars = new Map();
 const playerReceiver={player:true},ghostReceiver={player:false};
 const assist=setupAssists(gpElement('settingsAssistsSlot'));
-const preferences=graphicsSettings(gpElement('settingsVideoGraphicsSlot'));
+const preferences=graphicsSettings(gpElement('settingsVideoGraphicsSlot'),sceneTarget.available);
 const liveOptions={...preferences,field:true,sun:1};
 const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
 function modelRoadHeight(team,x,z){
@@ -1693,7 +1697,20 @@ function gpDrawField(viewProj) {
 
 const MAX_WORLD_SPEED=23,MAX_DASH_SPEED=340;
 const vs=`attribute vec3 aPos; attribute vec3 aColor; uniform mat4 uMvp; uniform mat4 uModel; varying vec3 vColor; varying float vLight; void main(){vec4 world=uModel*vec4(aPos,1.0);gl_Position=uMvp*world;vColor=aColor;vLight=0.91+0.09*clamp((world.x*0.004+world.z*0.003+0.5),0.0,1.0);}`;
-const fs=`precision mediump float; varying vec3 vColor; varying float vLight; uniform float uOpacity; void main(){gl_FragColor=vec4(wetRoad(vColor*vLight,1.0),uOpacity);}`;
+const fs=`precision mediump float;
+${hdrGLSL}
+ varying vec3 vColor; varying float vLight; uniform float uOpacity; void main(){vec3 c=uHDR?decodeSRGB(vColor)*vLight*(uSkyRGB+uSunRGB*uSunDirection.y):vColor*vLight;
+ gl_FragColor=vec4(wetRoad(c,1.0),uOpacity);}`;
+// Only base colour textures need an sRGB view. Do not convert the other
+// images in the GLBs (material data, normals, and unused images).
+function baseColorSources(doc){
+ const sources=new Set();
+ for(const material of doc.materials){
+  const info=material.pbrMetallicRoughness?.baseColorTexture;
+  if(info)sources.add(doc.textures[info.index].source);
+ }
+ return sources;
+}
 function configureCarTexture(bitmap){
  const pot=n=>n>0&&(n&(n-1))===0,mipmap=pot(bitmap.width)&&pot(bitmap.height);
  if(mipmap)gl.generateMipmap(gl.TEXTURE_2D);
@@ -1720,6 +1737,7 @@ float sunVisibility(highp vec3 world){
  return 1.-mix(mix(blocked.x,blocked.y,f.x),mix(blocked.z,blocked.w,f.x),f.y);
 }`;
 const lightFunctions=`
+${hdrGLSL}
 uniform vec3 uLighting;
 uniform highp vec3 uLightEye;
 uniform float uEvening;
@@ -1740,6 +1758,10 @@ vec3 reflectedWorld(vec3 ray,float rough,vec2 weather){
  #else
  vec4 local=mix(textureCube(uProbe,ray,lod-.55),textureCube(uNextProbe,ray,lod-.55),clamp(uProbeMix,0.,1.));
  #endif
+ if(uHDR){
+  float cover=max(local.a,1.-smoothstep(-.23,0.,ray.y));
+  return local.rgb*(uSkyRGB+uSunRGB*.21)+(1.-cover)*hdrSky(ray);
+ }
  float h=pow(smoothstep(-.025,.65,ray.y),.54);
  vec3 sky=mix(mix(vec3(.78,.86,.94),vec3(1.,.69,.45),uEvening),
               mix(vec3(.085,.35,.67),vec3(.26,.34,.57),uEvening),h);
@@ -1752,6 +1774,7 @@ vec3 reflectedWorld(vec3 ray,float rough,vec2 weather){
  return surface*surface*mix(.72,1.34,smoothstep(-.18,.15,ray.y))+(1.-cover)*openSky;
 }
 vec3 air(vec3 rgb,highp vec3 world){
+ if(uHDR)return rgb; // The common weather pass handles distance haze once.
  float fog=1.-exp(-length(world-uLightEye)*.00079);
  return mix(rgb,mix(vec3(.68,.78,.90),vec3(.95,.73,.57),uEvening),fog);
 }`;
@@ -1861,9 +1884,12 @@ float highlight(float rough,float nh,float nv,float nl){
  return a2*.5/max(d*d*v,.000001);
 }
 void main(){
- vec4 t=texture2D(uCarTexture,vCarUV)*uCarBaseColor;
+ // Keep one copy of the fleet textures. Material factors are already linear.
+ vec4 texel=texture2D(uCarTexture,vCarUV);
+ vec4 t=texel*uCarBaseColor;
+ vec3 base=uHDR?decodeSRGB(texel.rgb)*uCarBaseColor.rgb:t.rgb*t.rgb;
  if(uCarAlphaMode>.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff)discard;
- vec3 rgb=min(t.rgb*vCarLight+vec3(vCarSpec*min(1.,uFinish.x)),vec3(1.));
+ vec3 rgb;
  if(uStudio){
   vec3 n=normalize(vNormal),v=normalize(uCarCameraPosition-vWorld);
   if(dot(n,v)<0.)n=-n;
@@ -1875,7 +1901,8 @@ void main(){
   float rim=pow(1.-max(0.,dot(n,v)),4.);
   float gloss=.12+.42*smoothstep(.08,.65,max(t.r,max(t.g,t.b)));
   float spec=gloss*(.26*strip+.22*pow(max(0.,dot(n,normalize(v+key))),24.))+.055*rim*max(ray.y,0.);
-  rgb=sqrt(clamp(t.rgb*t.rgb*diffuse+spec*vec3(1.,.98,.95),0.,1.));
+  vec3 lit=base*diffuse+spec*vec3(1.,.98,.95);
+  rgb=uHDR?lit:sqrt(clamp(lit,0.,1.));
  }else if(uLighting.x>.5){
   vec3 n=normalize(vNormal);
   vec3 view=normalize(uLightEye-vWorld);
@@ -1893,7 +1920,10 @@ void main(){
   float clear=(1.-uWeather.x)*uFinish.y;
   ambient*=mix(vec3(1.),vec3(.50,.57,.66),shelter)*ao;
   ambient*=1.-clear*(.29-.13*sky);
-  vec3 base=t.rgb*t.rgb;
+  if(uHDR){
+   ambient=uSkyRGB*mix(.43,1.,sky)*ao*(1.-.24*shelter);
+   direct=visible*(1.+.20*(uFinish.y-1.6)*(1.-uWeather.x));
+  }
   float chroma=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));
   float darkNeutral=(1.-smoothstep(.065,.25,max(t.r,max(t.g,t.b))))*(1.-smoothstep(.01,.08,chroma));
   float mask=clamp(vFinishMask,0.,1.);
@@ -1911,28 +1941,38 @@ void main(){
   float nh=clamp(dot(n,h),0.,1.),vh=clamp(dot(view,h),0.,1.);
   vec3 sunF=mix(f0,vec3(1.),fifth(1.-vh));
   vec3 diffuse=base*(1.-metal)*(1.-f0);
-  vec3 radiance=ambient*diffuse+sunColor()*direct*nl*(1.+.32*clear)*diffuse;
+  vec3 radiance=uHDR?(ambient+uSunRGB*direct*nl)*diffuse:
+    ambient*diffuse+sunColor()*direct*nl*(1.+.32*clear)*diffuse;
   float amount=clamp(uFinish.x,0.,2.);
   if(amount>0.){
    vec3 sunSpec=sunF*highlight(rough,nh,nv,nl)*level;
-   sunSpec/=1.+max(sunSpec.r,max(sunSpec.g,sunSpec.b))*.94;
-   radiance+=sunColor()*direct*nl*sunSpec*amount;
+   if(!uHDR)sunSpec/=1.+max(sunSpec.r,max(sunSpec.g,sunSpec.b))*.94;
+   radiance+=(uHDR?uSunRGB:sunColor())*direct*nl*sunSpec*amount;
    if(uLighting.z>.5){
     vec3 env=reflectedWorld(reflect(-view,n),rough,uWeather);
     float specAO=ao*mix(.10,1.,visible)*mix(.29,1.,smoothstep(-.15,.34,dot(n,uLightDir)));
+    // Diffuse sky remains visible in shadow. The solar visibility test
+    // already attenuates direct light and must not black out the sky.
+    if(uHDR)specAO=ao*mix(.55,1.,sky)*(1.-.35*shelter);
     vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
     float coat=(1.-smoothstep(.24,.39,rough))*(1.-metal)*level;
     float coatF=coat*(.035+.40*fifth(1.-nv));
     vec3 reflected=env*specAO*(envF*level+coatF*.55)*amount*(1.+.72*wetPaint);
-    float peakSpec=max(reflected.r,max(reflected.g,reflected.b));
-    radiance=radiance*(1.-coatF*specAO*min(1.,amount))+reflected/(1.+1.65*peakSpec);
+    if(!uHDR)reflected/=1.+1.65*max(reflected.r,max(reflected.g,reflected.b));
+    radiance=radiance*(1.-coatF*specAO*min(1.,amount))+reflected;
    }
   }
-  float peak=max(radiance.r,max(radiance.g,radiance.b));
-  float excess=max(0.,peak-.68);
-  radiance*=(peak-excess+excess/(1.+excess/.32))/max(peak,.00001);
-  rgb=air(sqrt(max(radiance,vec3(0.))),vWorld);
- }
+  if(uHDR)rgb=radiance;
+  else {
+   float peak=max(radiance.r,max(radiance.g,radiance.b));
+   float excess=max(0.,peak-.68);
+   radiance*=(peak-excess+excess/(1.+excess/.32))/max(peak,.00001);
+   rgb=air(sqrt(max(radiance,vec3(0.))),vWorld);
+  }
+ }else if(uHDR){
+  float nl=clamp((vCarLight-.64)/.36,0.,1.);
+  rgb=base*(uSkyRGB+uSunRGB*nl)+uSunRGB*(vCarSpec*min(1.,uFinish.x));
+ }else rgb=min(t.rgb*vCarLight+vec3(vCarSpec*min(1.,uFinish.x)),vec3(1.));
  gl_FragColor=vec4(rgb,(uSprayDepth && uCarAlphaMode<1.5)?1./(1.+18.*gl_FragCoord.w):t.a);
 }`;
 const carProg=gl.createProgram();gl.attachShader(carProg,shader(gl.VERTEX_SHADER,carVs));gl.attachShader(carProg,shader(gl.FRAGMENT_SHADER,weatherFragment(carFs)));gl.linkProgram(carProg);if(!gl.getProgramParameter(carProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(carProg));
@@ -2028,13 +2068,24 @@ function registerWeather(program){weatherPrograms.push([program,gl.getUniformLoc
 function weatherFragment(source){
  const helpers=`uniform vec2 uWeather;
  vec3 wetRoad(vec3 c,float up){if(uWeather.y<.001)return c;
+ if(uHDR){
+  float road=smoothstep(.75,.98,up)*(1.-smoothstep(.26,.52,max(c.r,max(c.g,c.b))));
+  return mix(c,c*.62+uHorizon*.07,road*uWeather.y);
+ }
  float gray=1.0-smoothstep(.04,.15,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
  float road=gray*smoothstep(.75,.98,up)*(1.0-smoothstep(.55,.78,max(c.r,max(c.g,c.b))));
  return mix(c,c*.65+vec3(.025,.04,.055),road*uWeather.y);
  }
  `;
  return source.replace('void main()',helpers+`void weatherMain()`).replace(/}\s*$/,`}
- void main(){weatherMain();if(uWeather.x<.001)return;float r=uWeather.y;
+ void main(){weatherMain();
+ if(uHDR){
+  highp float distanceToEye=max(0.,1./gl_FragCoord.w-6.);
+  float density=.00036+.00046*uWeather.x+.0028*uWeather.y;
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,uHorizon,1.-exp(-distanceToEye*density));
+  return;
+ }
+ if(uWeather.x<.001)return;float r=uWeather.y;
  float fog=(1.0-exp(-max(0.0,1.0/gl_FragCoord.w-25.0)*r*.0025));
  gl_FragColor.rgb=mix(gl_FragColor.rgb*(1.0-uWeather.x*.13-r*.16),vec3(.56,.62,.67),min(.83,fog));}`);
 }
@@ -2050,7 +2101,7 @@ function renderWeather(vp,eye,dt){
  const scale=selectedTrack==='shanghai'?SHANGHAI_MOTION_SCALE:
    selectedTrack==='oval'?1:SILVERSTONE_MOTION_SCALE;
  const speed=carSpeed*motionMultiplier(kmh)*scale;
- drawRain??=createRain(gl,shader);
+ drawRain??=createRain(gl,shader,sceneTarget);
  drawRain(vp,eye,rainClock,amount,stationary?0:speed,travelHeading,{
    showLens:labMode||gameStarted||!!replayView,
    seekable:labMode||!!replayView,
@@ -2061,6 +2112,8 @@ function renderWeather(vp,eye,dt){
 
 const skyVs=`attribute vec2 aSkyCorner;varying vec2 vSkyUV;void main(){vSkyUV=aSkyCorner*.5+.5;gl_Position=vec4(aSkyCorner,0.9999,1.0);}`;
 const skyFs=`precision highp float;
+${hdrGLSL}
+
 uniform vec3 uLighting;
 uniform highp vec3 uLightDir;varying vec2 vSkyUV;
 uniform vec2 uWeather;uniform float uSkyMode;uniform float uSkyAspect;uniform float uSkyTanHalfFov;
@@ -2082,6 +2135,16 @@ void main(){
  vec2 p=ray.xz*(3.6/(0.45+elevation))+vec2(2.3,-1.5);
  float wisps=noise2(p*1.25)+0.45*noise2(p*2.55+7.4)+0.16*noise2(p*5.2);
  float bands=0.5+0.5*sin(p.x*1.8+p.y*3.3+noise2(p*0.7)*1.9);
+ if(uHDR){
+  float detail=.23*noise2(p*10.)+.14*noise2(p*20.)+.08*noise2(p*40.)+.045*noise2(p*80.);
+  float density=wisps+.17*bands+detail-.24;
+  float cover=smoothstep(.95-.66*uWeather.x,1.38-.54*uWeather.x,density)*smoothstep(.01,.19,elevation);
+  vec3 litCloud=mix(uSkyRGB*1.46+uSunRGB*.75,uSkyRGB*.63+uSunRGB*vec3(.72,.44,.28),evening);
+  vec3 overcast=uSkyRGB*max(.20,1.04-density*.65);
+  vec3 clouds=mix(litCloud,overcast,uWeather.x);
+  gl_FragColor=vec4(mix(hdrSky(ray),clouds,cover*.90),1.);
+  return;
+ }
  float cloud=smoothstep(0.88-uWeather.x*.48,1.28-uWeather.x*.42,wisps+0.2*bands);
  cloud*=smoothstep(0.30,0.49,elevation)*(1.0-smoothstep(0.985,1.0,elevation));
  col=mix(col,vec3(1.0,0.99,0.97),cloud*(.30+uWeather.x*.65));
@@ -2137,9 +2200,16 @@ void main(){gl_Position=uSkylineVP*vec4(aSkylinePosition,1.0);vFacadeUV=aSkyline
  vFacadeFog=clamp((distance(aSkylinePosition.xz,uSkylineEye.xz)-510.0)/1680.0,0.0,0.64);
 }`;
 const skylineFs=`precision mediump float;
+${hdrGLSL}
+
 varying vec2 vFacadeUV;varying float vFacadeLight;varying float vFacadeFog;
 uniform sampler2D uFacadeAtlas;uniform float uSkylineTime;
 void main(){vec3 c=texture2D(uFacadeAtlas,vFacadeUV).rgb*vFacadeLight;
+ if(uHDR){
+  c*=(uSkyRGB+uSunRGB*max(0.,(vFacadeLight-.72)/.27))/vFacadeLight;
+  gl_FragColor=vec4(mix(c,uHorizon,vFacadeFog),1.);
+  return;
+ }
  vec3 fog=mix(vec3(.76,.86,.93),vec3(.95,.78,.68),step(1.5,uSkylineTime));
  gl_FragColor=vec4(mix(c,fog,vFacadeFog),1.0);}`;
 const skylineProg=gl.createProgram();gl.attachShader(skylineProg,shader(gl.VERTEX_SHADER,skylineVs));gl.attachShader(skylineProg,shader(gl.FRAGMENT_SHADER,skylineFs));gl.linkProgram(skylineProg);
@@ -2174,12 +2244,14 @@ function makeSkylineFacadeAtlas(){
    ctx.fillStyle='rgba(233,231,211,0.24)';ctx.fillRect(ox,oy+246,256,7);
   }
  }
- const tex=gl.createTexture();const flip=gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
- gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
- gl.generateMipmap(gl.TEXTURE_2D);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);
+ const flip=gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+ gl.activeTexture(gl.TEXTURE0);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ const tex=sceneTarget.uploadAlbedo(canvas,()=>{
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.generateMipmap(gl.TEXTURE_2D);
+ });
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,flip);
  return tex;
 }
 const skylineTexture=makeSkylineFacadeAtlas();
@@ -2254,7 +2326,7 @@ function renderShanghaiOutskirts(vp,eye){
  gl.useProgram(skylineProg);gl.uniformMatrix4fv(skylineLoc.vp,false,vp);
  gl.uniform3f(skylineLoc.eye,eye[0],eye[1],eye[2]);gl.uniform3fv(skylineLoc.sun,sunDirection);
  gl.uniform1f(skylineLoc.time,sunPresetIndex);gl.uniform1i(skylineLoc.atlas,0);
- gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,skylineTexture);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(skylineTexture));
  gl.bindBuffer(gl.ARRAY_BUFFER,distantSkyline.pb);gl.enableVertexAttribArray(skylineLoc.position);gl.vertexAttribPointer(skylineLoc.position,3,gl.FLOAT,false,0,0);
  gl.bindBuffer(gl.ARRAY_BUFFER,distantSkyline.ub);gl.enableVertexAttribArray(skylineLoc.uv);gl.vertexAttribPointer(skylineLoc.uv,2,gl.FLOAT,false,0,0);
  gl.bindBuffer(gl.ARRAY_BUFFER,distantSkyline.nb);gl.enableVertexAttribArray(skylineLoc.normal);gl.vertexAttribPointer(skylineLoc.normal,3,gl.FLOAT,false,0,0);
@@ -2264,10 +2336,13 @@ function renderShanghaiOutskirts(vp,eye){
 
 const sunVs=`attribute vec3 aSunPoint;uniform mat4 uSunVP;uniform vec3 uSunPosition;uniform float uSunSize;
 void main(){gl_Position=uSunVP*vec4(aSunPoint+uSunPosition,1.0);gl_PointSize=uSunSize;}`;
-const sunFs=`precision mediump float;uniform float uSunHalo;
+const sunFs=`precision mediump float;
+${hdrGLSL}
+uniform float uSunHalo;
 void main(){vec2 d=gl_PointCoord-.5;float r=length(d)*2.0;
 float a=uSunHalo>0.5?0.16*pow(max(0.0,1.0-r),2.4):0.93*(1.0-smoothstep(0.72,1.0,r));
 vec3 c=uSunHalo>0.5?vec3(1.0,0.92,0.70):vec3(1.0,0.98,0.86);
+if(uHDR)c=uSunRGB*(uSunHalo>.5?2.:10.);
 gl_FragColor=vec4(c,a);}`;
 const sunProg=gl.createProgram();gl.attachShader(sunProg,shader(gl.VERTEX_SHADER,sunVs));gl.attachShader(sunProg,shader(gl.FRAGMENT_SHADER,sunFs));gl.linkProgram(sunProg);if(!gl.getProgramParameter(sunProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(sunProg));
 const sunLoc={point:gl.getAttribLocation(sunProg,'aSunPoint'),vp:gl.getUniformLocation(sunProg,'uSunVP'),pos:gl.getUniformLocation(sunProg,'uSunPosition'),size:gl.getUniformLocation(sunProg,'uSunSize'),halo:gl.getUniformLocation(sunProg,'uSunHalo')};
@@ -2309,7 +2384,9 @@ const castProg=gl.createProgram();gl.attachShader(castProg,shader(gl.VERTEX_SHAD
 const castLoc={pos:gl.getAttribLocation(castProg,'aCastPos'),vp:gl.getUniformLocation(castProg,'uCastVP'),car:gl.getUniformLocation(castProg,'uCastCarPosition'),heading:gl.getUniformLocation(castProg,'uCastHeading'),ground:gl.getUniformLocation(castProg,'uCastGroundY'),sun:gl.getUniformLocation(castProg,'uCastSunDirection'),part:gl.getUniformLocation(castProg,'uCastPartMatrix'),wheel:gl.getUniformLocation(castProg,'uCastWheelGroup'),center:gl.getUniformLocation(castProg,'uCastWheelCenter'),axis:gl.getUniformLocation(castProg,'uCastWheelAxis'),spin:gl.getUniformLocation(castProg,'uCastWheelSpin'),steer:gl.getUniformLocation(castProg,'uCastFrontWheelSteer'),front:gl.getUniformLocation(castProg,'uCastIsFront')};
 
 const darkVs=`attribute vec2 aDarkQuad;void main(){gl_Position=vec4(aDarkQuad,0.0,1.0);}`;
-const darkFs=`precision mediump float;void main(){gl_FragColor=vec4(0.015,0.018,0.025,0.43);}`;
+const darkFs=`precision mediump float;
+${hdrGLSL}
+void main(){gl_FragColor=uHDR?vec4(.002,.003,.005,.64):vec4(0.015,0.018,0.025,0.43);}`;
 const darkProg=gl.createProgram();gl.attachShader(darkProg,shader(gl.VERTEX_SHADER,darkVs));gl.attachShader(darkProg,shader(gl.FRAGMENT_SHADER,darkFs));gl.linkProgram(darkProg);if(!gl.getProgramParameter(darkProg,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(darkProg));
 const darkLoc=gl.getAttribLocation(darkProg,'aDarkQuad');
 const darkQuadBuffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,darkQuadBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,1,1,-1,-1,1,1,-1,1]),gl.STATIC_DRAW);
@@ -2772,12 +2849,17 @@ void main(){vec4 w=uImportObject*vec4(aImportPos,1.0);
  gl_Position=uImportVP*w;vImportUV=aImportUV;
  vec3 n=normalize(mat3(uImportObject)*aImportNormal);
  vImportUp=abs(n.y);vImportLight=.68+.32*max(dot(n,normalize(uImportSun)),0.0);}`;
-const importedFs=`precision mediump float;uniform sampler2D uImportTex;uniform vec4 uImportColor;
+const importedFs=`precision mediump float;
+${hdrGLSL}
+uniform sampler2D uImportTex;uniform vec4 uImportColor;
 uniform float uImportHasTex;uniform float uImportCutoff;uniform float uImportOpacity;uniform float uImportOpaque;
 varying vec2 vImportUV;varying float vImportLight;varying float vImportUp;
 void main(){vec4 c=uImportColor*(uImportHasTex>.5?texture2D(uImportTex,vImportUV):vec4(1.0));
  if(uImportOpaque>.5)c.a=1.0;
- if(c.a<uImportCutoff)discard;c.rgb=wetRoad(c.rgb,vImportUp);gl_FragColor=vec4(min(c.rgb*vImportLight,vec3(1.)),c.a*uImportOpacity);}`;
+ if(c.a<uImportCutoff)discard;
+ c.rgb=wetRoad(c.rgb,vImportUp);
+ vec3 rgb=uHDR?c.rgb*(uSkyRGB+uSunRGB*max(0.,(vImportLight-.68)/.32)):min(c.rgb*vImportLight,vec3(1.));
+ gl_FragColor=vec4(rgb,c.a*uImportOpacity);}`;
 const importedProg=gl.createProgram();gl.attachShader(importedProg,shader(gl.VERTEX_SHADER,importedVs));gl.attachShader(importedProg,shader(gl.FRAGMENT_SHADER,weatherFragment(importedFs)));gl.linkProgram(importedProg);
 if(!gl.getProgramParameter(importedProg,gl.LINK_STATUS))throw new Error('Imported circuit shader: '+gl.getProgramInfoLog(importedProg));
 const impLoc={p:gl.getAttribLocation(importedProg,'aImportPos'),n:gl.getAttribLocation(importedProg,'aImportNormal'),uv:gl.getAttribLocation(importedProg,'aImportUV'),vp:gl.getUniformLocation(importedProg,'uImportVP'),obj:gl.getUniformLocation(importedProg,'uImportObject'),sun:gl.getUniformLocation(importedProg,'uImportSun'),tex:gl.getUniformLocation(importedProg,'uImportTex'),color:gl.getUniformLocation(importedProg,'uImportColor'),has:gl.getUniformLocation(importedProg,'uImportHasTex'),cut:gl.getUniformLocation(importedProg,'uImportCutoff'),opacity:gl.getUniformLocation(importedProg,'uImportOpacity'),opaque:gl.getUniformLocation(importedProg,'uImportOpaque')};
@@ -2801,19 +2883,20 @@ async function loadImportedCircuit(key){
   const white=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,white);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  const imageTex=doc.images.map(()=>white);
+  const imageTex=doc.images.map(()=>white),sources=baseColorSources(doc);
   for(let i=0;i<(doc.images||[]).length;i++){
+   if(!sources.has(i))continue;
    try{
     const img=doc.images[i],bv=doc.bufferViews[img.bufferView];
     const blob=new Blob([bin.slice(bv.byteOffset||0,(bv.byteOffset||0)+bv.byteLength)],{type:img.mimeType||'image/png'});
     const bitmap=await createImageBitmap(blob,{premultiplyAlpha:'none'});
-    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
-    const powerOfTwo=n=>(n&(n-1))===0;
-    const wrap=(powerOfTwo(bitmap.width)&&powerOfTwo(bitmap.height))?gl.REPEAT:gl.CLAMP_TO_EDGE;
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    const tex=sceneTarget.uploadAlbedo(bitmap,()=>{
+     const powerOfTwo=n=>(n&(n-1))===0;
+     const wrap=(powerOfTwo(bitmap.width)&&powerOfTwo(bitmap.height))?gl.REPEAT:gl.CLAMP_TO_EDGE;
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    });
     bitmap.close();imageTex[i]=tex;
    }catch(e){console.warn(key,'source image',i,'could not load',e);}
    if(i%12===0)await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -2877,7 +2960,7 @@ function renderImportedCircuit(key,vp){
  const drawPart=d=>{
   if(d.twoSided)gl.disable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE); // preserve authored winding under axis changes
   gl.uniform4fv(impLoc.color,d.color);gl.uniform1f(impLoc.cut,d.cut);gl.uniform1f(impLoc.opacity,1.);gl.uniform1f(impLoc.opaque,d.forceOpaque?1.:0.);
-  gl.uniform1f(impLoc.has,d.useTex?1.:0.);gl.bindTexture(gl.TEXTURE_2D,d.tex);
+  gl.uniform1f(impLoc.has,d.useTex?1.:0.);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(d.tex));
   gl.bindBuffer(gl.ARRAY_BUFFER,d.pb);gl.enableVertexAttribArray(impLoc.p);gl.vertexAttribPointer(impLoc.p,3,gl.FLOAT,false,0,0);
   if(d.ub){gl.bindBuffer(gl.ARRAY_BUFFER,d.ub);gl.enableVertexAttribArray(impLoc.uv);gl.vertexAttribPointer(impLoc.uv,2,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(impLoc.uv);gl.vertexAttrib2f(impLoc.uv,0,0);}
   if(d.nb){gl.bindBuffer(gl.ARRAY_BUFFER,d.nb);gl.enableVertexAttribArray(impLoc.n);gl.vertexAttribPointer(impLoc.n,3,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(impLoc.n);gl.vertexAttrib3f(impLoc.n,0,0,1);}
@@ -2964,7 +3047,8 @@ vec4 groundSample(vec2 uv,vec2 a,vec2 b,vec2 c,vec3 w){
 void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
  if(c.a<uCutoff)discard;
  vec3 rgb=c.rgb*vLit;
- if(uSurfaceClass>0.5&&uSurfaceClass<1.5)rgb=min(vec3(1.0),pow(max(rgb,vec3(0.0)),vec3(0.80))*1.08);
+ if(uHDR)rgb=c.rgb*(uSkyRGB+uSunRGB*max(0.,(vLit-.67)/.33));
+ else if(uSurfaceClass>0.5&&uSurfaceClass<1.5)rgb=min(vec3(1.0),pow(max(rgb,vec3(0.0)),vec3(0.80))*1.08);
  else if(uSurfaceClass>1.5&&uSurfaceClass<2.5)rgb=min(vec3(1.0),pow(max(rgb,vec3(0.0)),vec3(0.88))*1.08);
  if(uSurfaceClass>.5&&uSurfaceClass<1.5)rgb=wetRoad(rgb,vRoadUp);
  if(uLighting.x>.5){
@@ -2978,7 +3062,11 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   vec3 fill=mix(vec3(.09,.095,.11),vec3(.31,.39,.51),sky);
   fill*=mix(1.-.59*(1.-uWeather.x),1.,visibility);
   vec3 incident=fill+sunColor()*direct*facing*.79;
-  rgb=c.rgb*sqrt(incident);
+  if(uHDR){
+   fill=uSkyRGB*mix(.38,1.,sky)*mix(.81,1.,visibility);
+   incident=fill+uSunRGB*visibility*facing;
+  }
+  rgb=c.rgb*(uHDR?incident:sqrt(incident));
   if(uSurfaceClass>1.5&&uSurfaceClass<2.5){
    vec2 gp=p.xz;
    float gd=length(uLightEye-p);
@@ -3007,18 +3095,19 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
     float fwd=pow(max(dot(-view,uLightDir),0.),4.);
     float graze=pow(1.-clamp(dot(n,view),0.,1.),5.);
     vec3 ginc=fill*(.912+.3*(gA.a-.206))+sunColor()*direct*(wrap*.79+fwd*.24*(1.-wrap*.5));
+    if(uHDR)ginc=fill*(.912+.3*(gA.a-.206))+uSunRGB*visibility*(wrap+fwd*.24*(1.-wrap*.5));
     vec3 alb=gA.rgb;
     float al=dot(c.rgb,vec3(.30,.59,.11));
     alb*=mix(vec3(1.),c.rgb/max(al,.06),.30);
     float ao=mix(.42,1.05,smoothstep(.04,.55,gA.a));
-    alb*=ao/.577;
+    alb*=ao/(uHDR?.81:.577);
     float m1=texture2D(uGrain,gp*.0042).r;
     float m2=texture2D(uGrain,mat2(.8,.6,-.6,.8)*gp*.0011).g;
     alb*=1.+(m1-.5)*.36+(m2-.5)*.34;
     alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.32)*vec3(.90,.88,.80);
     alb=mix(alb,vec3(dot(alb,vec3(.30,.59,.11))),.30*uWeather.y);
     alb*=mix(vec3(1.),vec3(.70,.74,.72),uWeather.y)*(1.-.12*uWeather.x);
-    rgb=alb*sqrt(ginc)+vec3(.50,.64,.84)*graze*.11*(1.-.55*uWeather.y)*(1.-.5*uWeather.x);
+    rgb=alb*(uHDR?ginc:sqrt(ginc))+vec3(.50,.64,.84)*graze*.11*(1.-.55*uWeather.y)*(1.-.5*uWeather.x);
    }else{
     float macro=texture2D(uGrain,gp*.0013).r;
     float mid=texture2D(uGrain,mat2(.8,.6,-.6,.8)*gp*.017).g;
@@ -3031,7 +3120,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
     gbase=pow(max(gbase,vec3(0.)),vec3(1.18));
     gbase*=mix(vec3(1.),vec3(.66,.71,.69),uWeather.y)*(1.-.12*uWeather.x);
     float gv=1.+(macro-.5)*.46+(mid-.5)*.50*midFade+(fine-.5)*.58*nearFade+(micro-.5)*.42*nearFade;
-    rgb=gbase*gv*sqrt(incident);
+    rgb=gbase*gv*(uHDR?incident:sqrt(incident));
    }
   }
   if(uSurfaceClass>.5 && uSurfaceClass<1.5){
@@ -3040,7 +3129,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
    float macro=texture2D(uGrain,uv*.0018).r;
    float fleck=grit.r-.5;
    float value=dot(c.rgb,vec3(.22,.68,.10));
-   vec3 base=mix(c.rgb,vec3(value),.77)*vec3(.88,.92,.96);
+   vec3 base=mix(c.rgb,vec3(value),.77)*(uHDR?vec3(.85,.79,.72):vec3(.88,.92,.96));
    base*=.91+.13*macro+.4*fleck;
    float wet=uWeather.y;
    float pool=0.,film=0.,stone=0.;
@@ -3081,7 +3170,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
                   mix(vec3(.085,.35,.67),vec3(.26,.34,.57),uEvening),pow(vertical,.54));
    vec3 storm=mix(vec3(.66,.72,.77),vec3(.22,.29,.38),vertical)*(1.-wet*.27);
    storm=mix(storm,mix(vec3(.74,.78,.84),vec3(.43,.49,.58),vertical),wet);
-   vec3 env=mix(clear,storm,uWeather.x);
+   vec3 env=uHDR?hdrSky(ray):mix(clear,storm,uWeather.x);
    if(uMirrorActive>.5){
     vec4 clip=uVP*vec4(p,1.);
     vec2 coord=.5+.5*clip.xy/clip.w;
@@ -3096,12 +3185,13 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
     env=env*(1.-local.a*fade)+local.rgb*fade;
    }
    reflection*=.84-.16*smoothstep(30.,110.,length(uLightEye-p));
-   float paint=smoothstep(.418,.734,value);
-   vec3 diffuse=base*base*incident*(1.-(.38*film+.25*pool)*(1.-.7*paint));
-   diffuse+=vec3(.54,.57,.59)*paint*wet;
+   float paint=uHDR?smoothstep(.146,.498,value):smoothstep(.418,.734,value);
+   vec3 diffuse=(uHDR?base:base*base)*incident*(1.-(.38*film+.25*pool)*(1.-.7*paint));
+   diffuse+=(uHDR?uSkyRGB*.36:vec3(.54,.57,.59))*paint*wet;
    reflection*=1.-.77*paint*wet;
    float spec=pow(max(dot(ray,uLightDir),0.),10.+water*80.);
-   rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.28*uLighting.z));
+   if(uHDR)rgb=mix(diffuse,env,reflection)+visibility*spec*uSunRGB*(.024+water*.28*uLighting.z);
+   else rgb=sqrt(mix(diffuse,env*env,reflection)+direct*spec*sunColor()*(.024+water*.28*uLighting.z));
   }
   rgb=air(rgb,p);
  }
@@ -3124,14 +3214,15 @@ if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>GRASS_UNIT){
    const bmp=await createImageBitmap(await res.blob(),{premultiplyAlpha:'none',colorSpaceConversion:'none'});
    const prevUnit=gl.getParameter(gl.ACTIVE_TEXTURE);
    gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);
-   const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bmp);
-   gl.generateMipmap(gl.TEXTURE_2D);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-   const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
-   if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+   const tex=sceneTarget.uploadAlbedo(bmp,()=>{
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+    if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+   });
+   bmp.close();
    gl.activeTexture(prevUnit);
    grassTexture=tex;
   }catch(err){console.warn('Grass texture unavailable, using procedural ground detail:',err);}
@@ -3173,16 +3264,20 @@ async function loadSilverstoneTrack(){
   const buffers=bytes.buffer.slice(binStart,binStart+dv.getUint32(20+jsonLength,true));
   const opaqueWhite=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,opaqueWhite);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   silverstoneOriginalTextures=doc.images.map(()=>opaqueWhite);
+  const sources=baseColorSources(doc);
   const texturePromises=doc.images.map(async(img,i)=>{
+   if(!sources.has(i))return;
    try{const bv=doc.bufferViews[img.bufferView],slice=buffers.slice(bv.byteOffset||0,(bv.byteOffset||0)+bv.byteLength);
     const blob=new Blob([slice],{type:img.mimeType||'image/png'});// glTF alphaMode OPAQUE means sampled RGB must survive even when the source PNG
     // createImageBitmap premultiplication can turn healthy grey pixels near black.
     const bitmap=await createImageBitmap(blob,{premultiplyAlpha:'none'});
-    const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);bitmap.close();
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    const tex=sceneTarget.uploadAlbedo(bitmap,()=>{
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    });
+    bitmap.close();
     silverstoneOriginalTextures[i]=tex;
    }catch(e){console.warn('Silverstone texture skipped',i,e);}
   });
@@ -3226,7 +3321,7 @@ function renderOriginalSilverstone(vp){
  gl.useProgram(silverstoneProg);gl.uniformMatrix4fv(silverstoneLoc.vp,false,vp);
  gl.uniform3fv(silverstoneLoc.sun,sunDirection);gl.uniform1i(silverstoneLoc.tex,0);gl.activeTexture(gl.TEXTURE0);
  gl.uniform1f(silverstoneLoc.grassOn,grassTexture?1:0);
- if(grassTexture){gl.uniform1i(silverstoneLoc.grass,GRASS_UNIT);gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);gl.bindTexture(gl.TEXTURE_2D,grassTexture);gl.activeTexture(gl.TEXTURE0);}
+ if(grassTexture){gl.uniform1i(silverstoneLoc.grass,GRASS_UNIT);gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(grassTexture));gl.activeTexture(gl.TEXTURE0);}
  // Importantly, source textures are decoded WITHOUT alpha premultiplication;
  function drawTrackPart(d){
   if(labOptions?.lighting && cachedStencilBits>=2){
@@ -3245,7 +3340,7 @@ function renderOriginalSilverstone(vp){
    gl.disableVertexAttribArray(silverstoneLoc.lane);
    gl.vertexAttrib1f(silverstoneLoc.lane,32);
   }
-  gl.bindTexture(gl.TEXTURE_2D,d.image>=0?silverstoneOriginalTextures[d.image]:null);
+  gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(d.image>=0?silverstoneOriginalTextures[d.image]:null));
   gl.bindBuffer(gl.ARRAY_BUFFER,d.p);gl.enableVertexAttribArray(silverstoneLoc.p);gl.vertexAttribPointer(silverstoneLoc.p,3,gl.FLOAT,false,0,0);
   if(d.uv){gl.bindBuffer(gl.ARRAY_BUFFER,d.uv);gl.enableVertexAttribArray(silverstoneLoc.uv);gl.vertexAttribPointer(silverstoneLoc.uv,2,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(silverstoneLoc.uv);gl.vertexAttrib2f(silverstoneLoc.uv,0,0);}
   if(d.n){gl.bindBuffer(gl.ARRAY_BUFFER,d.n);gl.enableVertexAttribArray(silverstoneLoc.n);gl.vertexAttribPointer(silverstoneLoc.n,3,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(silverstoneLoc.n);gl.vertexAttrib3f(silverstoneLoc.n,0,1,0);}
@@ -4377,6 +4472,7 @@ function drawStudio(stage,aspect){
    uniform mat4 vp; uniform bool backdrop; varying vec2 floorPoint;
    void main(){floorPoint=point;gl_Position=backdrop?vec4(point/120.,0.,1.):vp*vec4(point.x,0.,point.y,1.);}`));
   gl.attachShader(handle,shader(gl.FRAGMENT_SHADER,`precision highp float;
+   ${hdrGLSL}
    varying vec2 floorPoint; uniform vec2 footprint; uniform vec4 axles;
    uniform bool backdrop; uniform float invHeight;
    float falloff(vec2 p){return exp(-dot(p,p)*2.);}
@@ -4390,14 +4486,15 @@ function drawStudio(stage,aspect){
     vec3 base=mix(vec3(.62,.65,.68),vec3(.215,.263,.302),smoothstep(.19,.98,screenY));
     float pool=falloff((p-vec2(.3,1.8))/vec2(7.8,5.1))*.11;
     float shadow=1.-.23*castShadow-.29*under-.42*contact;
-    gl_FragColor=vec4(backdrop?base:(base+pool)*shadow,1.);
+    vec3 rgb=backdrop?base:(base+pool)*shadow;
+    gl_FragColor=vec4(uHDR?decodeSRGB(rgb):rgb,1.);
 
    }`));
   gl.linkProgram(handle);
   if(!gl.getProgramParameter(handle,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(handle));
   const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-120,-120,120,-120,-120,120,120,120]),gl.STATIC_DRAW);
-  studioFloor={handle,buffer,point:gl.getAttribLocation(handle,'point'),
+  studioFloor={handle,buffer,hdr:gl.getUniformLocation(handle,'uHDR'),point:gl.getAttribLocation(handle,'point'),
    vp:gl.getUniformLocation(handle,'vp'),footprint:gl.getUniformLocation(handle,'footprint'),
    axles:gl.getUniformLocation(handle,'axles'),backdrop:gl.getUniformLocation(handle,'backdrop'),
    invHeight:gl.getUniformLocation(handle,'invHeight')};
@@ -4417,6 +4514,7 @@ function drawStudio(stage,aspect){
  const vp=multiply(projection,lookAt(eye,[0,.58,0],[0,1,0]));
  const floor=studioFloor;
  gl.useProgram(floor.handle);gl.uniformMatrix4fv(floor.vp,false,vp);
+ gl.uniform1i(floor.hdr,+sceneTarget.active);
  gl.uniform2f(floor.footprint,length*.5,width);
  const wheels=asset?.wheelCenters;
  const contact=(group,fallback)=>wheels?.[group]?
@@ -4456,9 +4554,13 @@ function draw(now,dt){
   updateRaceMinimap(selectedTrack,minimapGeometry,player,field,ghost,ranks);
  }
  gl.useProgram(prog);
- const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
+ const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ sceneTarget.begin((labMode?labOptions:preferences).hdr,renderResolutionScale);
+ const daylight=setDaylight(sceneTarget.active,weatherKey,sunPresetIndex,sunDirection);
+ gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
   drawStudio(studioStage.getBoundingClientRect(),w/h);
+  sceneTarget.present(.86);
   requestAnimationFrame(loop);
   return;
  }
@@ -4562,7 +4664,7 @@ function draw(now,dt){
  const smokeCar=selectedPlayerTeam==='redbull'?npcCarAsset:selectedPlayerTeam==='ferrari'?ferrariCarAsset:
     selectedPlayerTeam==='mercedes'?mercedesCarAsset:selectedPlayerTeam==='mclaren'?userCarAsset:additionalTeamAssets[selectedPlayerTeam];
  const spraying=effects && sprayPass.prepare({
-    tyreFrame,wetRun,wheelOffsets,smokeTyres:smokeCar?.smokeTyres,smokeScale:raceCarScale(selectedPlayerTeam),
+    daylight,tyreFrame,wetRun,wheelOffsets,smokeTyres:smokeCar?.smokeTyres,smokeScale:raceCarScale(selectedPlayerTeam),
     field:replayView?.match?liveField?.filter(car=>car.player):liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,
     rain:WEATHER[weatherKey].rain,cloud:WEATHER[weatherKey].cloud,mode:window.labBroadcast?'broadcast':cameraMode,
     sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
@@ -4634,6 +4736,7 @@ function draw(now,dt){
  }
  if(labMode||selectedTrack!=='silverstone'||preferences.rain)renderWeather(mvp,eye,dt);
  gl.colorMask(true,true,true,true);
+ sceneTarget.present(daylight.exposure);
  if(!labMode)requestAnimationFrame(loop);
 }
 function clearDriveKeys(){for(const k in keys)keys[k]=false;}
@@ -5003,8 +5106,8 @@ coreModelLoadPromise=labMode?null:Promise.all([loadCustomCar(),loadNpcCar(),load
 const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');if(silverstoneSelectButton){silverstoneSelectButton.disabled=true;const action=silverstoneSelectButton.querySelector('.mode-action');if(action)action.textContent='LOADING TRACK MODEL…';}
 const silverstoneReady=labMode?null:(async()=>{
  try{
-  const {makeMirror}=await import('./lab-mirror.mjs?v=fit1');
-  labMirror=makeMirror(gl,shader);
+  const {makeMirror}=await import('./lab-mirror.mjs?v=p2');
+  labMirror=makeMirror(gl,shader,sceneTarget);
  }catch(e){console.warn('Mirror unavailable',e);}
  await loadSilverstoneTrack();
 })();
@@ -5082,6 +5185,7 @@ for(const program of [carProg,silverstoneProg]){
  gl.uniform1i(gl.getUniformLocation(program,'uNextProbe'),7);
 }
 for(const program of [prog,carProg,importedProg,silverstoneProg,skyProg])registerWeather(program);
+const setDaylight=bindDaylight(gl,[prog,carProg,importedProg,silverstoneProg,skyProg,skylineProg,sunProg,darkProg]);
 setWeather(weatherKey);
 let previous=performance.now(),setupFrame='';
 const setupScreens=['modeScreen','trackScreen','grandPrixSessionScreen','teamScreen'].map(gpElement);
@@ -5090,7 +5194,7 @@ function loop(t){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
    gpElement('raceMinimap').hidden=true;
-   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,studioYaw,studioPitch].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5357,11 +5461,11 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=p1');
+ const lighting=await import('./lab-lighting.mjs?v=p2');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
-   const {createSpray}=await import('./lab-spray.mjs?v=fit1');
-   sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed);
+   const {createSpray}=await import('./lab-spray.mjs?v=p2');
+   sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed,sceneTarget);
   }catch(e){
    if(labMode)throw e;
    console.warn('Spray unavailable',e);
@@ -5369,8 +5473,8 @@ async function prepareSilverstoneGraphics(fullGrid){
  }
  if(blurTrack===undefined){
   try{
-   const {createTrackBlur}=await import('./lab-motion.mjs?v=13');
-   blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader):null;
+   const {createTrackBlur}=await import('./lab-motion.mjs?v=p2');
+   blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader,sceneTarget):null;
   }catch(e){blurTrack=null;console.warn('Motion blur unavailable',e);}
  }
  const teamAssets=[
@@ -5381,7 +5485,7 @@ async function prepareSilverstoneGraphics(fullGrid){
  attachCarSurfaces(teamAssets);
  if(fullGrid&&!distantCars.size)distantCars=await lighting.loadDistanceModels(gl,teamAssets);
  if(!carShadows)carShadows=await lighting.createCarShadows(renderer,roadAt,visibleImportedBounds,sunVisibilityGLSL,carProg,raceCarScale);
- if(!labLight)labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],silverstoneOriginalTextures,circuit);
+ if(!labLight)labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],Array.from(new Set(silverstoneOriginalTextures)).flatMap(sceneTarget.variants),circuit);
 }
 async function prepareLiveGraphics(status,fullGrid){
  if(status)status.textContent='SILVERSTONE · PREPARING LIGHTING…';
@@ -5398,8 +5502,8 @@ async function prepareLiveGraphics(status,fullGrid){
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
-  const {makeMirror}=await import('./lab-mirror.mjs?v=fit1');
-  labMirror=makeMirror(gl,shader);
+  const {makeMirror}=await import('./lab-mirror.mjs?v=p2');
+  labMirror=makeMirror(gl,shader,sceneTarget);
   await loadSilverstoneTrack();
   drawMirror=labMirror.upload(silverstoneProg);
   if(!uintIndices)throw new Error('WebGL 缺少 32 位索引支持。请尝试启用硬件加速并重启浏览器。');
@@ -5421,7 +5525,7 @@ if(labMode){
   chooseCircuit('silverstone');
   gpBeginWeekend('redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=18');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=p2');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};

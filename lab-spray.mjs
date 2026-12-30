@@ -133,7 +133,7 @@ void main(){
 }`;
 const sprayFS=`
 precision highp float;
-uniform sampler2D scene,noiseTex,uMap;
+uniform highp sampler2D scene,noiseTex,uMap;
 uniform vec2 pixel;
 uniform vec3 sun,light,sunView,sunCol,skyCol;
 uniform float clock,shadows;
@@ -197,7 +197,7 @@ void main(){
 // Low-resolution colour is premultiplied. Weight the four nearest samples
 const composeFS=`
 precision highp float;
-uniform sampler2D scene,fog;
+uniform highp sampler2D scene,fog;
 uniform vec2 size;
 uniform float driving;
 varying vec2 uv;
@@ -263,7 +263,7 @@ function cloudNoise(bytes){
 }
 const maxPuffs=1800,vertexStride=13;
 const corners=[-1,-1,1,-1,1,1,-1,-1,1,1,-1,1];
-export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
+export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed,sceneTarget){
   const target=gl.TEXTURE_2D;
   const water=waterSampler(grain);
   function program(vs,fs,names){
@@ -308,17 +308,21 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
   const trails=new Map();
   const tyreTrail=[];
   function reset(){trails.clear();tyreTrail.length=0;now=0;}
+  let floatFog=false;
   function resize(){
+    floatFog=sceneTarget.active;
     width=gl.drawingBufferWidth;height=gl.drawingBufferHeight;
     w=Math.ceil(width/2);h=Math.ceil(height/2);
-    gl.bindTexture(target,scene);
-    gl.texImage2D(target,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    if(!floatFog){
+      gl.bindTexture(target,scene);
+      gl.texImage2D(target,0,gl.RGBA,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    }
     gl.bindTexture(target,fog);
-    gl.texImage2D(target,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.texImage2D(target,0,floatFog?gl.RGBA16F:gl.RGBA,w,h,0,gl.RGBA,floatFog?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,target,fog,0);
     const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    sceneTarget.bind();
     return ok;
   }
 
@@ -663,7 +667,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     }
     for(const car of trails.keys())if(!active.has(car))trails.delete(car);
     if(!cursor)return false;
-    if(width!==gl.drawingBufferWidth||height!==gl.drawingBufferHeight){
+    if(floatFog!==sceneTarget.active||width!==gl.drawingBufferWidth||height!==gl.drawingBufferHeight){
       gl.activeTexture(gl.TEXTURE0);
       if(!resize()){width=0;return false;}
     }
@@ -685,8 +689,11 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       gl.disable(gl.BLEND);
     }
     gl.colorMask(true,true,true,true);gl.disable(gl.DEPTH_TEST);
-    gl.bindTexture(target,scene);
-    gl.copyTexSubImage2D(target,0,0,0,0,0,width,height);
+    if(sceneTarget.active)sceneTarget.resolve(true);
+    else {
+      gl.bindTexture(target,scene);
+      gl.copyTexSubImage2D(target,0,0,0,0,0,width,height);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
     gl.viewport(0,0,w,h);
     gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
@@ -703,15 +710,23 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
     const sz=sun[0]*view[2]+sun[1]*view[6]+sun[2]*view[10];
     const magnitude=Math.hypot(sx,sy,sz)||1;
     gl.uniform3f(spray.sunView,sx/magnitude,sy/magnitude,sz/magnitude);
-    const evening=options.sun===2;
-    const direct=(options.lighting?1:.25)*(1-.78*(frame.cloud??rain));
-    gl.uniform3f(spray.sunCol,.82*direct,(evening?.71:.80)*direct,(evening?.60:.77)*direct);
-    gl.uniform3f(spray.skyCol,.79-.09*rain,.81-.08*rain,.84-.08*rain);
+    const backlight=sat(-sun[0]*view[2]-sun[1]*view[6]-sun[2]*view[10]);
+    if(sceneTarget.active){
+      const {sun:beam,sky}=frame.daylight;
+      const scattered=sky.map((v,i)=>v*.66+beam[i]*(.28+.17*backlight));
+      gl.uniform3fv(spray.sunCol,beam);
+      gl.uniform3fv(spray.skyCol,sky);
+      gl.uniform3fv(spray.light,scattered);
+    }else{
+      const evening=options.sun===2;
+      const direct=(options.lighting?1:.25)*(1-.78*(frame.cloud??rain));
+      gl.uniform3f(spray.sunCol,.82*direct,(evening?.71:.80)*direct,(evening?.60:.77)*direct);
+      gl.uniform3f(spray.skyCol,.79-.09*rain,.81-.08*rain,.84-.08*rain);
+      const lit=(1-.105*rain)*(1+.09*backlight)*(options.sun===2?.9:1);
+      gl.uniform3f(spray.light,.85*lit,.886*lit,.92*lit);
+    }
     gl.uniform1f(spray.clock,now);
     gl.uniform1f(spray.shadows,+(options.lighting&&options.shadow));
-    const backlight=sat(-sun[0]*view[2]-sun[1]*view[6]-sun[2]*view[10]);
-    const lit=(1-.105*rain)*(1+.09*backlight)*(options.sun===2?.9:1);
-    gl.uniform3f(spray.light,.85*lit,.886*lit,.92*lit);
     gl.bindBuffer(gl.ARRAY_BUFFER,spray.buffer);
     gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,cursor),gl.STREAM_DRAW);
     bind(spray,'center',4,vertexStride,0);bind(spray,'axes',4,vertexStride,4);bind(spray,'corner',4,vertexStride,8);
@@ -729,9 +744,10 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed){
       gl.drawElements(gl.TRIANGLES,vertices,gl.UNSIGNED_SHORT,0);
     }else gl.drawArrays(gl.TRIANGLES,0,vertices);
     gl.disable(gl.BLEND);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    sceneTarget.bind();
     gl.clearColor(.69,.83,.97,1);
     gl.viewport(0,0,width,height);
+    if(sceneTarget.active)gl.colorMask(true,true,true,false);
     gl.useProgram(composite.handle);
     gl.bindTexture(target,fog);
     gl.uniform1i(composite.fog,2);gl.uniform1i(composite.scene,0);
