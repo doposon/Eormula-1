@@ -151,6 +151,19 @@ body:has(#teamScreen:not(.hidden)) :is(.topbar,#telemetry,#helpToggle,#gameInfo,
 .track-preview svg {stroke:#68f0f0;stroke-width:8}
 .track-preview use {stroke:#13434b;stroke-width:3}
 .tyre-panel .tyre-wear {margin-top:0}
+.race-laps {
+  display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));gap:5px;
+  min-inline-size:0;margin:0;padding:0;border:0;
+}
+.race-laps legend {margin-bottom:5px;color:#dffcff;font-size:14px}
+.tyre-panel .race-laps label {position:relative;cursor:pointer}
+.race-laps input {position:absolute;inline-size:1px;block-size:1px;opacity:0}
+.race-laps span {
+  display:grid;place-items:center;min-height:44px;border:1px solid #426471;
+  border-radius:7px;background:#101f28;color:#f0fbff;font-size:14px;font-weight:700;
+}
+.race-laps input:checked + span {border-color:#68f0f0;background:#13434b}
+.race-laps input:focus-visible + span {outline:2px solid #68f0f0;outline-offset:2px}
 .team-strip .team-chip {min-width:104px}
 @media(max-width:620px){
   .selection-tracks .track-head h1 {font-size:19px}

@@ -8,7 +8,7 @@ import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
 import {graphicsSettings,lensKeys,showLensControls} from './graphics-settings.mjs?v=p3';
 import {createRain} from './lab-rain.mjs?v=p2';
-import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-gaps';
+import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-intervals';
 
 import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
 
@@ -924,6 +924,7 @@ const GP_TEAM_TIME_OFFSETS = {
  mclaren:0, redbull:100, ferrari:180, mercedes:150, astonmartin:940, alpine:1580,
  williams:810, haas:1360, racingbulls:1220, audi:2220, cadillac:2860,
 };
+const GP_DRIVER_TIME_OFFSETS = {VER:-260, HAD:190, BEA:390};
 let grandPrixMode = 'practice';
 let grandPrix = null;
 const gpElement = id => document.getElementById(id);
@@ -976,16 +977,16 @@ function gpRecordSplit(car,now) {
  if (log.length>3600) log.splice(0,600);
 }
 
-function gpGapToLeader(car,leader,length,now) {
+function gpInterval(car,ahead,length,now) {
  if (car.retired) return 'Out';
- if (car===leader) return 'Leader';
- const down = car.finishAt !== null ? leader.laps-car.laps :
-   Math.floor(((leader.finishAt !== null ? leader.laps*length : leader.progress)-car.progress)/length);
+ if (!ahead) return 'Leader';
+ const down = car.finishAt !== null ? ahead.laps-car.laps :
+   Math.floor(((ahead.finishAt !== null ? ahead.laps*length : ahead.progress)-car.progress)/length);
  if (down>0) return '+'+down+(down===1?' Lap':' Laps');
- if (car.finishAt !== null && leader.finishAt !== null)
-  return '+'+Math.max(0,(car.finishAt+(car.penaltyMs||0)-leader.finishAt-(leader.penaltyMs||0))/1000).toFixed(1);
+ if (car.finishAt !== null && ahead.finishAt !== null)
+  return '+'+Math.max(0,(car.finishAt+(car.penaltyMs||0)-ahead.finishAt-(ahead.penaltyMs||0))/1000).toFixed(1);
  if (car.finishAt !== null) return '—';
- const log = leader.splits;
+ const log = ahead.splits;
  let a=0,b=log.length-1;
  if (b<1 || car.progress<log[0][0]) return '—';
  while (b-a>1) {
@@ -1109,7 +1110,7 @@ function gpSetPace(drivers, random = Math.random, silverstone = selectedTrack===
   const tier=GP_TEAM_TIME_OFFSETS[car.team];
   const lapForm=(random()+random()-1)*(tier<200?480:620);
   const missedTime=tier>=800&&random()<.19?180+random()*620:0;
-  const offset=tier+teamForm[car.team]+lapForm+missedTime;
+  const offset=tier+teamForm[car.team]+lapForm+missedTime+(GP_DRIVER_TIME_OFFSETS[car.code]??0);
   const baseline=silverstone?83700:QUICK_FLYING_LAP.ovalBaselineMs;
   const displayOffset=offset*(silverstone?1:.57);
   car.qualifyingMs=Math.round((baseline+session*1000+displayOffset)/wet);
@@ -1118,6 +1119,30 @@ function gpSetPace(drivers, random = Math.random, silverstone = selectedTrack===
   car.basePace=(silverstone?1.280:1.055)-deficit*(silverstone?.038:.044);
   car.pace=car.basePace+.012;
  }
+}
+
+function gpSetRacePace(field, silverstone, random = Math.random) {
+ // Race pace is separate from the grid. Adjacent pace bands build real
+ // intervals over the first two laps without reserving a finishing spot.
+ const ranked=field.filter(car=>!car.player)
+  .map(car=>({car,form:car.qualifyingMs+(random()-.5)*360}))
+  .sort((a,b)=>a.form-b.form);
+ let deficit=0;
+ const reference=silverstone?106:38;
+ ranked.forEach(({car},index)=>{
+  if(index){
+   const roll=random(), variation=random();
+   const interval=index<=4 ? .25+variation*2.25
+    : roll<.12 ? .15+variation*1.8
+    : roll>.87 && index>=11 ? 6+variation*9
+    : 3+variation*2+(index>=16?.45:0);
+   deficit+=interval*(silverstone?1:.24);
+  }
+  const ratio=reference/(reference+deficit);
+  car.basePace=(silverstone?1.28:1.055)*ratio;
+  car.racePower=.83+.17*ratio;
+  car.raceTopSpeed=silverstone ? silverstoneGroundSpeed(340)*Math.sqrt(ratio) : undefined;
+ });
 }
 
 function qflClassify(drivers, lap) {
@@ -1253,6 +1278,7 @@ function gpStartRace() {
  gpPrepareSession();
  state.limitsCount=0; state.outside=false; state.notice='';
  state.lastLimitsNotice=-Infinity; state.noticeUntil=0;
+ gpSetRacePace(state.field,!!state.silverstone,labMode?()=>.5:Math.random);
  state.field.forEach(gpResetDriver);
  state.field.forEach(car=>gpRecordSplit(car,0));
  gpBuildTower(state);
@@ -1271,7 +1297,8 @@ function gpBeginWeekend(team) {
  const player = drivers.find(car => car.player);
  if (!player) throw new Error('Choose one of the 11 Grand Prix teams.');
  selectedPlayerTeam = team;
- grandPrix = {drivers, player, silverstone:selectedTrack==='silverstone' ? circuit : null, raceLaps:Number(gpElement('grandPrixRaceLaps').value) || 5};
+ const raceLaps = Number(gpElement('grandPrixRaceLaps').querySelector('input:checked')?.value ?? 5);
+ grandPrix = {drivers, player, silverstone:selectedTrack==='silverstone' ? circuit : null, raceLaps};
  tyreWearEnabled = gpElement('tyreWearEnabled').checked;
  tyreCompound = gpElement('tyreCompound').value;
  practiceConfigured = true;
@@ -1438,7 +1465,9 @@ function gpRenderRaceHud() {
    row.classList.toggle('gp-player',car.player);
   }
   row.classList.toggle('out',car.retired);
-  const interval=gpGapToLeader(car,leader,state.silverstone?.length??TOTAL,state.elapsed);
+  const ahead=order[i-1];
+  const interval=gpInterval(car,ahead,state.silverstone?.length??TOTAL,state.elapsed);
+  gap.title=ahead && !car.retired ? 'Interval to '+ahead.code : '';
   const display=car.penaltyMs && car.finishAt===null ? interval+' ⁺'+car.penaltyMs/1000+'s' : interval;
   if (gap.textContent!==display) gap.textContent=display;
   if (tyre.textContent!==car.compound) {

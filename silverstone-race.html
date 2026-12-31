@@ -348,7 +348,7 @@ body:has(#quickLapPanel:not(.hidden),#practiceTiming:not(.hidden)) #raceMinimap{
  #raceMinimap{width:clamp(110px,24vw,190px);max-height:32vh}
 }
 body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#practiceTiming:not(.hidden)) #raceMinimap{right:12px;bottom:calc(var(--tc)*1.8 + 24px);width:clamp(100px,22vw,165px)}
-</style><link rel="stylesheet" href="./race-options.css?v=1"><link rel="stylesheet" href="./race-selection.css?v=4"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
+</style><link rel="stylesheet" href="./race-options.css?v=1"><link rel="stylesheet" href="./race-selection.css?v=5"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <canvas id="raceMinimap" width="240" height="180" role="img" aria-label="Track minimap" hidden></canvas>
@@ -515,6 +515,13 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
       <div class="tyre-panel">
         <label>TYRES <select id="tyreCompound"><option value="soft">Soft · High grip / Higher wear</option><option value="medium" selected>Medium · Balanced</option><option value="hard">Hard · Longer life / Lower grip</option><option value="inter">Intermediate · High wear in dry conditions</option><option value="wet">Full Wet · Low dry grip / High dry wear</option></select></label>
         <label class="tyre-option tyre-wear"><input id="tyreWearEnabled" type="checkbox" checked> Enable Tyre Wear</label>
+        <fieldset class="gp-only race-laps" id="grandPrixRaceLaps">
+          <legend>Race Laps</legend>
+          <label><input type="radio" name="grandPrixRaceLaps" value="2"><span>2</span></label>
+          <label><input type="radio" name="grandPrixRaceLaps" value="3"><span>3</span></label>
+          <label><input type="radio" name="grandPrixRaceLaps" value="5" checked><span>5</span></label>
+          <label><input type="radio" name="grandPrixRaceLaps" value="10"><span>10</span></label>
+        </fieldset>
       </div>
     </header>
     <div class="car-stage" tabindex="0" role="region" aria-label="Car preview. Drag or use the arrow keys to rotate."></div>
@@ -582,7 +589,6 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
       </label>
     </div>
       <div class="session-options"><label class="gp-practice-only">Session Laps <select id="lapLimit"><option value="1">1 Lap</option><option value="2">2 Laps</option><option value="3">3 Laps</option><option value="4">4 Laps</option><option value="5">5 Laps</option><option value="0" selected>Unlimited</option></select></label>
-      <label class="gp-only">Race Laps <select id="grandPrixRaceLaps"><option value="3">3 Laps</option><option value="5" selected>5 Laps</option><option value="10">10 Laps</option><option value="25">25 Laps</option></select></label>
     </div>
     </div>
   </div>
@@ -644,4 +650,4 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=p3"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=p3-race-intervals"></script></body></html>

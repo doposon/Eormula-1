@@ -33,6 +33,11 @@ for (let s = hint; s < length+50; s += 2.5) {
 }
 
 const game = read('silverstone-race.mjs');
+for (const entry of ['index.html','silverstone-race.html']) {
+  const chooser = read(entry).match(/<fieldset[^>]+id="grandPrixRaceLaps"[^>]*>([\s\S]*?)<\/fieldset>/)[1];
+  assert.deepEqual([...chooser.matchAll(/value="(\d+)"/g)].map(match=>Number(match[1])),[2,3,5,10]);
+  assert.match(chooser,/value="5" checked/);
+}
 function section(from, to) {
   const start = game.indexOf(from);
   const end = game.indexOf(to, start+1);
@@ -41,7 +46,7 @@ function section(from, to) {
 }
 const context = {
   document:{getElementById:()=>({hidden:true})},
-  circuit:track, prepareSilverstoneTraffic, advanceSilverstoneCar, selectedTrack:'silverstone',
+  circuit:track, prepareSilverstoneTraffic, advanceSilverstoneCar, silverstoneGroundSpeed, selectedTrack:'silverstone',
   TOTAL:160+54*Math.PI, ARC:27*Math.PI, SW:80, L:40, R:27, ROAD:12, MAX_WORLD_SPEED:23, MAX_DASH_SPEED:340,
   tyreCompound:'medium', gameStarted:true, gamePaused:false, resumeCountdownActive:false, weatherKey:'sunny',
   WEATHER:{sunny:{grip:1}}, getSurfaceAt:()=> 'ROAD', gpRenderRaceHud(){},
@@ -58,12 +63,15 @@ runInNewContext(section('const QUICK_FLYING_LAP', 'function qflResetAttempt') +
   globalThis.addSurface=(kind,positions)=>addVenueContact('silverstone',kind,positions);
   addVenueContact('silverstone','road',[-1500,0,-1500,1500,0,-1500,-1500,0,1500,1500,0,-1500,1500,0,1500,-1500,0,1500]);
   globalThis.begin = (silverstone, place) => {
-    const field = createGrandPrixRoster('ferrari');
-    gpSetPace(field,()=>.5,!!silverstone);
-    const player = field.splice(field.findIndex(car=>car.player),1)[0];
+    const roster = createGrandPrixRoster('ferrari');
+    gpSetPace(roster,()=>.5,!!silverstone);
+    const field = qflClassify(roster,{best:null}).map(row=>row.car);
+    const player = field.pop();
     field.splice(place,0,player);
     grandPrix = {field, player, phase:'race', raceLaps:3, silverstone, elapsed:0, lastHud:0};
+    gpSetRacePace(field,!!silverstone,()=>.5);
     field.forEach(gpResetDriver);
+    field.forEach(car=>gpRecordSplit(car,0));
     return grandPrix;
   };
   `,context);
@@ -74,6 +82,15 @@ for (const [a,b] of [[-2,1],[80,90],[160,170],[245,255],[326,335]]) {
   context.gpTrackRaceLap(oval,oval.player,a,b,b,true);
 }
 assert.equal(oval.player.laps,1);
+for (const raceLaps of [2,3,5,10]) {
+  const weekend = {silverstone:track,raceLaps};
+  const car = {laps:raceLaps-2,lapStart:1000,nextSector:4,bestLap:Infinity,finishAt:null,splits:[]};
+  context.gpTrackRaceLap(weekend,car,length-1,length+.1,86000);
+  assert.equal(car.finishAt,null);
+  car.nextSector=4;
+  context.gpTrackRaceLap(weekend,car,2*length-1,2*length+.1,171000);
+  assert.equal(car.finishAt,171000);
+}
 
 // A pole sitter who does not start must not block either staggered row.
 const stalled = context.begin(track,0);
@@ -98,12 +115,18 @@ assert.deepEqual(times(),original);
 assert.ok(Math.max(...original)<track.lapMs);
 console.log('AI qualifying ms', Math.min(...original),Math.max(...original));
 const leader = {progress:200,laps:0,finishAt:null,splits:[[100,2000],[200,4000]]};
-const second = {progress:140,laps:0,finishAt:null};
-assert.equal(context.gpGapToLeader(second,leader,length,4000),'+1.2');
-assert.equal(context.gpGapToLeader(leader,leader,length,4000),'Leader');
-assert.equal(context.gpGapToLeader({...second,retired:true},leader,length,4000),'Out');
-assert.equal(context.gpGapToLeader({...second,progress:140-length},leader,length,4000),'+1 Lap');
-assert.equal(context.gpGapToLeader({...second,finishAt:6000},{...leader,finishAt:4000},length,6000),'+2.0');
+const second = {progress:140,laps:0,finishAt:null,splits:[[100,3200],[140,4000]]};
+const third = {progress:100,laps:0,finishAt:null};
+assert.equal(context.gpInterval(second,leader,length,4000),'+1.2');
+assert.equal(context.gpInterval(third,second,length,4000),'+0.8');
+assert.equal(context.gpInterval(third,leader,length,4000),'+2.0');
+assert.equal(context.gpInterval(leader,null,length,4000),'Leader');
+assert.equal(context.gpInterval({...second,retired:true},leader,length,4000),'Out');
+assert.equal(context.gpInterval({...second,progress:140-length},leader,length,4000),'+1 Lap');
+assert.equal(context.gpInterval({...second,finishAt:6000},{...leader,finishAt:4000},length,6000),'+2.0');
+const gridOrder=context.qflClassify(state.field,lap);
+assert.ok(gridOrder.find(row=>row.car.code==='VER').position<=7);
+assert.ok(gridOrder.find(row=>row.car.code==='BEA').position>10);
 const dt = .04;
 let s = player.progress;
 let minDistance = Infinity, worstGap = 0, spreadAtLap3;
@@ -119,7 +142,7 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
   context.gpStep(dt,dt*1000);
   if(!spreadAtLap3 && state.field.some(car=>car.laps===2)){
     const order=context.gpRaceOrder(state.field.filter(car=>!car.player));
-    spreadAtLap3=order.map(car=>context.gpGapToLeader(car,order[0],length,state.elapsed));
+    spreadAtLap3=order.map((car,i)=>context.gpInterval(car,order[i-1],length,state.elapsed));
   }
   for (let i=0;i<state.field.length;i++) {
     const car = state.field[i];
@@ -139,9 +162,10 @@ for (let tick=0; tick < 16000 && !context.done; tick++) {
 }
 assert.ok(spreadAtLap3.every((gap,i)=>i===0||/^\+\d+\.\d$/.test(gap)));
 const raceGaps=spreadAtLap3.slice(1).map(Number);
-assert.ok(raceGaps[0]<3 && raceGaps[5]>3 && raceGaps.at(-1)>9, 'Race field should spread by lap 3');
-assert.ok(raceGaps.some((gap,i)=>i>0&&gap-raceGaps[i-1]<.25), 'Some opponents should stay close');
-console.log('NPC gap to leader at start of lap 3',spreadAtLap3);
+console.log('NPC intervals at start of lap 3',spreadAtLap3);
+assert.ok(raceGaps.slice(0,4).some(gap=>gap<2), 'Some frontrunners should stay close');
+assert.ok(raceGaps.filter(gap=>gap>=3 && gap<=5).length>=8, 'Much of the field should have 3–5 second intervals by lap 3');
+assert.ok(context.gpRaceOrder(state.field).findIndex(car=>car.code==='VER')<7);
 assert.ok(context.done);
 assert.ok(minDistance > 2, 'Two racing NPCs have overlapping centres');
 assert.equal(state.winner.laps,3);
@@ -232,7 +256,7 @@ assert.equal(lapped.laps,2);
 assert.equal(lapped.finishAt,125000);
 assert.equal(context.gpCanDrive(),false);
 assert.equal(lapped.penaltyMs,5000);
-assert.equal(context.gpGapToLeader(lapped,{laps:2,finishAt:null,splits:[[length,1000],[2*length,3000]]},length,140000),'—');
+assert.equal(context.gpInterval(lapped,{laps:2,finishAt:null,splits:[[length,1000],[2*length,3000]]},length,140000),'—');
 
 const punished={laps:3,finishAt:100000,penaltyMs:5000};
 const following={laps:3,finishAt:103000};
