@@ -111,11 +111,26 @@ function dispose(gl, t) {
   gl.deleteRenderbuffer(t.depth);
   gl.deleteRenderbuffer(t.color);
   gl.deleteTexture(t.texture);
+  gl.deleteTexture(t.sceneTexture);
+}
+
+function allocateTexture(gl, width, height) {
+  const target=gl.TEXTURE_2D;
+  const texture=gl.createTexture();
+  if (!texture) throw Error('Allocation failed');
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(target,texture);
+  gl.texStorage2D(target,1,gl.RGBA16F,width,height);
+  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  return texture;
 }
 
 function allocate(gl, width, height, samples) {
   const t = {width,height,samples,draw:gl.createFramebuffer(),read:gl.createFramebuffer(),
-             depth:gl.createRenderbuffer(),color:gl.createRenderbuffer(),texture:gl.createTexture()};
+             depth:gl.createRenderbuffer(),color:samples?gl.createRenderbuffer():null,texture:null,sceneTexture:null};
   const fb = gl.FRAMEBUFFER, rb = gl.RENDERBUFFER, target = gl.TEXTURE_2D;
   function attach(buffer, attachment, format) {
     gl.bindRenderbuffer(rb,buffer);
@@ -124,19 +139,17 @@ function allocate(gl, width, height, samples) {
     gl.framebufferRenderbuffer(fb,attachment,rb,buffer);
   }
   try {
-    if (!t.draw || !t.read || !t.depth || !t.color || !t.texture) throw Error('Allocation failed');
+    if (!t.draw || !t.read || !t.depth || (samples && !t.color)) throw Error('Allocation failed');
     gl.bindFramebuffer(fb,t.draw);
-    attach(t.color,gl.COLOR_ATTACHMENT0,gl.RGBA16F);
+    if (samples) attach(t.color,gl.COLOR_ATTACHMENT0,gl.RGBA16F);
+    else {
+      t.sceneTexture=allocateTexture(gl,width,height);
+      gl.framebufferTexture2D(fb,gl.COLOR_ATTACHMENT0,target,t.sceneTexture,0);
+    }
     attach(t.depth,gl.DEPTH_STENCIL_ATTACHMENT,gl.DEPTH24_STENCIL8);
     if (gl.checkFramebufferStatus(fb)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Incomplete HDR scene');
     gl.bindFramebuffer(fb,t.read);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(target,t.texture);
-    gl.texStorage2D(target,1,gl.RGBA16F,width,height);
-    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    t.texture=allocateTexture(gl,width,height);
     gl.framebufferTexture2D(fb,gl.COLOR_ATTACHMENT0,target,t.texture,0);
     if (gl.checkFramebufferStatus(fb)!==gl.FRAMEBUFFER_COMPLETE) throw Error('Incomplete HDR resolve');
     return t;
@@ -192,7 +205,7 @@ export function createSceneTarget(renderer) {
   function bind() { gl.bindFramebuffer(gl.FRAMEBUFFER,active ? target.draw : null); }
   function begin(enabled, scale, options={}) {
     const width=gl.drawingBufferWidth, height=gl.drawingBufferHeight;
-    const samples=modes[requestedSamples(scale)];
+    const samples=options.msaa===false ? 0 : modes[requestedSamples(scale)];
     lens=options;
     levels=available && enabled && lens.bloom ? bloomLevels(scale) : 0;
     if (!levels) bloom?.release();
@@ -238,7 +251,10 @@ export function createSceneTarget(renderer) {
   function present(value) {
     exposure=active ? value : 1;
     if (!active) return;
-    resolve();
+    if (target.samples) resolve();
+    const texture=target.sceneTexture??target.texture;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
     gl.colorMask(true,true,true,true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
@@ -246,13 +262,13 @@ export function createSceneTarget(renderer) {
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(output.vao);
     if (levels) {
-      const glow=bloom.render(target,levels);
+      const glow=bloom.render({width:target.width,height:target.height,texture},levels);
       if (!glow) levels=0;
       gl.viewport(0,0,target.width,target.height);
       gl.activeTexture(gl.TEXTURE0+BLOOM_UNIT);
       gl.bindTexture(gl.TEXTURE_2D,glow);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D,target.texture);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.useProgram(output.program);

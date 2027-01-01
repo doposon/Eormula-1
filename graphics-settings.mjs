@@ -15,10 +15,10 @@ export function lensOptions(query,saved={}){
  return options;
 }
 export function showLensControls(root,options,hdr,scale){
- for(const key of [...lensKeys,...surfaceKeys]){
+ for(const key of [...lensKeys,...surfaceKeys,'msaa']){
   const input=root.getElementById(key);
   if(!input)continue;
-  input.disabled=!hdr || (key==='bloom' && scale<.75);
+  input.disabled=!hdr || ((key==='bloom'||key==='msaa') && scale<.75);
   input.checked=!input.disabled && options[key];
  }
 }
@@ -26,10 +26,10 @@ export const preset={
  paintReflection:1.6,lightContrast:1.6,
  motionBlur:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1,
  sprayDensity:1.1,spraySpread:1.2,sprayHeight:1.05,sprayLife:1.1,
- hdr:true,...lensDefaults,...surfaceDefaults,lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
+ hdr:true,msaa:false,...lensDefaults,...surfaceDefaults,lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
 };
 export const names={
- hdr:['HDR','HDR 色调映射'],bloom:['Bloom','泛光'],colorGrade:['Color grading','色彩分级'],
+ msaa:['MSAA antialiasing','MSAA 抗锯齿'],hdr:['HDR','HDR 色调映射'],bloom:['Bloom','泛光'],colorGrade:['Color grading','色彩分级'],
  vignette:['Vignette','暗角'],dither:['Dithering','防色带抖动'],sharpen:['Sharpening','轻锐化'],
  lighting:['Lighting','增强光影'],reflections:['Reflections','环境反射'],
  tyreCarbon:['Tyres & carbon','轮胎与裸碳'],softSun:['Softer sunlight','晴天降曝光'],

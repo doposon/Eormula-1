@@ -110,7 +110,7 @@ def capture(browser, url, args):
             ref = baseline['scenes'][name]
             for key in ('tick', 'width', 'height'):
                 assert scene[key] == ref[key], (name, key, scene[key], ref[key])
-            assert {**ref['options'], 'hdr': args.hdr, **lens, **surfaces} == scene['options'], name
+            assert {**ref['options'], 'hdr': args.hdr, 'msaa': True, **lens, **surfaces} == scene['options'], name
             extra = int(scene['hdr']) - int(ref.get('hdr', False))
             # One draw per downsample and one per upward step.
             extra += max(0, 2 * scene['bloomLevels'] - 1) - max(0, 2 * ref.get('bloomLevels', 0) - 1)

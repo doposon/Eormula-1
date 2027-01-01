@@ -1,4 +1,4 @@
-import {createSceneTarget} from './src/hdr.mjs?v=p3';
+import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p4a';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
@@ -7,7 +7,7 @@ import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
-import {graphicsSettings,lensKeys,surfaceKeys,showLensControls} from './graphics-settings.mjs?v=p4a';
+import {graphicsSettings,lensKeys,surfaceKeys,showLensControls} from './graphics-settings.mjs?v=perf1';
 import {createRain} from './lab-rain.mjs?v=p2';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-intervals';
 
@@ -3568,6 +3568,8 @@ async function loadCustomCar(){
 }
 let activeCarSuspension=null;
 const ferrariUvMode=1;
+const orderedCarBatches=new WeakMap();
+const alphaOrder=batch=>batch.alphaMode==='BLEND'?2:batch.alphaMode==='MASK'?1:0;
 function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode?grandPrix?.player:playerReceiver,studioScale=0){
  if(!asset||(!asset.batch&&!asset.batches))return false;
  gl.useProgram(carProg);
@@ -3596,7 +3598,14 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
    gl.bindBuffer(gl.ARRAY_BUFFER,batch.uvb);gl.enableVertexAttribArray(carLoc.uv);gl.vertexAttribPointer(carLoc.uv,2,gl.FLOAT,false,0,0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,batch.ib);gl.drawElements(gl.TRIANGLES,batch.count,gl.UNSIGNED_INT,0);if(alphaMode===2){gl.depthMask(true);gl.disable(gl.BLEND);}
  };
-  if(asset.batches){const ordered=asset.batches.slice().sort((a,b)=>{const rank=x=>x.alphaMode==='BLEND'?2:(x.alphaMode==='MASK'?1:0);return rank(a)-rank(b);});for(const batch of ordered)drawBatch(batch,batch.tex);}
+  if(asset.batches){
+   let ordered=orderedCarBatches.get(asset);
+   if(!ordered){
+     ordered=asset.batches.slice().sort((a,b)=>alphaOrder(a)-alphaOrder(b));
+     orderedCarBatches.set(asset,ordered);
+   }
+   for(const batch of ordered)drawBatch(batch,batch.tex);
+ }
  else drawBatch(asset.batch,asset.tex);
   if(sharedRaceDriver&&asset.team){
     const player=car===playerReceiver||car===grandPrix?.player;
@@ -5254,7 +5263,7 @@ function loop(t){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
    gpElement('raceMinimap').hidden=true;
-   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...[...lensKeys,...surfaceKeys].map(k=>preferences[k]),studioYaw,studioPitch].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...[...lensKeys,...surfaceKeys,'msaa'].map(k=>preferences[k]),studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5592,7 +5601,7 @@ if(labMode){
   const labTeam=new URLSearchParams(location.search).get('team');
   gpBeginWeekend(Object.hasOwn(GP_TEAM_DRIVERS,labTeam)?labTeam:'redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=p4a');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=perf1');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};

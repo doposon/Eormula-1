@@ -1,10 +1,11 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p4a';
-import {lensKeys,lensOptions,names,showLensControls,surfaceKeys,surfaceOptions} from './graphics-settings.mjs?v=p4a';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=perf1';
+import {lensKeys,lensOptions,names,showLensControls,surfaceKeys,surfaceOptions} from './graphics-settings.mjs?v=perf1';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const raceURL=new URL($('raceLink').href);
 const query=new URLSearchParams(location.search);
 if(query.get('webgl')==='1')raceURL.searchParams.set('webgl','1');
+raceURL.searchParams.set('msaa',query.get('msaa')==='0'?'0':'1');
 if(query.get('hdr')==='0')raceURL.searchParams.set('hdr','0');
 const hdrKeys=[...lensKeys,...surfaceKeys];
 for(const [key,value] of Object.entries({...lensOptions(query),...surfaceOptions(query)}))raceURL.searchParams.set(key,+value);
@@ -19,7 +20,7 @@ const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
   const labURL=new URL(raceURL);
-  labURL.searchParams.set('graphicsLab','23');
+  labURL.searchParams.set('graphicsLab','24');
   if(query.has('team'))labURL.searchParams.set('team',query.get('team'));
   frame.src=labURL.href;
   const limit=Date.now()+300000;
@@ -59,7 +60,7 @@ ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
  const url=new URL(raceURL);
- for(const key of ['hdr',...hdrKeys,'spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
+ for(const key of ['hdr','msaa',...hdrKeys,'spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
@@ -89,7 +90,7 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const key of ['lighting','hdr',...hdrKeys,'reflections','lod','shadow','selfShadow','occlusion','field','rain','spray']){
+for(const key of ['lighting','hdr','msaa',...hdrKeys,'reflections','lod','shadow','selfShadow','occlusion','field','rain','spray']){
  const name=key==='field'?'对手':names[key][1];
  const el=document.createElement('input');el.type='checkbox';el.checked=key!=="field";control(key,name,el,x=>x.checked);
 }
