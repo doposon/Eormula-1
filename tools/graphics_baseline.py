@@ -76,7 +76,8 @@ def capture(browser, url, args):
                 return name === 'EXT_color_buffer_float' ? null : get.call(this, name);
             };""")
     request_hdr = args.hdr or args.disable_float or args.disable_webgl2
-    page.goto(f'{url}?hdr={int(request_hdr)}&lens={int(args.p3)}')
+    surfaces = {'tyreCarbon': args.p4, 'softSun': args.p4}
+    page.goto(f'{url}?hdr={int(request_hdr)}&lens={int(args.p3)}&tyreCarbon={int(args.p4)}&softSun={int(args.p4)}')
     page.wait_for_function('!!window.graphicsLab')
     page.evaluate('async () => { await graphicsLab.ready(); }')
     assert page.locator('#status').inner_text().startswith(f'WebGL {args.expect} '), 'Unexpected lab renderer'
@@ -95,6 +96,7 @@ def capture(browser, url, args):
         assert scene['hdr'] == args.hdr, (name, scene['hdr'], scene['hdrAvailable'])
         lens = {key: enabled and args.p3 for key, enabled in LENS.items()}
         assert all(scene['options'][key] == enabled for key, enabled in lens.items())
+        assert all(scene['options'][key] == enabled for key, enabled in surfaces.items())
         assert scene['bloomLevels'] == (4 if args.p3 and args.hdr else 0)
         if args.disable_float or args.disable_webgl2:
             assert not scene['hdrAvailable']
@@ -108,14 +110,15 @@ def capture(browser, url, args):
             ref = baseline['scenes'][name]
             for key in ('tick', 'width', 'height'):
                 assert scene[key] == ref[key], (name, key, scene[key], ref[key])
-            assert {**ref['options'], 'hdr': args.hdr, **lens} == scene['options'], name
+            assert {**ref['options'], 'hdr': args.hdr, **lens, **surfaces} == scene['options'], name
             extra = int(scene['hdr']) - int(ref.get('hdr', False))
             # One draw per downsample and one per upward step.
             extra += max(0, 2 * scene['bloomLevels'] - 1) - max(0, 2 * ref.get('bloomLevels', 0) - 1)
             for key in ('calls', 'triangles'):
                 assert scene[key] == ref[key] + extra, (name, key, scene[key], ref[key])
             scene['difference'] = compare(path, args.compare / path.name)
-            if not extra:
+            same_surfaces = all(ref['options'].get(key, False) == enabled for key, enabled in surfaces.items())
+            if not extra and same_surfaces:
                 mismatch |= scene['difference']['differentPixels'] != 0
         print(name, report['version'], scene['samples'], scene.get('difference', ''), flush=True)
     assert not errors, errors
@@ -129,6 +132,7 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / 'test-results/graphics')
     parser.add_argument('--compare', type=Path)
     parser.add_argument('--p3', action='store_true', help='Request the default lens effects. Use with --hdr or a fallback test.')
+    parser.add_argument('--p4', action='store_true', help='Enable tyre/carbon materials and softer sunlight. Requires --hdr --p3.')
     parser.add_argument('--expect', choices=['1', '2'], required=True)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--disable-webgl2', action='store_true')
@@ -136,6 +140,8 @@ def main():
     mode.add_argument('--hdr', action='store_true', help='Require HDR output. Default compares LDR to P0.')
     parser.add_argument('--samples', type=int, default=5)
     args = parser.parse_args()
+    if args.p4 and not (args.hdr and args.p3):
+        parser.error('--p4 requires --hdr --p3')
     if args.samples < 1 or (args.compare and args.compare.resolve() == args.output.resolve()):
         parser.error('Use positive samples and separate input/output folders')
     args.output.mkdir(parents=True, exist_ok=True)

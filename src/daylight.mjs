@@ -8,11 +8,11 @@ const presets = {
   heavy:  {sun:[.04,.035,.03],   sky:[.34,.32,.27], exposure:[1.08,1.12,1.20], cover:1}
 };
 const tint = (a,b,t,gain) => a.map((x,i) => (x+(b[i]-x)*t)*gain);
-export function daylight(weather,time) {
+export function daylight(weather,time,softSun=false) {
   const {sun,sky,exposure,cover}=presets[weather];
   const intensity=sky[time];
   return {
-    exposure:exposure[time],
+    exposure:softSun&&weather==='sunny'?[.60,.67,.96][time]:exposure[time],
     sun:tint([[1.06,1,.91],[1.10,1,.84],[1.42,.86,.47]][time],[1,.99,.97],cover,sun[time]),
     sky:tint([.84,.99,1.24],[.96,1,1.06],cover,intensity),
     horizon:tint(time===2?[3.1,1.20,.54]:[1.55,2.32,3.25],[1.11,1.14,1.18],cover,intensity),
@@ -27,11 +27,11 @@ export function bindDaylight(gl,programs) {
             horizon:loc('uHorizon'),zenith:loc('uZenith'),direction:loc('uSunDirection')};
   });
   let key,light;
-  return (enabled,weather,time,direction)=>{
-    const next=enabled ? weather+time : 'off';
+  return (enabled,weather,time,direction,softSun)=>{
+    const next=enabled ? weather+time+softSun : 'off';
     if(key===next)return light;
     key=next;
-    light=daylight(weather,time);
+    light=daylight(weather,time,softSun);
     for(const u of uniforms){
       gl.useProgram(u.program);
       gl.uniform1i(u.enabled,+enabled);

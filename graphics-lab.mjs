@@ -1,12 +1,13 @@
-import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p3';
-import {lensKeys,lensOptions,names,showLensControls} from './graphics-settings.mjs?v=p3';
+import {orbitHome,ranges} from './graphics-lab-engine.mjs?v=p4a';
+import {lensKeys,lensOptions,names,showLensControls,surfaceKeys,surfaceOptions} from './graphics-settings.mjs?v=p4a';
 const $=id=>document.getElementById(id);
 const frame=document.querySelector('iframe'),controls=$('controls');
 const raceURL=new URL($('raceLink').href);
 const query=new URLSearchParams(location.search);
 if(query.get('webgl')==='1')raceURL.searchParams.set('webgl','1');
 if(query.get('hdr')==='0')raceURL.searchParams.set('hdr','0');
-for(const [key,value] of Object.entries(lensOptions(query)))raceURL.searchParams.set(key,+value);
+const hdrKeys=[...lensKeys,...surfaceKeys];
+for(const [key,value] of Object.entries({...lensOptions(query),...surfaceOptions(query)}))raceURL.searchParams.set(key,+value);
 const tuning={paintReflection:'整车反光',lightContrast:'明暗对比',motionBlur:'动态模糊',
  sprayDensity:'水雾浓度',spraySpread:'横向扩散',sprayHeight:'扬水高度',sprayLife:'留存时间'};
 const specs=[
@@ -18,7 +19,7 @@ const ready=(async()=>{
  try{
   if(location.protocol==='file:')throw Error('请解压后运行 Start-Windows.cmd 启动');
   const labURL=new URL(raceURL);
-  labURL.searchParams.set('graphicsLab','22');
+  labURL.searchParams.set('graphicsLab','23');
   if(query.has('team'))labURL.searchParams.set('team',query.get('team'));
   frame.src=labURL.href;
   const limit=Date.now()+300000;
@@ -42,6 +43,7 @@ const ready=(async()=>{
    const shot=query.get('shot');
    if(shot==='front'||shot==='backlit')$(shot).click();
    if(query.get('compare')==='1')$('compareLens').click();
+   if(query.get('compare')==='p3')$('compareSurface').click();
    return api;
   }finally{clearInterval(progress);}
  }catch(error){
@@ -57,7 +59,7 @@ ready.then(engine=>Object.assign(window.graphicsLab,engine)).catch(()=>{});
 function show(m){
  const orbit=m.options.camera==='orbit';
  const url=new URL(raceURL);
- for(const key of ['hdr',...lensKeys,'spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
+ for(const key of ['hdr',...hdrKeys,'spray','lighting','lod','reflections','shadow','selfShadow','occlusion','rain'])url.searchParams.set(key,+m.options[key]);
  for(const key of Object.keys(tuning)){
   $(key).value=m.options[key];
   $(key+'Value').textContent=Math.round(m.options[key]*100)+'%';
@@ -71,7 +73,7 @@ function show(m){
  $('hdr').checked=m.options.hdr;
  showLensControls(document,m.options,m.hdr,m.options.scale);
  $('bloom').checked=m.bloomLevels>0;
- $('compareLens').disabled=!m.hdr;
+ $('compareSurface').disabled=$('compareLens').disabled=!m.hdr;
  const format=m.hdr?'HDR · '+(m.samples?m.samples+'× MSAA':'MSAA 关')+' · 曝光 '+m.exposure:'LDR';
  $('status').textContent='WebGL '+m.webglVersion+' · '+format+' · 帧 '+m.tick+' · '+m.width+'×'+m.height+' · '+m.calls+' draws · '+(m.triangles/10000).toFixed(1)+' 万三角形 · 提交 '+m.submitMs.toFixed(1)+' ms'+(intervals.length?' · '+(1000*intervals.length/intervals.reduce((a,b)=>a+b,0)).toFixed(1)+' FPS':'');
 }
@@ -87,7 +89,7 @@ for(const [key,title,values] of specs){
 }
 const speed=document.createElement('input');Object.assign(speed,{type:'number',min:0,max:340,value:0});
 control('speed','车速 km/h',speed,x=>Number(x.value=Math.min(340,Math.max(0,Number(x.value)))));
-for(const key of ['lighting','hdr',...lensKeys,'reflections','lod','shadow','selfShadow','occlusion','field','rain','spray']){
+for(const key of ['lighting','hdr',...hdrKeys,'reflections','lod','shadow','selfShadow','occlusion','field','rain','spray']){
  const name=key==='field'?'对手':names[key][1];
  const el=document.createElement('input');el.type='checkbox';el.checked=key!=="field";control(key,name,el,x=>x.checked);
 }
@@ -125,17 +127,19 @@ function saveFrame(){
  $('mix').oninput();
 }
 $('save').onclick=()=>{pause();saveFrame();show(baseline.metrics);};
-$('compareLens').onclick=()=>{
+function compareWithout(keys){
  pause();
  const {options}=api.metrics();
- const restore=Object.fromEntries(lensKeys.map(key=>[key,options[key]]));
+ const restore=Object.fromEntries(keys.map(key=>[key,options[key]]));
  try{
-  api.configure(Object.fromEntries(lensKeys.map(key=>[key,false])));
+  api.configure(Object.fromEntries(keys.map(key=>[key,false])));
   saveFrame();
  }finally{
   show(api.configure(restore));
  }
-};
+}
+$('compareLens').onclick=()=>compareWithout(hdrKeys);
+$('compareSurface').onclick=()=>compareWithout(surfaceKeys);
 $('mix').oninput=()=>{
  const x=Number($('mix').value);
  $('overlay').hidden=x===0;

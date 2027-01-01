@@ -1,5 +1,10 @@
 export const lensDefaults={bloom:true,colorGrade:true,vignette:true,dither:true,sharpen:false};
 export const lensKeys=Object.keys(lensDefaults);
+const surfaceDefaults={tyreCarbon:true,softSun:true};
+export const surfaceKeys=Object.keys(surfaceDefaults);
+export function surfaceOptions(query){
+ return Object.fromEntries(surfaceKeys.map(k=>[k,query.get(k)!=='0']));
+}
 export function lensOptions(query,saved={}){
  const options={...lensDefaults};
  for(const key of lensKeys){
@@ -10,8 +15,9 @@ export function lensOptions(query,saved={}){
  return options;
 }
 export function showLensControls(root,options,hdr,scale){
- for(const key of lensKeys){
+ for(const key of [...lensKeys,...surfaceKeys]){
   const input=root.getElementById(key);
+  if(!input)continue;
   input.disabled=!hdr || (key==='bloom' && scale<.75);
   input.checked=!input.disabled && options[key];
  }
@@ -20,12 +26,13 @@ export const preset={
  paintReflection:1.6,lightContrast:1.6,
  motionBlur:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?0:1,
  sprayDensity:1.1,spraySpread:1.2,sprayHeight:1.05,sprayLife:1.1,
- hdr:true,...lensDefaults,lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
+ hdr:true,...lensDefaults,...surfaceDefaults,lighting:true,reflections:true,lod:true,shadow:true,selfShadow:true,occlusion:true,rain:true,spray:true
 };
 export const names={
  hdr:['HDR','HDR 色调映射'],bloom:['Bloom','泛光'],colorGrade:['Color grading','色彩分级'],
  vignette:['Vignette','暗角'],dither:['Dithering','防色带抖动'],sharpen:['Sharpening','轻锐化'],
  lighting:['Lighting','增强光影'],reflections:['Reflections','环境反射'],
+ tyreCarbon:['Tyres & carbon','轮胎与裸碳'],softSun:['Softer sunlight','晴天降曝光'],
  lod:['Distant LOD','远车简化'],shadow:['Shadows','投影'],selfShadow:['Self-shadow','车身自阴影'],
  occlusion:['Occlusion','环境遮蔽'],rain:['Rain particles','雨粒'],spray:['Spray','扬水']
 };

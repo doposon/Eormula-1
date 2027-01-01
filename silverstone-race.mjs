@@ -1,12 +1,13 @@
 import {createSceneTarget} from './src/hdr.mjs?v=p3';
-import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p2';
+import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p4a';
+import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
 import {createRaceMinimap} from './race-minimap.mjs?v=2';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
 import {loadSplitCar} from './split-car.mjs?v=fit1';
-import {graphicsSettings,lensKeys,showLensControls} from './graphics-settings.mjs?v=p3';
+import {graphicsSettings,lensKeys,surfaceKeys,showLensControls} from './graphics-settings.mjs?v=p4a';
 import {createRain} from './lab-rain.mjs?v=p2';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-gaps';
 
@@ -1790,7 +1791,9 @@ varying vec3 vNormal;
 varying highp vec4 vReceiver;
 varying float vFinishMask;
 varying vec2 vCarUV; varying float vCarLight; varying float vCarSpec;
+${partInterface}
 void main(){
+ ${partVertex}
  vec3 p=aCarPos*vec3(uDriverFit.w,abs(uDriverFit.w),uDriverFit.w)+uDriverFit.xyz;
  vec3 n=aCarNormal*vec3(sign(uDriverFit.w),1.,sign(uDriverFit.w));
  if(uWheelGroup>0.5){
@@ -1856,6 +1859,8 @@ uniform float uUseAO;
 uniform bool uStudio;
 uniform vec3 uCarCameraPosition;
 ${lightFunctions}
+${partInterface}
+${partFragment}
 float carBlock(vec2 pixel,float limit,float soft){
  float h=1.4*dot(texture2D(uSelfMap,(pixel+.5)/vec2(1792.,1152.)).ba,vec2(1.,1./255.));
  return smoothstep(limit,limit+soft,h);
@@ -1888,6 +1893,8 @@ void main(){
  vec4 texel=texture2D(uCarTexture,vCarUV);
  vec4 t=texel*uCarBaseColor;
  vec3 base=uHDR?decodeSRGB(texel.rgb)*uCarBaseColor.rgb:t.rgb*t.rgb;
+ vec4 finish=partFinish(t.rgb);
+ if(finish.w>0.)base=mix(base,max(base,vec3(.020,.019,.018)),finish.z*finish.w);
  if(uCarAlphaMode>.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff)discard;
  vec3 rgb;
  if(uStudio){
@@ -1901,6 +1908,10 @@ void main(){
   float rim=pow(1.-max(0.,dot(n,v)),4.);
   float gloss=.12+.42*smoothstep(.08,.65,max(t.r,max(t.g,t.b)));
   float spec=gloss*(.26*strip+.22*pow(max(0.,dot(n,normalize(v+key))),24.))+.055*rim*max(ray.y,0.);
+  if(finish.w>0.){
+   float lobe=pow(max(0.,dot(n,normalize(v+key))),2./pow(finish.x,4.)-2.);
+   spec=mix(spec,finish.y*(.085*strip+.105*lobe+.14*rim*max(ray.y,0.)),finish.w);
+  }
   vec3 lit=base*diffuse+spec*vec3(1.,.98,.95);
   rgb=uHDR?lit:sqrt(clamp(lit,0.,1.));
  }else if(uLighting.x>.5){
@@ -1930,12 +1941,14 @@ void main(){
   float uncoated=max(1.-mask,max(0.,uSurface.w)*darkNeutral);
   float rough=mix(uSurface.x,.63,uncoated);
   float wetPaint=uWeather.y*mask*(1.-uncoated)*(1.-smoothstep(.40,.60,uSurface.x));
+  wetPaint*=1.-finish.w;
   rough=max(.21,rough-.07*wetPaint);
+  rough=mix(rough,finish.x,finish.w);
   ${derivatives?`// Broaden subpixel GGX peaks where normals vary quickly across a pixel.
   vec3 dx=dFdx(n),dy=dFdy(n);
   rough=min(1.,sqrt(rough*rough+min(.16,.40*(dot(dx,dx)+dot(dy,dy)))));`:''}
-  float metal=uSurface.y;
-  float level=uSurface.z*mask*(1.-.78*uncoated);
+  float metal=uSurface.y*(1.-finish.w);
+  float level=mix(uSurface.z*mask*(1.-.78*uncoated),finish.y,finish.w);
   vec3 f0=mix(vec3(.04),base,metal);
   vec3 h=normalize(uLightDir+view);
   float nh=clamp(dot(n,h),0.,1.),vh=clamp(dot(view,h),0.,1.);
@@ -1950,10 +1963,12 @@ void main(){
    radiance+=(uHDR?uSunRGB:sunColor())*direct*nl*sunSpec*amount;
    if(uLighting.z>.5){
     vec3 env=reflectedWorld(reflect(-view,n),rough,uWeather);
+    env=partEnvironment(env,finish);
     float specAO=ao*mix(.10,1.,visible)*mix(.29,1.,smoothstep(-.15,.34,dot(n,uLightDir)));
     // Diffuse sky remains visible in shadow. The solar visibility test
     // already attenuates direct light and must not black out the sky.
     if(uHDR)specAO=ao*mix(.55,1.,sky)*(1.-.35*shelter);
+    specAO=mix(specAO,sqrt(specAO),.62*finish.w);
     vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
     float coat=(1.-smoothstep(.24,.39,rough))*(1.-metal)*level;
     float coatF=coat*(.035+.40*fifth(1.-nv));
@@ -1972,6 +1987,17 @@ void main(){
  }else if(uHDR){
   float nl=clamp((vCarLight-.64)/.36,0.,1.);
   rgb=base*(uSkyRGB+uSunRGB*nl)+uSunRGB*(vCarSpec*min(1.,uFinish.x));
+  if(finish.w>0.){
+   // Tracks without a probe still have the HDR sky and sun.
+   vec3 v=normalize(uCarCameraPosition-vWorld),n=normalize(vNormal);
+   if(dot(n,v)<0.)n=-n;
+   vec3 h=normalize(v+uSunDirection);
+   float nv=clamp(dot(n,v),.001,1.),nh=clamp(dot(n,h),0.,1.);
+   vec3 ray=reflect(-v,n);
+   vec3 spec=uSunRGB*nl*highlight(finish.x,nh,nv,nl)*(.04+.96*fifth(1.-clamp(dot(h,v),0.,1.)));
+   if(uPartSky)spec+=partEnvironment(hdrSky(ray),finish)*smoothstep(-.35,.25,ray.y)*(.04+(.96-finish.x)*fifth(1.-nv));
+   rgb=mix(rgb,base*(uSkyRGB+uSunRGB*nl)+spec*finish.y*uFinish.x,finish.w);
+  }
  }else rgb=min(t.rgb*vCarLight+vec3(vCarSpec*min(1.,uFinish.x)),vec3(1.));
  gl_FragColor=vec4(rgb,(uSprayDepth && uCarAlphaMode<1.5)?1./(1.+18.*gl_FragCoord.w):t.a);
 }`;
@@ -1986,8 +2012,11 @@ gl.useProgram(carProg);
 gl.uniform2f(gl.getUniformLocation(carProg,'uFinish'),1,1);
 gl.useProgram(prog);
 const surfaceLoc=gl.getUniformLocation(carProg,'uSurface');
+const partLoc=gl.getUniformLocation(carProg,'uPart');
+const partSkyLoc=gl.getUniformLocation(carProg,'uPartSky');
 const useAoLoc=gl.getUniformLocation(carProg,'uUseAO');
 function bindCarSurface(batch){
+ gl.uniform1i(partLoc,sceneTarget.active&&(labMode?labOptions:preferences).tyreCarbon?(batch.part??=carPart(batch)):0);
  if(labOptions?.lighting&&batch.surface){
   gl.uniform4fv(surfaceLoc,batch.surface);
   gl.bindBuffer(gl.ARRAY_BUFFER,batch.ao);
@@ -3516,6 +3545,7 @@ function drawSingleCarAt(viewProj,asset,x,y,z,heading,spin=0,steer=0,car=labMode
  gl.uniform4f(driverFitLoc,0,0,0,1);
  gl.uniform1f(carScaleLoc,studioScale||raceCarScale(asset.team));
  gl.uniform1i(studioLoc,studioScale>0);
+ gl.uniform1i(partSkyLoc,(labMode?labOptions:preferences).reflections);
  if(!studioScale)carShadows?.bind(car,labOptions?.lighting && labOptions.selfShadow);
  gl.uniform3fv(carLoc.sun,sunDirection);gl.uniformMatrix4fv(carLoc.vp,false,viewProj);gl.uniform3f(carLoc.position,x,y,z);gl.uniform1f(carLoc.heading,heading);gl.uniform3f(carLoc.camera,activeCarCameraPosition[0],activeCarCameraPosition[1],activeCarCameraPosition[2]);gl.uniform1f(carLoc.gloss,(asset.team==='redbull'||asset.modelName==='RB22')?0.28:0.0);gl.uniform1f(carLoc.spin,0);gl.uniform1f(carLoc.steer,0);gl.uniform1f(carLoc.group,0);gl.uniform3f(carLoc.center,0,0,0);gl.uniform1f(carLoc.front,0);
  const suspensionSign=asset.team==='redbull'||asset.team==='mclaren'?1:-1; // Ferrari/Mercedes/etc are modelled facing -X.
@@ -4557,7 +4587,7 @@ function draw(now,dt){
  const dpr=Math.min(window.devicePixelRatio||1,2)*renderResolutionScale,w=Math.max(1,Math.floor(canvas.clientWidth*dpr)),h=Math.max(1,Math.floor(canvas.clientHeight*dpr));if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const settings=labMode?labOptions:preferences;
  sceneTarget.begin(settings.hdr,renderResolutionScale,settings);
- const daylight=setDaylight(sceneTarget.active,weatherKey,sunPresetIndex,sunDirection);
+ const daylight=setDaylight(sceneTarget.active,weatherKey,sunPresetIndex,sunDirection,settings.softSun);
  gl.viewport(0,0,w,h);gl.colorMask(true,true,true,true);gl.clearStencil(0);gl.stencilMask(255);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
  if(!labMode&&!gpElement('teamScreen').classList.contains('hidden')){
   drawStudio(studioStage.getBoundingClientRect(),w/h);
@@ -5195,7 +5225,7 @@ function loop(t){
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
    gpElement('raceMinimap').hidden=true;
-   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...lensKeys.map(k=>preferences[k]),studioYaw,studioPitch].join('/');
+   const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...[...lensKeys,...surfaceKeys].map(k=>preferences[k]),studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
     document.body.classList.remove('in-session','drive-active');
@@ -5533,7 +5563,7 @@ if(labMode){
   const labTeam=new URLSearchParams(location.search).get('team');
   gpBeginWeekend(Object.hasOwn(GP_TEAM_DRIVERS,labTeam)?labTeam:'redbull');qflSkip();gpStartRace();
   countdownActive=false;gameStarted=true;
-  const {installLab}=await import('./graphics-lab-engine.mjs?v=p3');
+  const {installLab}=await import('./graphics-lab-engine.mjs?v=p4a');
   const grid=grandPrix.field.map(car=>({car,pose:{...car.pose},progress:car.progress,lane:car.lane}));
   const anchor=grid.find(slot=>slot.car.player);
   const renderPasses={shadow:renderRealCarShadows,field:gpDrawField,rain:renderWeather};
