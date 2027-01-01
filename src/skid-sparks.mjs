@@ -1,6 +1,8 @@
 // Particle parameters and Canvas strokes from the approved skid-sparks demo.
 const STEP = 1 / 120;
 const TIME_EPSILON = 1e-8;
+const BRAKE_HOLD = .1;
+export const SPARK_LIFETIME_MS = 825;
 
 export function createSkidSparks() {
   let time = 0, hold = 0, debt = 0, remainder = 0, seed = 3;
@@ -36,23 +38,21 @@ export function createSkidSparks() {
     });
   }
 
-  function advance(dt, speed, heavyBrake) {
-    const braking = heavyBrake && speed >= 250;
+  function advance(dt, speed, heavyBrake, recordedEmission) {
+    const braking = heavyBrake && speed >= 310;
     // Drop any time accumulated before a release or a speed threshold crossing.
     if (!braking) hold = 0;
     remainder += dt;
     while (remainder + TIME_EPSILON >= STEP) {
       remainder -= STEP;
       time += STEP;
-      if (braking) {
-        hold += STEP;
-        if (hold + TIME_EPSILON >= .1) {
-          const pulse = (.5 + .5 * Math.sin(time * 22 + .85 * Math.sin(time * 11))) ** 2;
-          debt += STEP * (590 + 1750 * pulse);
-          while (debt >= 1) {
-            spawn();
-            debt--;
-          }
+      if (braking) hold += STEP;
+      if (recordedEmission ?? (braking && hold + TIME_EPSILON >= BRAKE_HOLD)) {
+        const pulse = (.5 + .5 * Math.sin(time * 22 + .85 * Math.sin(time * 11))) ** 2;
+        debt += STEP * (590 + 1750 * pulse);
+        while (debt >= 1) {
+          spawn();
+          debt--;
         }
       }
       let alive = 0;
@@ -107,7 +107,7 @@ export function createSkidSparks() {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  return {reset, advance, paint, get active() { return particles.length > 0; }};
+  return {reset, advance, paint, get emitting() { return hold + TIME_EPSILON >= BRAKE_HOLD; }, get active() { return particles.length > 0; }};
 }
 
 export function createSkidSparksLayer(scene) {
@@ -120,6 +120,7 @@ export function createSkidSparksLayer(scene) {
 
   return {
     advance: sparks.advance,
+    get emitting() { return sparks.emitting; },
     reset() {
       sparks.reset();
       hide();

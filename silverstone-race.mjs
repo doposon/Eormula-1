@@ -1,5 +1,5 @@
-import {singaporeCenterline} from './src/singapore-minimap.mjs';
-import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=3';
+import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
+import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
@@ -188,8 +188,8 @@ const i18n = (() => {
   const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA']);
 
   const DICTIONARY = {
-    'Formula Racing 2.17.6 · Cockpit Camera': '方程式赛车 2.17.6 · 座舱镜头',
-    'FORMULA RACING 2.17.6 / MULTI-CIRCUIT': '方程式赛车 2.17.6 / 多赛道',
+    'Formula Racing 2.17.7 · Cockpit Camera': '方程式赛车 2.17.7 · 座舱镜头',
+    'FORMULA RACING 2.17.7 / MULTI-CIRCUIT': '方程式赛车 2.17.7 / 多赛道',
     'MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI': '多赛道 · 保留玩家模型与操控 · 变速 AI',
     'Interactive car and camera test on a fixed oval circuit': '固定椭圆赛道上的赛车与镜头互动测试',
     'Studio': '工作室',
@@ -894,6 +894,7 @@ const canvas=document.getElementById('glcanvas');
 const renderer=createRaceRenderer(canvas,new URLSearchParams(location.search).get('webgl')==='1');
 const {gl,webgl2,shader,uintIndices,derivatives,textureLod}=renderer;
 const skidSparks=labMode?null:createSkidSparksLayer(canvas);
+const replaySparks=labMode?null:createSkidSparksLayer(canvas);
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
 if(!gl){document.getElementById('error').style.display='grid';return;}
 const sceneTarget=createSceneTarget(renderer);
@@ -4877,7 +4878,9 @@ function draw(now,dt){
  if(labMode||selectedTrack!=='silverstone'||preferences.rain)renderWeather(mvp,eye,dt);
  gl.colorMask(true,true,true,true);
  sceneTarget.present(daylight.exposure);
- if(gameStarted&&gpCanDrive()&&!replayView){
+ if(replayView&&!replayView.match){
+  replaySparks?.draw(mvp,carX,()=>selectedTrack==='silverstone'?roadAt(carX,carZ):trackGroundY(carX,carZ),carZ,carHeading);
+ }else if(gameStarted&&gpCanDrive()&&!replayView){
   skidSparks?.draw(mvp,carX,()=>selectedTrack==='silverstone'?roadAt(carX,carZ):trackGroundY(carX,carZ),carZ,carHeading);
  }else skidSparks?.reset();
  if(!labMode)requestAnimationFrame(loop);
@@ -4899,7 +4902,7 @@ function samplePlayerForGhost(now){
   if(delta<30)playerLapDistance+=delta;}
  lastDriveX=carX;lastDriveZ=carZ;
  const elapsed=now-lapStartedAt,tail=currentPlayerLapSamples[currentPlayerLapSamples.length-1];
- if(!tail||elapsed-tail.t>=50)currentPlayerLapSamples.push(makePlayerLapSample(elapsed));
+ if(!tail||elapsed-tail.t>=50||tail.sparkEmission!==!!skidSparks?.emitting)currentPlayerLapSamples.push(makePlayerLapSample(elapsed));
 }
 function spawnBestLapGhost(now){
  if(!bestLapSamples.length)return;
@@ -4977,7 +4980,7 @@ function hidePauseOverlay(){pauseOverlay.style.display='none';}
 const replayPanel=document.createElement('div');replayPanel.id='replayPanel';replayPanel.hidden=true;
 replayPanel.innerHTML='<strong>LAP REPLAY</strong><select id="replayLap" aria-label="Recorded lap"></select><span id="replayEmpty">Complete a lap to unlock replay.</span><button id="replayPlay">PAUSE</button><button id="replayRestart">RESTART</button><select id="replayCamera" aria-label="Replay camera"><option value="chase">Chase</option><option value="cockpit">Cockpit</option><option value="halo">Halo / T-Cam</option><option value="frontwing">Front Wing</option><option value="rear">Rear View</option><option value="orbit">Orbit Car</option><option value="track">Track Overview</option></select><input id="replaySeek" type="range" min="0" max="1000" value="0" aria-label="Replay position"><span id="replayTime"></span><button id="replayMatchBack" hidden>BACK TO RESULTS</button><small>Drag to orbit · Scroll to zoom · Esc to return</small>';
 document.body.append(replayPanel);
-function closeReplay(){if(replayView?.match&&grandPrix){cameraMode='orbit';syncCameraChoice();gpElement('gpEndActions').hidden=false;gpElement('grandPrixRacePanel').classList.remove('hidden');}if(replayView){gameAudioEngine?.reset();if(gameAudioEngine&&replayView.savedAudio)Object.assign(gameAudioEngine.timeline,replayView.savedAudio);yaw=replayView.savedYaw;pitch=replayView.savedPitch;distance=replayView.savedDistance;}replayView=null;replayPanel.hidden=true;}
+function closeReplay(){replaySparks?.reset();if(replayView?.match&&grandPrix){cameraMode='orbit';syncCameraChoice();gpElement('gpEndActions').hidden=false;gpElement('grandPrixRacePanel').classList.remove('hidden');}if(replayView){gameAudioEngine?.reset();if(gameAudioEngine&&replayView.savedAudio)Object.assign(gameAudioEngine.timeline,replayView.savedAudio);yaw=replayView.savedYaw;pitch=replayView.savedPitch;distance=replayView.savedDistance;}replayView=null;replayPanel.hidden=true;}
 function recordMatchFrame(finish=false){
  const state=grandPrix,lap=state?.matchReplay;
  if(labMode||state?.phase!=='race'||!gameStarted||gamePaused||resumeCountdownActive||replayView||(!finish&&state.player.finishAt!==null)||!lap)return;
@@ -5004,6 +5007,8 @@ function openMatchReplay(){
  setCameraView('chase');
 }
 function chooseReplayLap(match=null){
+ replaySparks?.reset();
+ skidSparks?.reset();
  if(!match&&!recordedLaps.length)return;
  const lap=match||recordedLaps[Number(document.getElementById('replayLap').value)||0];replayView={lap,match:!!match,time:0,playing:true,savedAudio:replayView?.savedAudio??(gameAudioEngine?{gear:gameAudioEngine.timeline.gear,phase:gameAudioEngine.timeline.phase,intent:gameAudioEngine.timeline.intent,elapsed:gameAudioEngine.timeline.elapsed}:null),last:performance.now(),savedYaw:replayView?.savedYaw??yaw,savedPitch:replayView?.savedPitch??pitch,savedDistance:replayView?.savedDistance??distance};document.getElementById('replayPlay').textContent='PAUSE';}
 document.getElementById('pauseReplay').onclick=()=>{
@@ -5018,12 +5023,35 @@ document.getElementById('pauseReplay').onclick=()=>{
 document.getElementById('replayLap').onchange=()=>chooseReplayLap();
 document.getElementById('replayPlay').onclick=()=>{if(!replayView)return;replayView.playing=!replayView.playing;replayView.last=performance.now();document.getElementById('replayPlay').textContent=replayView.playing?'PAUSE':'PLAY';};
 document.getElementById('replayRestart').onclick=()=>chooseReplayLap(replayView?.match?replayView.lap:null);
-document.getElementById('replaySeek').oninput=e=>{if(replayView){replayView.time=Number(e.target.value)/1000*replayView.lap.duration;replayView.last=performance.now();}};
+document.getElementById('replaySeek').oninput=e=>{if(replayView){replayView.sparkTime=undefined;replayView.time=Number(e.target.value)/1000*replayView.lap.duration;replayView.last=performance.now();}};
 document.getElementById('replayCamera').onchange=e=>setCameraView(e.target.value);
+function updateReplaySparks(replay){
+ if(!replaySparks||replay.match||replay.sparkTime===replay.time)return;
+ const {time,lap:{samples}}=replay;
+ let cursor=replay.sparkTime;
+ if(cursor===undefined||time<cursor||time-cursor>SPARK_LIFETIME_MS){
+  replaySparks.reset();
+  cursor=Math.max(0,time-SPARK_LIFETIME_MS);
+ }
+ // Find the recorded emission state at the start of this playback interval.
+ let lo=0,hi=samples.length;
+ while(lo+1<hi){
+  const mid=(lo+hi)>>1;
+  if(samples[mid].t<=cursor)lo=mid;else hi=mid;
+ }
+ while(cursor<time){
+  const end=Math.min(time,samples[lo+1]?.t??time);
+  replaySparks.advance((end-cursor)/1000,0,false,!!samples[lo].sparkEmission);
+  cursor=end;
+  lo++;
+ }
+ replay.sparkTime=time;
+}
 function drawReplayFrame(now,dt){
  if(!replayView){draw(now,dt);return;}
  const r=replayView;if(r.playing)r.time=Math.min(r.lap.duration,r.time+Math.max(0,now-r.last));r.last=now;
  if(r.time>=r.lap.duration){r.playing=false;document.getElementById('replayPlay').textContent='PLAY';}
+ updateReplaySparks(r);
  const samples=r.lap.samples;let lo=0,hi=samples.length-1;while(lo+1<hi){const m=(lo+hi)>>1;if(samples[m].t<=r.time)lo=m;else hi=m;}
  const a=samples[lo],b=samples[hi]||a,u=Math.max(0,Math.min(1,(r.time-a.t)/Math.max(1,b.t-a.t))),mix=k=>(a[k]||0)+((b[k]||0)-(a[k]||0))*u;
  if(r.match){
@@ -5044,7 +5072,7 @@ function drawReplayFrame(now,dt){
 function makePlayerLapSample(t){
  const kmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
  const audio=gameAudioEngine?.timeline;
- return {t,throttle:!assistedPedal&&!!(keys.w||keys.arrowup),brake:!!(assistedPedal||keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,frontSlip,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
+ return {t,sparkEmission:!!skidSparks?.emitting,throttle:!assistedPedal&&!!(keys.w||keys.arrowup),brake:!!(assistedPedal||keys.s||keys.arrowdown),audio:audio?{gear:audio.gear,phase:audio.phase,intent:audio.intent,elapsed:audio.elapsed}:null,speed:carSpeed,rideY:playerRideY,gear:displayGear,locked:tireLocked,frontSpin:[...frontSpin],smokingFront,frontSlip,gravelWheels,tyres:[...tyreHealth],suspension:{...playerVisualSuspension,wheels:[...playerVisualSuspension.wheels]},x:carX,z:carZ,heading:carHeading,travelHeading,wheelSpin,frontWheelSteer,speedKmh:kmh};
 }
 function setLightCount(count){document.querySelectorAll('#startLights .light-lamp').forEach((lamp,i)=>lamp.classList.toggle('lit',i<count));}
 function formatStopwatch(ms){
