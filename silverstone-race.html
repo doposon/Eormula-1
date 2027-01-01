@@ -188,7 +188,6 @@ body.touch-mode:not(.drive-active) .tc-steer,body.touch-mode:not(.drive-active) 
 .tc-camera{align-items:center;justify-content:center;margin-right:6px;padding:8px 10px;vertical-align:top;touch-action:manipulation}
 .tc-rotate{display:none;position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);max-width:80vw;padding:12px 18px;text-align:center;font-weight:800;letter-spacing:1px;color:#dffcff;background:rgba(5,12,18,.88);border:1px solid #71e4e8;border-radius:12px}
 @media (orientation:portrait){body.touch-mode.in-session .tc-rotate{display:block}}
-body.touch-mode.in-session #downloadOffline{display:none}
 body.touch-mode .topbar{left:66px;right:8px;top:8px}
 body.touch-mode .brand{padding:7px 10px}
 body.touch-mode .brand .sub{display:none}
@@ -313,6 +312,19 @@ body.touch-mode:has(#grandPrixRacePanel:not(.hidden)) #helpToggle{bottom:auto;to
 
 #modeScreen { background: #061219; padding: 0; }
 .menu-art { position: relative; width: min(100vw, calc(100dvh * 1672 / 941)); aspect-ratio: 1672 / 941; }
+#downloadOffline {
+ position:absolute;right:5%;top:5%;display:flex;align-items:center;gap:.55em;
+ font:italic 700 clamp(10px,min(1.14vw,2vh),16px) Arial,sans-serif;
+ padding:.53em 1.25em;letter-spacing:.025em;transform:skewX(-20deg);
+ background:#06161ee8;color:#edffff;border:1px solid #68f0f0ad;border-radius:.45em;
+}
+#downloadOffline[hidden]{display:none}
+#downloadOffline:is(:hover,:focus-visible){border-color:#abffff;box-shadow:0 0 .8em #00edff77}
+#downloadOffline:disabled{cursor:progress}
+#downloadOffline>*{transform:skewX(20deg)}
+#downloadOffline svg{width:1.14em;height:1.14em;color:#68f0f0}
+#downloadOffline span:empty::before{content:"Offline HTML"}
+html:lang(zh) #downloadOffline span:empty::before{content:"离线版 HTML"}
 .menu-art img { display: block; width: 100%; height: 100%; }
 .menu-art .menu-hit {
  position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h);
@@ -353,7 +365,7 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <canvas id="raceMinimap" width="240" height="180" role="img" aria-label="Track minimap" hidden></canvas>
 <div id="speedFx" aria-hidden="true"></div>
-<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="downloadOffline" hidden>DOWNLOAD OFFLINE HTML</button><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button></div></div>
+<div class="topbar"><div class="brand"><div class="title">FORMULA RACING 2.17.6 / MULTI-CIRCUIT</div><div class="sub">MULTI-CIRCUIT · PLAYER MODEL + CONTROLS PRESERVED · VARIABLE-PACE AI</div></div><div class="actions"><button id="settingsToggle" class="settings-toggle" aria-expanded="false" aria-controls="settingsPanel" title="Game settings">⚙ SETTINGS</button></div></div>
 <div id="settingsPanel" class="settings-panel" role="dialog" aria-labelledby="settingsTitle" hidden>
   <div class="settings-shell">
 
@@ -462,6 +474,10 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
     <img id="menuArtwork" src="assets/main-menu.png" width="1672" height="941" alt="Formula Racing">
     <button type="button" id="menuEnglish" class="menu-hit" aria-label="English" data-lang="en" aria-pressed="true" style="--x:4.1268%;--y:6.3762%;--w:11.7823%;--h:6.9075%"></button>
     <button type="button" id="menuChinese" class="menu-hit" aria-label="中文" data-lang="zh" aria-pressed="false" style="--x:15.8493%;--y:5.9511%;--w:12.8589%;--h:7.9702%"></button>
+    <button type="button" id="downloadOffline" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      <span aria-live="polite"></span>
+    </button>
     <button type="button" id="practiceMode" class="menu-hit" aria-label="Practice" aria-pressed="false" style="--x:7.6555%;--y:76.4081%;--w:27.7512%;--h:10.5207%"></button>
     <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
     <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
@@ -650,4 +666,4 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=sunny2"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=sidelight1"></script></body></html>

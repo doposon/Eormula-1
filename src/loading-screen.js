@@ -11,6 +11,7 @@ const cards = [
  ['09-ricciardo','Daniel Ricciardo','Daniel Ricciardo celebrates podiums by drinking champagne from his shoe. Yes, his actual racing shoe.'],
  ['10-sainz','Carlos Sainz','Carlos Sainz won the 2024 Australian Grand Prix just weeks after appendix surgery. That’s quite a comeback.']
 ];
+export const loadingImages=cards.map(([file])=>'assets/loading/'+file+'.png');
 export async function createLoadingScreen(root, imageRoot) {
  let index=0, disposed=false, request=0;
  const cache=new Map();
@@ -27,7 +28,7 @@ export async function createLoadingScreen(root, imageRoot) {
  function load(target){
   if(!cache.has(target)){
    const [file,name]=cards[target],img=new Image();img.className='loading-story-image';img.alt=name;
-   img.src=new URL(file+'.png?v=media14',imageRoot).href;
+   img.src=globalThis.raceArchive?.image(loadingImages[target]) ?? new URL(file+'.png?v=media14',imageRoot).href;
    const ready=img.decode().then(()=>img).catch(error=>{cache.delete(target);throw error;});cache.set(target,ready);
   }
   return cache.get(target);

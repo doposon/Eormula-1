@@ -80,7 +80,11 @@ python3 tools/camera_smoke.py
 
 优先事项为 Spa 异常颠簸、性能、动态声浪及统一赛道物理语义。每次只做明确的一组修改，保留模型精度，并检查已有功能。模型来源和使用授权沿用用户原有项目；本次整理没有添加新的开源许可。
 
-## 导出双击即玩的单文件
+## 下载当前游戏的离线 HTML
+
+在大厅右上角点击 **离线版 HTML**，等浏览器保存好 `Formula-Racing-Offline.html`（约 421 MiB）。打包时请保持联网，保存后用桌面版 Chrome 或 Edge 打开。文件包含当前版本的车辆、赛道、车手、光影资源和引擎声，更新后需重新下载。
+
+## 用脚本导出经典版
 
 ```sh
 python3 tools/export_standalone.py ../artifacts/formula_racing_2171_cockpit.html
@@ -90,7 +94,7 @@ python3 tools/export_standalone.py ../artifacts/formula_racing_2171_cockpit.html
 
 ## Offline play and Blender models
 
-On the website, click **DOWNLOAD OFFLINE HTML** on the opening menu (or in the top bar while driving). Your browser saves a complete HTML including all cars and circuits. Open that downloaded file in Chrome or Edge for offline play. This is a large download; wait for the browser to finish saving it. The offline export hides the download button.
+Choose **Offline HTML** in the upper right of the lobby. Stay connected until the browser saves `Formula-Racing-Offline.html` (about 421 MiB). Open it in desktop Chrome or Edge for offline play. Download again after game updates to refresh your copy.
 
 Practice: **Esc** opens Quit / View Track / Settings. Viewing the track and settings keep driving paused. Esc returns to the pause menu; Esc or Space resumes after three seconds. Quit returns to track selection.
 

@@ -11,7 +11,7 @@ import {graphicsSettings,lensKeys,surfaceKeys,showLensControls} from './graphics
 import {createRain} from './lab-rain.mjs?v=p2';
 import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilverstoneCircuit, prepareSilverstoneTraffic, advanceSilverstoneCar} from './src/silverstone-gp.mjs?v=race-intervals';
 
-import {createLoadingScreen} from './src/loading-screen.js?v=lobby3';
+import {createLoadingScreen,loadingImages} from './src/loading-screen.js?v=lobby4';
 
 const labRequested = window.parent !== window && new URLSearchParams(location.search).has('graphicsLab');
 const status = document.getElementById('story');
@@ -1818,7 +1818,7 @@ uniform float uWheelGroup; uniform vec3 uWheelCenter; uniform vec3 uWheelAxis; u
 varying highp vec3 vWorld;
 varying vec3 vNormal;
 varying highp vec4 vReceiver;
-varying float vFinishMask;
+varying vec2 vFinishSide;
 varying vec2 vCarUV; varying float vCarLight; varying float vCarSpec;
 ${partInterface}
 void main(){
@@ -1840,7 +1840,6 @@ void main(){
  float height=p.y+uProjection.w;
  vec2 flatPoint=p.xz*uProjection.z+(height-.5)*uProjection.xy;
  vReceiver=vec4(.5+flatPoint/vec2(8.,6.),height,aSky.x);
- vFinishMask=aSky.y;
  if(uWheelGroup>0.5)p.y+=uWheelLift;
  float cp=cos(uBodyPitch),sp=sin(uBodyPitch),cr=cos(uBodyRoll),sr=sin(uBodyRoll);
  vec3 pp=p,nn=n;
@@ -1856,6 +1855,10 @@ void main(){
  vNormal=wn;
  vWorld=world;
  vec3 lightDir=normalize(uCarSunDir);
+ // Project sunlight onto the car's transverse axis. Both the axis and
+ // local z flip on reversed chassis, so the sunlit side stays consistent.
+ float across=dot(lightDir.xz,vec2(-sh,ch));
+ vFinishSide=vec2(aSky.y,across*clamp(p.z/.55,-1.,1.));
  float ndl=max(dot(wn,lightDir),0.0);
  vCarLight=0.64+0.36*ndl;
  vec3 viewDir=normalize(uCarCameraPosition-world);
@@ -1873,7 +1876,7 @@ varying float vCarLight;
 varying float vCarSpec;
 varying vec3 vNormal;
 varying highp vec4 vReceiver;
-varying float vFinishMask;
+varying vec2 vFinishSide;
 varying highp vec3 vWorld;
 uniform sampler2D uCarTexture;
 uniform bool uSprayDepth;
@@ -1925,6 +1928,12 @@ void main(){
  vec4 finish=partFinish(t.rgb);
  if(finish.w>0.)base=mix(base,max(base,vec3(.020,.019,.018)),finish.z*finish.w);
  if(uCarAlphaMode>.5 && uCarAlphaMode<1.5 && t.a<uCarAlphaCutoff)discard;
+ // Approximate sky blocked by the centre of the car on the shaded side.
+ // Broad tread and wing surfaces can have identical normals on both sides.
+ float side=vFinishSide.y;
+ float contrast=1.-smoothstep(0.,.42,uWeather.x);
+ float farSide=contrast*smoothstep(0.,.70,-side);
+ float nearSide=contrast*smoothstep(0.,.70,side);
  vec3 rgb;
  if(uStudio){
   vec3 n=normalize(vNormal),v=normalize(uCarCameraPosition-vWorld);
@@ -1962,11 +1971,14 @@ void main(){
   ambient*=1.-clear*(.29-.13*sky);
   if(uHDR){
    ambient=uSkyRGB*mix(.43,1.,sky)*ao*(1.-.24*shelter);
-   direct=visible*(1.+.20*(uFinish.y-1.6)*(1.-uWeather.x));
+   float facing=smoothstep(.0,.65,nl)*visible;
+   float strength=clamp(uFinish.y/1.6,0.,1.);
+   ambient*=1.-strength*(.36*farSide+.18*contrast*(1.-facing));
+   direct=visible*(1.+.20*(uFinish.y-1.6)*(1.-uWeather.x))*(1.+strength*(.20*nearSide-.29*farSide));
   }
   float chroma=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b));
   float darkNeutral=(1.-smoothstep(.065,.25,max(t.r,max(t.g,t.b))))*(1.-smoothstep(.01,.08,chroma));
-  float mask=clamp(vFinishMask,0.,1.);
+  float mask=clamp(vFinishSide.x,0.,1.);
   float uncoated=max(1.-mask,max(0.,uSurface.w)*darkNeutral);
   float rough=mix(uSurface.x,.63,uncoated);
   float wetPaint=uWeather.y*mask*(1.-uncoated)*(1.-smoothstep(.40,.60,uSurface.x));
@@ -1998,6 +2010,13 @@ void main(){
     // already attenuates direct light and must not black out the sky.
     if(uHDR)specAO=ao*mix(.55,1.,sky)*(1.-.35*shelter);
     specAO=mix(specAO,sqrt(specAO),.62*finish.w);
+    // Apply after the rubber/CF AO adjustment. Keep a reflection floor
+    // even inside the car's own shadow, without adding probe lookups.
+    if(uHDR){
+     float facing=smoothstep(-.12,.62,dot(n,uLightDir))*visible;
+     float shade=(.51*farSide+.24*contrast*(1.-facing))*(1.-.28*finish.z*finish.w);
+     specAO*=1.+clamp(uFinish.y/1.6,0.,1.)*(.10*nearSide*facing-shade);
+    }
     vec3 envF=mix(f0,max(f0,vec3(1.-rough)),fifth(1.-nv));
     float coat=(1.-smoothstep(.24,.39,rough))*(1.-metal)*level;
     float coatF=coat*(.035+.40*fifth(1.-nv));
@@ -2015,7 +2034,8 @@ void main(){
   }
  }else if(uHDR){
   float nl=clamp((vCarLight-.64)/.36,0.,1.);
-  rgb=base*(uSkyRGB+uSunRGB*nl)+uSunRGB*(vCarSpec*min(1.,uFinish.x));
+  vec3 incident=uSkyRGB*(1.-.42*farSide)+uSunRGB*nl*(1.+.20*nearSide-.29*farSide);
+  rgb=base*incident+uSunRGB*(vCarSpec*min(1.,uFinish.x));
   if(finish.w>0.){
    // Tracks without a probe still have the HDR sky and sun.
    vec3 v=normalize(uCarCameraPosition-vWorld),n=normalize(vNormal);
@@ -2024,8 +2044,8 @@ void main(){
    float nv=clamp(dot(n,v),.001,1.),nh=clamp(dot(n,h),0.,1.);
    vec3 ray=reflect(-v,n);
    vec3 spec=uSunRGB*nl*highlight(finish.x,nh,nv,nl)*(.04+.96*fifth(1.-clamp(dot(h,v),0.,1.)));
-   if(uPartSky)spec+=partEnvironment(hdrSky(ray),finish)*smoothstep(-.35,.25,ray.y)*(.04+(.96-finish.x)*fifth(1.-nv));
-   rgb=mix(rgb,base*(uSkyRGB+uSunRGB*nl)+spec*finish.y*uFinish.x,finish.w);
+   if(uPartSky)spec+=(1.-.54*farSide)*partEnvironment(hdrSky(ray),finish)*smoothstep(-.35,.25,ray.y)*(.04+(.96-finish.x)*fifth(1.-nv));
+   rgb=mix(rgb,base*incident+spec*finish.y*uFinish.x,finish.w);
   }
  }else rgb=min(t.rgb*vCarLight+vec3(vCarSpec*min(1.,uFinish.x)),vec3(1.));
  gl_FragColor=vec4(rgb,(uSprayDepth && uCarAlphaMode<1.5)?1./(1.+18.*gl_FragCoord.w):t.a);
@@ -5664,4 +5684,26 @@ startGame({engineAudio:assets["assets/engine-source.mp3"]});
 })();
 
 story.remove();
+const download=document.getElementById('downloadOffline');
+if(download && !labRequested && !globalThis.raceArchive && location.protocol!=='file:'){
+ download.hidden=false;
+ download.onclick=async()=>{
+  const label=download.querySelector('span');
+  const zh=document.documentElement.lang.startsWith('zh');
+  download.disabled=true;
+  try{
+   const {saveGame}=await import('./src/race-offline.mjs?v=1');
+   await saveGame(assets,loadingImages,import.meta.url,percent=>{
+    label.textContent=(zh?'打包中 ':'Packing ')+percent+'%';
+   });
+   label.textContent=zh?'已生成 HTML':'HTML ready';
+  }catch(error){
+   console.error('Offline export failed',error);
+   label.textContent=zh?'失败 · 重试':'Failed · Retry';
+  }finally{
+   download.disabled=false;
+   setTimeout(()=>{if(!download.disabled)label.textContent='';},3500);
+  }
+ };
+}
 } catch(error) { if(labRequested)window.labError=error.message; status.textContent='Unable to load Silverstone: '+error.message; console.error(error); }
