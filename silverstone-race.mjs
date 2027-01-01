@@ -1,4 +1,4 @@
-import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=1';
+import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=2';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';

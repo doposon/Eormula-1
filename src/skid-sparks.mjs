@@ -46,7 +46,7 @@ export function createSkidSparks() {
       time += STEP;
       if (braking) {
         hold += STEP;
-        if (hold + TIME_EPSILON >= 1) {
+        if (hold + TIME_EPSILON >= .4) {
           const pulse = (.5 + .5 * Math.sin(time * 22 + .85 * Math.sin(time * 11))) ** 2;
           debt += STEP * (590 + 1750 * pulse);
           while (debt >= 1) {
