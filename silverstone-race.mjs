@@ -1,5 +1,5 @@
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
-import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=p4a';
+import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
 import {createRaceMinimap} from './race-minimap.mjs?v=2';

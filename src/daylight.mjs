@@ -12,7 +12,7 @@ export function daylight(weather,time,softSun=false) {
   const {sun,sky,exposure,cover}=presets[weather];
   const intensity=sky[time];
   return {
-    exposure:softSun&&weather==='sunny'?[.60,.67,.96][time]:exposure[time],
+    exposure:softSun&&weather==='sunny'?[.41,.45,.63][time]:exposure[time],
     sun:tint([[1.06,1,.91],[1.10,1,.84],[1.42,.86,.47]][time],[1,.99,.97],cover,sun[time]),
     sky:tint([.84,.99,1.24],[.96,1,1.06],cover,intensity),
     horizon:tint(time===2?[3.1,1.20,.54]:[1.55,2.32,3.25],[1.11,1.14,1.18],cover,intensity),

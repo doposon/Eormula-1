@@ -45,7 +45,7 @@ test('Softer sunlight changes only sunny exposure and invalidates cached dayligh
  for(const weather of ['sunny','cloudy','light','medium','heavy']){
   for(const time of [0,1,2]){
    const ref=daylight(weather,time);
-   const exposure=weather==='sunny'?[.60,.67,.96][time]:ref.exposure;
+   const exposure=weather==='sunny'?[.41,.45,.63][time]:ref.exposure;
    assert.deepEqual(update(true,weather,time,null,true),{...ref,exposure});
    assert.deepEqual(update(true,weather,time,null,false),ref);
   }
