@@ -1,5 +1,7 @@
 async function inflate(name) {
-  const response = await fetch('./assets/' + name + '.bin' + (name==='lab-surface'||name==='lab-lod'?'?w17b=1':''));
+  const version=name==='lab-casters'||name==='lab-mirror-colors'?'?v=shadow-fit':
+    name==='lab-surface'||name==='lab-lod'?'?w17b=1':'';
+  const response = await fetch('./assets/' + name + '.bin' + version);
   if (!response.ok) throw Error(name + ' · ' + response.status);
   return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
 }
@@ -256,8 +258,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       }
       levels.push({pos,ids,count,color});
     }
-    // The MCL40 has its contact plane at zero after the chassis lift.
-    models.set(name,{bottom:name==='mclaren'?0:bottom,levels,row});
+    models.set(name,{bottom,levels,row});
   }
   const ao=texture(256,2048,gl.RED??gl.LUMINANCE,bottoms);
   const width=1792,height=1152; // Seven by six tiles, including four by four for the player.
