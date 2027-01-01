@@ -4,6 +4,7 @@ const extras = [
   'silverstone-gp.json?v=gp22', 'main-menu.png', 'grass/ground003_1k.png?v=seamless-height',
   'lab-surface.bin?w17b=1', 'lab-lod.bin?w17b=1', 'lab-track-probes.bin',
   'lab-casters.bin?v=shadow-fit', 'lab-mirror-colors.bin?v=shadow-fit',
+  'singapore-probes.bin', 'singapore-sun-0.bin', 'singapore-sun-1.bin', 'singapore-sun-2.bin',
   'sun-0.bin', 'sun-1.bin', 'sun-2.bin',
   ...['mesh.json','uv.bin','indices.bin','poses.bin','suit.jpg'].map(file=>'rb22-driver/'+file+'?v=6')
 ];

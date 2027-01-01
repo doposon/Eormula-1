@@ -1667,13 +1667,13 @@ function gpStep(dt, frameMs) {
  }
 }
 
-let labOptions, labLight, carShadows, labMirror, drawMirror, blurTrack;
+let labOptions, labLight, singaporeLight, previousLight, carShadows, labMirror, drawMirror, blurTrack;
 let distantCars = new Map();
 const playerReceiver={player:true},ghostReceiver={player:false};
 const assist=setupAssists(gpElement('settingsAssistsSlot'));
 const preferences=graphicsSettings(gpElement('settingsVideoGraphicsSlot'),sceneTarget.available);
 const liveOptions={...preferences,field:true,sun:1};
-const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
+const roadAt=(x,z)=>selectedTrack==='singapore'?(venueContactAt('singapore','road',x,z)??trackGroundY(x,z)):venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
 function modelRoadHeight(team,x,z){
  return roadAt(x,z)-carShadows.bottom(team)*raceCarScale(team);
 }
@@ -1697,7 +1697,7 @@ function liveRenderField(){
  return field;
 }
 function drawLiveShadows(vp,field){
- carShadows.draw(vp,field,true,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,liveOptions.shadow);
+ carShadows.draw(vp,field,true,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,liveOptions.shadow,selectedTrack==='singapore');
  gl.useProgram(prog);
 }
 function gpDrawField(viewProj) {
@@ -1757,15 +1757,19 @@ const sunVisibilityGLSL=`
 uniform highp vec3 uLightDir;
 uniform highp sampler2D uMap;
 uniform highp vec2 uMapStep;
+uniform bool uSingaporeMap;
 float sunVisibility(highp vec3 world){
  highp vec2 uv=(world.xz-world.y*uLightDir.xz/uLightDir.y)/vec2(1280.,1920.)+.5;
+ if(uSingaporeMap)uv=(world.xz-vec2(64.,160.)-(world.y-44.)*uLightDir.xz/uLightDir.y)/2048.+.5;
  if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return 1.;
  highp vec2 grid=uv/uMapStep-.5;
  highp vec2 f=fract(grid);
  highp vec2 lo=(floor(grid)+.5)*uMapStep,hi=lo+uMapStep;
  highp vec4 heights=vec4(texture2D(uMap,lo).r,texture2D(uMap,vec2(hi.x,lo.y)).r,
-                         texture2D(uMap,vec2(lo.x,hi.y)).r,texture2D(uMap,hi).r)*51.-12.;
- vec4 blocked=smoothstep(vec4(world.y+.28),vec4(world.y+.62),heights);
+                         texture2D(uMap,vec2(lo.x,hi.y)).r,texture2D(uMap,hi).r);
+ heights=uSingaporeMap?heights*102.+32.:heights*51.-12.;
+ float bias=uSingaporeMap?.54:.28;
+ vec4 blocked=smoothstep(vec4(world.y+bias),vec4(world.y+bias+.34),heights);
  return 1.-mix(mix(blocked.x,blocked.y,f.x),mix(blocked.z,blocked.w,f.x),f.y);
 }`;
 const lightFunctions=`
@@ -2924,25 +2928,52 @@ function resolveCarWalls(track,from,to){
 // Separate native GLB drawing path for Spa and Singapore.
 const importedVs=`attribute vec3 aImportPos;attribute vec2 aImportUV;attribute vec3 aImportNormal;
 uniform mat4 uImportVP;uniform mat4 uImportObject;uniform vec3 uImportSun;
+varying highp vec3 vImportWorld;varying vec3 vImportNormal;
 varying vec2 vImportUV;varying float vImportLight;varying float vImportUp;
 void main(){vec4 w=uImportObject*vec4(aImportPos,1.0);
  gl_Position=uImportVP*w;vImportUV=aImportUV;
  vec3 n=normalize(mat3(uImportObject)*aImportNormal);
- vImportUp=abs(n.y);vImportLight=.68+.32*max(dot(n,normalize(uImportSun)),0.0);}`;
-const importedFs=`precision mediump float;
-${hdrGLSL}
+ vImportWorld=w.xyz;vImportNormal=n;vImportUp=abs(n.y);vImportLight=.68+.32*max(dot(n,normalize(uImportSun)),0.0);}`;
+const importedFs=`precision highp float;
+${lightFunctions}
+uniform float uImportRoad;uniform sampler2D uGrain;
 uniform sampler2D uImportTex;uniform vec4 uImportColor;
 uniform float uImportHasTex;uniform float uImportCutoff;uniform float uImportOpacity;uniform float uImportOpaque;
+varying highp vec3 vImportWorld;varying vec3 vImportNormal;
 varying vec2 vImportUV;varying float vImportLight;varying float vImportUp;
 void main(){vec4 c=uImportColor*(uImportHasTex>.5?texture2D(uImportTex,vImportUV):vec4(1.0));
  if(uImportOpaque>.5)c.a=1.0;
  if(c.a<uImportCutoff)discard;
  c.rgb=wetRoad(c.rgb,vImportUp);
  vec3 rgb=uHDR?c.rgb*(uSkyRGB+uSunRGB*max(0.,(vImportLight-.68)/.32)):min(c.rgb*vImportLight,vec3(1.));
+ if(uLighting.x>.5){
+  vec3 n=normalize(vImportNormal);
+  float visibility=uLighting.y>.5?sunVisibility(vImportWorld):1.;
+  float facing=max(dot(n,uLightDir),0.);
+  float sky=clamp(.52+.48*n.y,0.,1.);
+  vec3 incident=uHDR?uSkyRGB*mix(.38,1.,sky)*mix(.81,1.,visibility)+uSunRGB*visibility*facing:
+    mix(vec3(.09,.095,.11),vec3(.31,.39,.51),sky)+sunColor()*visibility*(1.-.82*uWeather.x)*facing*.79;
+  rgb=c.rgb*(uHDR?incident:sqrt(incident));
+  if(uImportRoad>.5){
+   float wet=uWeather.y;
+   vec3 grit=texture2D(uGrain,vImportWorld.xz*.42).rgb-.5;
+   vec3 normal=normalize(vec3(n.x,abs(n.y),n.z)+vec3(grit.g,0.,grit.b)*mix(.12,.036,wet));
+   vec3 view=normalize(uLightEye-vImportWorld),ray=reflect(-view,normal);
+   float graze=pow(1.-clamp(dot(view,normal),0.,1.),4.);
+   float wetPatch=texture2D(uGrain,vImportWorld.xz*.00135).r;
+   float film=wet*smoothstep(.12,.85,wetPatch);
+   float reflection=(.012+.062*graze+film*(.12+.65*graze))*uLighting.z;
+   vec3 base=(uHDR?c.rgb:c.rgb*c.rgb)*incident*(1.+.35*grit.r)*(1.-.31*film);
+   vec3 env=reflectedWorld(ray,mix(.78,.23,film),uWeather);
+   vec3 lit=mix(base,env,reflection);
+   rgb=uHDR?lit:sqrt(max(lit,vec3(0.)));
+  }
+  rgb=air(rgb,vImportWorld);
+ }
  gl_FragColor=vec4(rgb,c.a*uImportOpacity);}`;
 const importedProg=gl.createProgram();gl.attachShader(importedProg,shader(gl.VERTEX_SHADER,importedVs));gl.attachShader(importedProg,shader(gl.FRAGMENT_SHADER,weatherFragment(importedFs)));gl.linkProgram(importedProg);
 if(!gl.getProgramParameter(importedProg,gl.LINK_STATUS))throw new Error('Imported circuit shader: '+gl.getProgramInfoLog(importedProg));
-const impLoc={p:gl.getAttribLocation(importedProg,'aImportPos'),n:gl.getAttribLocation(importedProg,'aImportNormal'),uv:gl.getAttribLocation(importedProg,'aImportUV'),vp:gl.getUniformLocation(importedProg,'uImportVP'),obj:gl.getUniformLocation(importedProg,'uImportObject'),sun:gl.getUniformLocation(importedProg,'uImportSun'),tex:gl.getUniformLocation(importedProg,'uImportTex'),color:gl.getUniformLocation(importedProg,'uImportColor'),has:gl.getUniformLocation(importedProg,'uImportHasTex'),cut:gl.getUniformLocation(importedProg,'uImportCutoff'),opacity:gl.getUniformLocation(importedProg,'uImportOpacity'),opaque:gl.getUniformLocation(importedProg,'uImportOpaque')};
+const impLoc={lighting:gl.getUniformLocation(importedProg,'uLighting'),road:gl.getUniformLocation(importedProg,'uImportRoad'),p:gl.getAttribLocation(importedProg,'aImportPos'),n:gl.getAttribLocation(importedProg,'aImportNormal'),uv:gl.getAttribLocation(importedProg,'aImportUV'),vp:gl.getUniformLocation(importedProg,'uImportVP'),obj:gl.getUniformLocation(importedProg,'uImportObject'),sun:gl.getUniformLocation(importedProg,'uImportSun'),tex:gl.getUniformLocation(importedProg,'uImportTex'),color:gl.getUniformLocation(importedProg,'uImportColor'),has:gl.getUniformLocation(importedProg,'uImportHasTex'),cut:gl.getUniformLocation(importedProg,'uImportCutoff'),opacity:gl.getUniformLocation(importedProg,'uImportOpacity'),opaque:gl.getUniformLocation(importedProg,'uImportOpaque')};
 const IMP_SPA_MODEL=new Float32Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]); // exported Spa root: x,y,z -> x,-z,y
 const IMP_SG_MODEL=new Float32Array([2.1,0,0,0, 0,0,2.1,0, 0,-2.1,0,0, 0,0,0,1]);
 let importedTracks={spa:null,singapore:null},importedLoading={};
@@ -3002,7 +3033,7 @@ async function loadImportedCircuit(key){
    const texEntry=ti?doc.textures[ti.index]:null;
    const tarmac=key==='singapore'&&[29,182].includes(prim.material);
    const forceOpaque=(key==='singapore'&&[29,178,182,183,184,185,186].includes(prim.material))||(!mat.alphaMode||mat.alphaMode==='OPAQUE');
-   draws.push({bounds:authoredBounds(doc.accessors[a.POSITION],key==='singapore'?2.1:1),pb:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),nb:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,ub:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,ib:inds?silverstoneBuffer(inds.array,gl.ELEMENT_ARRAY_BUFFER):null,count:inds?inds.count:p.count,indexType:inds?(inds.componentType===5125?gl.UNSIGNED_INT:inds.componentType===5123?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE):null,tex:texEntry?imageTex[texEntry.source]:white,useTex:!!texEntry,color:tarmac?[.55,.57,.60,1]:(pbr.baseColorFactor||[1,1,1,1]),material:prim.material,forceOpaque,cut:forceOpaque?0:(mat.alphaMode==='MASK'?(mat.alphaCutoff??.5):.001),blended:!forceOpaque&&mat.alphaMode==='BLEND',twoSided:!!mat.doubleSided});
+   draws.push({bounds:authoredBounds(doc.accessors[a.POSITION],key==='singapore'?2.1:1),pb:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),nb:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,ub:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,ib:inds?silverstoneBuffer(inds.array,gl.ELEMENT_ARRAY_BUFFER):null,count:inds?inds.count:p.count,indexType:inds?(inds.componentType===5125?gl.UNSIGNED_INT:inds.componentType===5123?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE):null,tex:texEntry?imageTex[texEntry.source]:white,useTex:!!texEntry,color:tarmac?[.55,.57,.60,1]:(pbr.baseColorFactor||[1,1,1,1]),material:prim.material,tarmac,receivesShadow:key==='singapore'&&[29,178,179,180,181,182,183,184,185,186,187].includes(prim.material),forceOpaque,cut:forceOpaque?0:(mat.alphaMode==='MASK'?(mat.alphaCutoff??.5):.001),blended:!forceOpaque&&mat.alphaMode==='BLEND',twoSided:!!mat.doubleSided});
    }
    if(meshIndex%4===0)await new Promise(resolve=>requestAnimationFrame(resolve));
   }
@@ -3038,6 +3069,14 @@ function renderImportedCircuit(key,vp){
  const asset=importedTracks[key];if(!asset)return;
  gl.useProgram(importedProg);gl.uniformMatrix4fv(impLoc.vp,false,vp);gl.uniformMatrix4fv(impLoc.obj,false,asset.transform);gl.uniform3fv(impLoc.sun,sunDirection);gl.uniform1i(impLoc.tex,0);gl.activeTexture(gl.TEXTURE0);
  const drawPart=d=>{
+  if(key==='singapore'&&labOptions?.lighting){
+   gl.uniform1f(impLoc.road,+d.tarmac);
+   if(cachedStencilBits>=2){
+    // Transparent track decals preserve the receiver underneath.
+    gl.stencilMask(d.blended?0:255);
+    gl.stencilFunc(gl.ALWAYS,+d.receivesShadow,255);
+   }
+  }
   if(d.twoSided)gl.disable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE); // preserve authored winding under axis changes
   gl.uniform4fv(impLoc.color,d.color);gl.uniform1f(impLoc.cut,d.cut);gl.uniform1f(impLoc.opacity,1.);gl.uniform1f(impLoc.opaque,d.forceOpaque?1.:0.);
   gl.uniform1f(impLoc.has,d.useTex?1.:0.);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(d.tex));
@@ -3050,6 +3089,7 @@ function renderImportedCircuit(key,vp){
  for(const d of asset.draws)if(!d.blended&&visibleImportedBounds(vp,d.bounds))drawPart(d);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
  for(const d of asset.draws)if(d.blended&&visibleImportedBounds(vp,d.bounds))drawPart(d);
+ if(key==='singapore'&&labOptions?.lighting&&cachedStencilBits>=2)gl.stencilMask(255);
  gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(prog);
 }
 function markedTrackGrid(track,index){
@@ -4729,18 +4769,23 @@ function draw(now,dt){
  }
  const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650),mvp=multiply(proj,view);
  activeCarCameraPosition=eye;
- if(labLight&&(labMode||selectedTrack==='silverstone'||liveOptions.lighting)){
+ const venueLight=selectedTrack==='singapore'?singaporeLight:selectedTrack==='silverstone'?labLight:null;
+ if(previousLight===singaporeLight&&previousLight&&venueLight!==previousLight){
+  gl.useProgram(importedProg);gl.uniform3f(impLoc.lighting,0,0,0);
+ }
+ if(venueLight||previousLight){
    if(!labMode){
     liveOptions.sun=sunPresetIndex;
     Object.assign(liveOptions,preferences);
-    liveOptions.lighting=preferences.lighting && selectedTrack==='silverstone';
+    liveOptions.lighting=preferences.lighting && !!venueLight;
     liveOptions.lod=preferences.lod && liveOptions.lighting;
     labOptions=liveOptions;
    }
-   labLight(labOptions,sunDirection,eye,carX,carZ);
+   (venueLight||previousLight)(labOptions,sunDirection,eye,carX,carZ);
+   previousLight=venueLight;
    gl.useProgram(carProg);gl.uniform1f(useAoLoc,+labOptions.occlusion);
  }
- const liveField=!labMode&&labLight&&selectedTrack==='silverstone' ? liveRenderField() : null;
+ const liveField=!labMode&&venueLight ? liveRenderField() : null;
  if(drawMirror&&selectedTrack==='silverstone'){
    const wet=labOptions.lighting && labOptions.reflections && WEATHER[weatherKey].rain>0;
    const contact=(x,z)=>venueContactAt('silverstone','road',x,z,playerRideY,true);
@@ -5275,7 +5320,7 @@ function updateGameAudio(dt){if(!gameAudioEngine)return;const active=(replayView
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&gameAudioEngine)gameAudioEngine.update({active:false});});
 
-for(const program of [carProg,silverstoneProg]){
+for(const program of [carProg,silverstoneProg,importedProg]){
  gl.useProgram(program);
  gl.uniform1i(gl.getUniformLocation(program,'uProbe'),2);
  gl.uniform1i(gl.getUniformLocation(program,'uNextProbe'),7);
@@ -5525,13 +5570,13 @@ document.getElementById('confirmTeamSelection').addEventListener('click',async f
     await ensureTeamModelReady(team);
     if (grandPrixMode !== 'weekend') return;
    }
-   if(selectedTrack==='silverstone')await prepareLiveGraphics(status,true);
+   if(selectedTrack==='silverstone'||selectedTrack==='singapore')await prepareLiveGraphics(status,true);
    gpBeginWeekend(playerTeam);
   }else{
    const npcTeam=document.getElementById('npcTeamSelect').value||'redbull';
    if(status)status.textContent='LOADING '+teamDisplayName(playerTeam)+' + '+teamDisplayName(npcTeam)+'…';
    await Promise.all([ensureTeamModelReady(playerTeam),ensureTeamModelReady(npcTeam)]);
-   if(selectedTrack==='silverstone')await prepareLiveGraphics(status,false);
+   if(selectedTrack==='silverstone'||selectedTrack==='singapore')await prepareLiveGraphics(status,false);
    if(status)status.textContent='CARS READY · START LIGHTS NEXT';
    beginPracticeStart(selectedNpcDifficulty);
   }
@@ -5564,7 +5609,7 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
 });
 let attachCarSurfaces;
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=shadow-fit');
+ const lighting=await import('./lab-lighting.mjs?v=singapore1');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=p2');
@@ -5580,6 +5625,10 @@ async function prepareSilverstoneGraphics(fullGrid){
    blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader,sceneTarget):null;
   }catch(e){blurTrack=null;console.warn('Motion blur unavailable',e);}
  }
+ await prepareCarGraphics(lighting,fullGrid);
+ if(!labLight)labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],Array.from(new Set(silverstoneOriginalTextures)).flatMap(sceneTarget.variants),circuit);
+}
+async function prepareCarGraphics(lighting,fullGrid){
  const teamAssets=[
   userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
   ferrariCarAsset,npcCarAsset
@@ -5588,18 +5637,27 @@ async function prepareSilverstoneGraphics(fullGrid){
  attachCarSurfaces(teamAssets);
  if(fullGrid&&!distantCars.size)distantCars=await lighting.loadDistanceModels(gl,teamAssets);
  if(!carShadows)carShadows=await lighting.createCarShadows(renderer,roadAt,visibleImportedBounds,sunVisibilityGLSL,carProg,raceCarScale);
- if(!labLight)labLight=await lighting.prepareLighting(gl,[carProg,skyProg,silverstoneProg],Array.from(new Set(silverstoneOriginalTextures)).flatMap(sceneTarget.variants),circuit);
 }
 async function prepareLiveGraphics(status,fullGrid){
- if(status)status.textContent='SILVERSTONE · PREPARING LIGHTING…';
+ if(status)status.textContent=selectedTrack.toUpperCase()+' · PREPARING LIGHTING…';
  try{
+  if(selectedTrack==='singapore'){
+   const lighting=await import('./lab-lighting.mjs?v=singapore1');
+   await coreModelLoadPromise;
+   await prepareCarGraphics(lighting,fullGrid);
+   if(!singaporeLight){
+    const textures=Array.from(new Set(importedTracks.singapore.draws.map(d=>d.tex))).flatMap(sceneTarget.variants);
+    singaporeLight=await lighting.prepareLighting(gl,[carProg,skyProg,importedProg],textures,null,true);
+   }
+   return;
+  }
   await Promise.all([silverstoneReady,coreModelLoadPromise]);
   await prepareSilverstoneGraphics(fullGrid);
   if(!drawMirror&&labMirror)drawMirror=labMirror.upload(silverstoneProg);
  }catch(e){
   // A partial update on an older installation must not block the race.
   if(!labLight)drawMirror=null;
-  console.warn('Silverstone lighting unavailable',e);
+  console.warn(selectedTrack+' lighting unavailable',e);
  }
 }
 if(labMode){
@@ -5700,7 +5758,7 @@ if(download && !labRequested && !globalThis.raceArchive && location.protocol!=='
   const zh=document.documentElement.lang.startsWith('zh');
   download.disabled=true;
   try{
-   const {saveGame}=await import('./src/race-offline.mjs?v=1');
+   const {saveGame}=await import('./src/race-offline.mjs?v=singapore1');
    await saveGame(assets,loadingImages,import.meta.url,percent=>{
     label.textContent=(zh?'打包中 ':'Packing ')+percent+'%';
    });

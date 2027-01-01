@@ -84,13 +84,13 @@ function createCube(gl, bytes, offset) {
   return cube;
 }
 
-function createLightMap(gl, bytes) {
+function createLightMap(gl, bytes, singapore) {
   const target = gl.TEXTURE_2D;
   const texture = gl.createTexture();
   gl.bindTexture(target, texture);
-  const small = gl.getParameter(gl.MAX_TEXTURE_SIZE) < 6144;
-  const width = small ? 2048 : 4096;
-  const height = small ? 3072 : 6144;
+  const small = !singapore && gl.getParameter(gl.MAX_TEXTURE_SIZE) < 6144;
+  const width = singapore || small ? 2048 : 4096;
+  const height = singapore ? 2048 : small ? 3072 : 6144;
   if (small) {
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) bytes[y*width+x] = bytes[y*8192+x*2];
@@ -123,19 +123,20 @@ function makeGrain(gl) {
   return texture;
 }
 
-export async function prepareLighting(gl, programs, trackTextures, circuit) {
-  const bytes = await inflate('lab-track-probes');
+export async function prepareLighting(gl, programs, trackTextures, circuit, singapore=false) {
+  const bytes = await inflate(singapore?'singapore-probes':'lab-track-probes');
   const count = new Uint32Array(bytes,0,1)[0];
-  const start = 4+4*count, stride = 128*128*4*6;
-  if(count<2 || start+stride*count!==bytes.byteLength)throw Error('银石反射数据损坏');
-  const at = Array.from(new Float32Array(bytes,4,count));
-  const cubes = at.map((_,i)=>createCube(gl,bytes,start+i*stride));
-  at.push(circuit.length);
-  let hint,previousX,previousZ;
+  const coordinates = count*(singapore?2:1);
+  const start = 4+4*coordinates, stride = 128*128*4*6;
+  if(count<2 || start+stride*count!==bytes.byteLength)throw Error('赛道反射数据损坏');
+  const at = Array.from(new Float32Array(bytes,4,coordinates));
+  const cubes = Array.from({length:count},(_,i)=>createCube(gl,bytes,start+i*stride));
+  if(!singapore)at.push(circuit.length);
+  let hint,previousX,previousZ,first=0,second=1,blend=0;
   const grain = makeGrain(gl);
   const maps = [];
   for (let i = 0; i < 3; i++) {
-    maps.push(createLightMap(gl,new Uint8Array(await inflate('sun-'+i))));
+    maps.push(createLightMap(gl,new Uint8Array(await inflate((singapore?'singapore-sun-':'sun-')+i)),singapore));
   }
   const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
   const samples = anisotropy ? Math.min(4, gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
@@ -147,13 +148,13 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
     const loc = name => gl.getUniformLocation(program,name);
     gl.useProgram(program);
     gl.uniform1i(loc('uMap'),1);
-    const mapScale=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144?2:1;
-    gl.uniform2f(loc('uMapStep'),mapScale/4096,mapScale/6144);
     gl.uniform1i(loc('uProbe'),2);
     gl.uniform1i(loc('uNextProbe'),7);
     gl.uniform1i(loc('uGrain'),3);
-    return {program, tuning:loc('uFinish'),blend:loc('uProbeMix'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
+    return {program, mapStep:loc('uMapStep'),singapore:loc('uSingaporeMap'), tuning:loc('uFinish'),blend:loc('uProbeMix'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
   });
+  const scale=gl.getParameter(gl.MAX_TEXTURE_SIZE)<6144?2:1;
+  const step=singapore?[1/2048,1/2048]:[scale/4096,scale/6144];
   let filtered;
   return (options, sun, eye, x, z) => {
     if (filtered !== options.lighting) {
@@ -168,25 +169,43 @@ export async function prepareLighting(gl, programs, trackTextures, circuit) {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,maps[options.sun]);
     if(x!==previousX||z!==previousZ){
-      const local=Math.abs(x-previousX)+Math.abs(z-previousZ)<50;
-      hint=circuit.project(x,z,local?hint:undefined).progress;
+      if(singapore){
+        // Street-circuit road samples are spatially distributed, with no race spline.
+        let nearest=Infinity,next=Infinity,third=Infinity;
+        for(let i=0;i<count;i++){
+          const d=(x-at[i*2])**2+(z-at[i*2+1])**2;
+          if(d<nearest){third=next;second=first;next=nearest;first=i;nearest=d;}
+          else if(d<next){third=next;second=i;next=d;}
+          else if(d<third)third=d;
+        }
+        // Fade the runner-up to zero at its boundary with the third probe.
+        const a=(1-nearest/third)/Math.max(.01,nearest);
+        const b=(1-next/third)/Math.max(.01,next);
+        blend=b/(a+b||1);
+      }else{
+        const local=Math.abs(x-previousX)+Math.abs(z-previousZ)<50;
+        hint=circuit.project(x,z,local?hint:undefined).progress;
+        const distance=((hint%circuit.length)+circuit.length)%circuit.length;
+        first=0;
+        while(first<count-1 && distance>=at[first+1])first++;
+        second=(first+1)%count;
+        blend=Math.min(1,Math.max(0,(distance-at[first])/(at[first+1]-at[first])));
+      }
       previousX=x;previousZ=z;
     }
-    const distance=((hint%circuit.length)+circuit.length)%circuit.length;
-    let i=0;
-    while(i<count-1 && distance>=at[i+1])i++;
-    const t=Math.min(1,Math.max(0,(distance-at[i])/(at[i+1]-at[i])));
     gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[i]);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[first]);
     gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[(i+1)%count]);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP,cubes[second]);
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D,grain);
     gl.activeTexture(gl.TEXTURE0);
     for(const u of uniforms){
       gl.useProgram(u.program);
+      gl.uniform2fv(u.mapStep,step);
+      gl.uniform1i(u.singapore,+singapore);
       if(u.tuning)gl.uniform2f(u.tuning,options.paintReflection??1,options.lightContrast??1);
-      if(u.blend)gl.uniform1f(u.blend,t*t*(3-2*t));
+      if(u.blend)gl.uniform1f(u.blend,blend*blend*(3-2*blend));
       gl.uniform3fv(u.sun,sun);
       gl.uniform3fv(u.eye,eye);
       gl.uniform1f(u.tone,options.sun===2?1:0);
@@ -361,7 +380,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
   const hdrLoc=loc('uHDR');
   gl.uniform1i(loc('uShapes'),5);
   gl.uniform1i(loc('uUnderbody'),6);
-  const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep');
+  const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep'),sgLoc=loc('uSingaporeMap');
   const attrs=['aWorld','aMask','aContact'].map(name=>gl.getAttribLocation(composite,name));
   const patch=gl.createBuffer(),vertices=new Float32Array(22*4*3*6*9);
   const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]];
@@ -370,7 +389,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
   const mapWidth=mapSmall?2048:4096;
   const cache=[];
   const points=Array.from({length:20},()=>new Float32Array(9));
-  function draw(vp,field,showField,sun,cloud,eye,ground=true){
+  function draw(vp,field,showField,sun,cloud,eye,ground=true,singapore=false){
     receivers.clear();
     const jobs=[];
     let next=0,dirty=false;
@@ -451,7 +470,8 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     gl.uniform1i(hdrLoc,+renderer.scene.active);
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(sunLoc,sun);
-    gl.uniform2f(stepLoc,1/mapWidth,1/(mapWidth*1.5));
+    gl.uniform1i(sgLoc,+singapore);
+    gl.uniform2f(stepLoc,singapore?1/2048:1/mapWidth,singapore?1/2048:1/(mapWidth*1.5));
     gl.uniform1f(cloudLoc,cloud);
     gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,ao);
     gl.activeTexture(gl.TEXTURE0);
