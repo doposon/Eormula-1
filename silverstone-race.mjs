@@ -1,3 +1,4 @@
+import {createGuide} from './src/silverstone-guide.mjs';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
@@ -4674,6 +4675,44 @@ function minimapGeometry(track){
  })};
  return {triangles:venueContacts[track]?.road?.triangles??[]};
 }
+let silverstoneGuide,guideBuffer;
+const guideControl=document.createElement('label');
+guideControl.className='assist-controls';
+guideControl.innerHTML='<input type="checkbox"> <span lang="en">Silverstone racing line</span><span lang="zh">银石赛车线</span>';
+gpElement('settingsAssistsSlot').append(guideControl);
+const guideToggle=guideControl.firstElementChild;
+guideToggle.checked=true;
+try{guideToggle.checked=localStorage.getItem('silverstone.guide')!=='off';}catch{}
+guideToggle.onchange=()=>{try{localStorage.setItem('silverstone.guide',guideToggle.checked?'on':'off');}catch{}};
+function drawSilverstoneGuide(vp){
+ if(!silverstoneGuide){
+  silverstoneGuide=createGuide(circuit,{lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse});
+  guideBuffer=gl.createBuffer();
+ }
+ const {points,step,limit}=silverstoneGuide,count=points.length;
+ const first=Math.floor(circuit.project(carX,carZ).progress/step);
+ const kmh=Math.abs(carSpeed)*MAX_DASH_SPEED/MAX_WORLD_SPEED;
+ const vertices=[];
+ for(let ahead=0;ahead<48;ahead++){
+  const i=(first+ahead)%count,p=points[i],next=points[(i+1)%count];
+  const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz);
+  // Look ahead by the equivalent lost distance during pedal-pressure buildup.
+  const lead=Math.round(silverstoneGroundSpeed(kmh)*.30/step);
+  const safe=Math.min(limit(i,tyreGripAt(0),WEATHER[weatherKey].grip),limit(i+lead,tyreGripAt(0),WEATHER[weatherKey].grip));
+  const red=kmh>safe;
+  if(!p.arrow)p.arrow=[[1.05,0],[-.85,.62],[-.24,0],[1.05,0],[-.24,0],[-.85,-.62]].map(([along,side])=>{
+   const x=p.x+(along*dx-side*dz)/len,z=p.z+(along*dz+side*dx)/len;
+   return [x,roadAt(x,z)+.035,z];
+  });
+  for(const [x,y,z] of p.arrow)vertices.push(x,y,z,red?1:.08,red?.035:.95,.055);
+ }
+ gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,.86);
+ gl.bindBuffer(gl.ARRAY_BUFFER,guideBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STREAM_DRAW);
+ gl.enableVertexAttribArray(locPos);gl.vertexAttribPointer(locPos,3,gl.FLOAT,false,24,0);
+ gl.enableVertexAttribArray(locCol);gl.vertexAttribPointer(locCol,3,gl.FLOAT,false,24,12);
+ gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+ gl.drawArrays(gl.TRIANGLES,0,vertices.length/6);gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1f(locOpacity,1);
+}
 function draw(now,dt){
  if(!labMode){
   const active=(gameStarted||countdownActive||replayView)&&pausePage!=='settings'&&
@@ -4854,6 +4893,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
+ if(!labMode&&selectedTrack==='silverstone'&&guideToggle.checked&&(gameStarted||countdownActive||replayView))drawSilverstoneGuide(mvp);
  if(liveField && labOptions.lighting)drawLiveShadows(mvp,liveField);
  else if(!liveField || labOptions.shadow)renderRealCarShadows(mvp);
  if(spraying){
