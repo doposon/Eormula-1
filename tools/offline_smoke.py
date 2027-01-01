@@ -26,6 +26,7 @@ def check(browser, url, destination, offline):
         page.goto(address, wait_until='commit')
         page.context.set_offline(True)
     else:
+        page.route('**/favicon.ico', lambda r: r.fulfill(status=204))
         page.goto(url + 'index.html')
     page.locator('#menuArtwork').wait_for(state='attached')
     page.locator('#story').wait_for(state='detached')
