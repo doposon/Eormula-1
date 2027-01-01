@@ -37,7 +37,7 @@ export function createSkidSparks() {
   }
 
   function advance(dt, speed, heavyBrake) {
-    const braking = heavyBrake && speed >= 230;
+    const braking = heavyBrake && speed >= 250;
     // Drop any time accumulated before a release or a speed threshold crossing.
     if (!braking) hold = 0;
     remainder += dt;
@@ -46,7 +46,7 @@ export function createSkidSparks() {
       time += STEP;
       if (braking) {
         hold += STEP;
-        if (hold + TIME_EPSILON >= .4) {
+        if (hold + TIME_EPSILON >= .1) {
           const pulse = (.5 + .5 * Math.sin(time * 22 + .85 * Math.sin(time * 11))) ** 2;
           debt += STEP * (590 + 1750 * pulse);
           while (debt >= 1) {

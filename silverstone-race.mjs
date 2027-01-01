@@ -1,4 +1,5 @@
-import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=2';
+import {singaporeCenterline} from './src/singapore-minimap.mjs';
+import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=3';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
@@ -4662,6 +4663,7 @@ function drawStudio(stage,aspect){
 }
 const updateRaceMinimap=createRaceMinimap(gpElement('raceMinimap'));
 function minimapGeometry(track){
+ if(track==='singapore')return {line:singaporeCenterline};
  if(track==='oval')return {line:Array.from({length:160},(_,i)=>{
   const {x,z}=gpOvalPose(i*TOTAL/160,0);return [x,z];
  })};
