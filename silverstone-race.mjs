@@ -1,3 +1,4 @@
+import {createSkidSparksLayer} from './src/skid-sparks.mjs?v=1';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
@@ -891,6 +892,7 @@ window.addEventListener('error',function(event){
 const canvas=document.getElementById('glcanvas');
 const renderer=createRaceRenderer(canvas,new URLSearchParams(location.search).get('webgl')==='1');
 const {gl,webgl2,shader,uintIndices,derivatives,textureLod}=renderer;
+const skidSparks=labMode?null:createSkidSparksLayer(canvas);
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
 if(!gl){document.getElementById('error').style.display='grid';return;}
 const sceneTarget=createSceneTarget(renderer);
@@ -4145,6 +4147,7 @@ function syncCameraChoice(){document.querySelectorAll('.camera-choice').forEach(
 function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCameraView(CAMERA_SEQUENCE[(idx+1)%CAMERA_SEQUENCE.length]);}
 
 function resetCar(){
+ skidSparks?.reset();
  assistedPedal=0;aidPlan=null;aidPlanAge=Infinity;aidSilverHint=undefined;
  lockedFront=smokingFront=frontSlip=gravelWheels=0;frontSpin.fill(0);
  if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
@@ -4499,6 +4502,7 @@ function update(dt){
  solidWallImpactTimer=Math.max(0,solidWallImpactTimer-dt);
  const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS'||currentSurface==='GRAVEL';
  const displayedKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
+ skidSparks?.advance(dt,displayedKmh,isBraking&&brakeTarget>=.9);
  document.getElementById('speed').textContent=String(Math.round(displayedKmh)).padStart(3,'0');
  document.getElementById('gear').textContent=carSpeed<-.15?'R':Math.abs(carSpeed)<.15?'N':'D';
  const surfaceEl=document.getElementById('surface');
@@ -4826,6 +4830,9 @@ function draw(now,dt){
  if(labMode||selectedTrack!=='silverstone'||preferences.rain)renderWeather(mvp,eye,dt);
  gl.colorMask(true,true,true,true);
  sceneTarget.present(daylight.exposure);
+ if(gameStarted&&gpCanDrive()&&!replayView){
+  skidSparks?.draw(mvp,carX,()=>selectedTrack==='silverstone'?roadAt(carX,carZ):trackGroundY(carX,carZ),carZ,carHeading);
+ }else skidSparks?.reset();
  if(!labMode)requestAnimationFrame(loop);
 }
 function clearDriveKeys(){for(const k in keys)keys[k]=false;}
@@ -5286,6 +5293,7 @@ function loop(t){
    const key=[menu.id,selectedTrack,selectedPlayerTeam,innerWidth,innerHeight,devicePixelRatio,weatherKey,sunPresetIndex,renderResolutionScale,preferences.hdr,...[...lensKeys,...surfaceKeys,'msaa'].map(k=>preferences[k]),studioYaw,studioPitch].join('/');
    const skip=key===setupFrame||menu.id==='modeScreen'||gpElement('confirmTeamSelection').dataset.loading==='1';
    if(!setupFrame){
+    skidSparks?.reset();
     document.body.classList.remove('in-session','drive-active');
     updateGameAudio(0);
    }
