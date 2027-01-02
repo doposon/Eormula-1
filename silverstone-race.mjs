@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints} from './src/route-checkpoints.mjs?v=1';
-import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues1';
+import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
@@ -4834,7 +4834,8 @@ function drawRacingGuide(vp){
  const silverstone=selectedTrack==='silverstone';
  if(!guide){
   const physics={lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse};
-  guide=silverstone?createGuide(circuit,physics):createImportedGuide(importedGuideLines[selectedTrack],physics);
+  const onRoad=(x,z)=>getSurfaceAt(x,z)==='ROAD'&&venueContactAt(selectedTrack,'road',x,z)!==null;
+  guide=silverstone?createGuide(circuit,physics):createImportedGuide(importedGuideLines[selectedTrack],physics,onRoad);
   racingGuides.set(selectedTrack,guide);
   guideBuffer??=gl.createBuffer();
  }
@@ -4855,7 +4856,10 @@ function drawRacingGuide(vp){
  const leadIndex=Math.floor(lead),leadFraction=lead-leadIndex;
  for(let ahead=0;ahead<48;ahead++){
   const i=(first+ahead)%count,p=points[i],next=points[(i+1)%count];
-  const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz);
+  const before=points[(i+count-2)%count],after=points[(i+2)%count];
+  const dx=silverstone?next.x-p.x:after.x-before.x;
+  const dz=silverstone?next.z-p.z:after.z-before.z;
+  const len=Math.hypot(dx,dz);
   // Look ahead by the equivalent lost distance during pedal-pressure buildup.
   const current=limit(i,grip,weather),aheadLimit=limit(i+leadIndex,grip,weather);
   const safe=Math.min(current,aheadLimit+(limit(i+leadIndex+1,grip,weather)-aheadLimit)*leadFraction);

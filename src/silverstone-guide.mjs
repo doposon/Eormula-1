@@ -1,7 +1,7 @@
 // All distances are game-world metres. Speeds at the API boundary are dashboard km/h.
 import {silverstoneGroundSpeed as ground, engineAcceleration} from './silverstone-gp.mjs?v=race-intervals';
 
-export function createGuide(circuit,physics,line){
+export function createGuide(circuit,physics,line,onRoad){
  const count=Math.round(circuit.length/5),step=circuit.length/count;
  const wrap=i=>((i%count)+count)%count;
  const speeds=Array.from({length:341},(_,v)=>ground(v));
@@ -65,8 +65,15 @@ export function createGuide(circuit,physics,line){
  }
  let best,points;
  if(line){
-  points=sampleClosedLine(line,count);
-  best=profile(points,1,1);
+  const original=sampleClosedLine(line,count);
+  points=original;
+  best=profile(original,1,1);
+  if(onRoad){
+   for(const candidate of importedCandidates(original,onRoad)){
+    const trial=profile(candidate,1,1);
+    if(trial.seconds<best.seconds){points=candidate;best=trial;}
+   }
+  }
  }else{
   // Compare whole-lap travel times. Moving the apex changes the speed carried onto the next straight.
   for(const shift of [0,6,12,-6])for(const gain of [1,1.25,.8]){
@@ -106,10 +113,75 @@ function sampleClosedLine(line,count){
  });
 }
 
-export function createImportedGuide(line,physics){
+export function createImportedGuide(line,physics,onRoad){
  const length=line.reduce((sum,[x,z],i)=>{
   const [nx,nz]=line[(i+1)%line.length];
   return sum+Math.hypot(nx-x,nz-z);
  },0);
- return createGuide({length},physics,line);
+ return createGuide({length},physics,line,onRoad);
+}
+
+function* importedCandidates(original,onRoad){
+ const n=original.length,wrap=i=>(i+n)%n;
+ const mix=(a,b,t)=>({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});
+ function smooth(points,radius){
+  return points.map((_,i)=>{
+   let x=0,z=0;
+   for(let j=-radius;j<=radius;j++){
+    const p=points[wrap(i+j)],w=radius+1-Math.abs(j);
+    x+=p.x*w;z+=p.z*w;
+   }
+   const weight=(radius+1)**2;
+   return {x:x/weight,z:z/weight};
+  });
+ }
+ const tangents=points=>points.map((_,i)=>{
+  const a=points[wrap(i-3)],b=points[wrap(i+3)],dx=b.x-a.x,dz=b.z-a.z;
+  const length=Math.hypot(dx,dz)||1;
+  return {x:dx/length,z:dz/length};
+ });
+ const dirs=tangents(smooth(original,4));
+ const fits=(p,i)=>{
+  const d=dirs[i],margin=1.25;
+  return onRoad(p.x,p.z)&&onRoad(p.x-d.z*margin,p.z+d.x*margin)&&onRoad(p.x+d.z*margin,p.z-d.x*margin);
+ };
+ function constrained(base,target){
+  const allowance=base.map((p,i)=>{
+   // Stop at the first edge, even if there is another patch of asphalt beyond it.
+   for(let part=1;part<=6;part++){
+    if(!fits(mix(p,target[i],part/6),i))return (part-1)/6;
+   }
+   return 1;
+  });
+  return base.map((p,i)=>{
+   let amount=1;
+   // Ease into the allowed offset around a narrow apex instead of stepping sideways.
+   for(let j=-8;j<=8;j++)amount=Math.min(amount,allowance[wrap(i+j)]+Math.abs(j)/8);
+   return mix(p,target[i],amount);
+  });
+ }
+ const valid=points=>points.every((p,i)=>{
+  const next=points[wrap(i+1)];
+  return onRoad(p.x,p.z)&&onRoad((p.x+next.x)/2,(p.z+next.z)/2);
+ });
+ for(const radius of [6,10]){
+  const centre=constrained(original,smooth(original,radius));
+  if(valid(centre))yield centre;
+  const directions=tangents(centre);
+  const turn=directions.map((_,i)=>{
+   const a=directions[wrap(i-4)],b=directions[wrap(i+4)];
+   return Math.atan2(a.x*b.z-a.z*b.x,a.x*b.x+a.z*b.z);
+  });
+  for(const gain of [8,15]){
+   // Use road width for entries and exits and let the time model pick the line.
+   const offset=smooth(centre.map((p,i)=>{
+    const d=directions[i];
+    const lead=(turn[wrap(i-12)]+turn[wrap(i+12)])*.65;
+    const lane=3*Math.tanh((turn[i]-lead)*gain/3);
+    return {x:p.x-d.z*lane,z:p.z+d.x*lane};
+   }),3);
+   const candidate=constrained(centre,offset);
+   if(valid(candidate))yield candidate;
+  }
+ }
 }
