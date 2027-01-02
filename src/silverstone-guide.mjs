@@ -1,7 +1,7 @@
 // All distances are game-world metres. Speeds at the API boundary are dashboard km/h.
 import {silverstoneGroundSpeed as ground, engineAcceleration} from './silverstone-gp.mjs?v=race-intervals';
 
-export function createGuide(circuit,physics){
+export function createGuide(circuit,physics,line){
  const count=Math.round(circuit.length/5),step=circuit.length/count;
  const wrap=i=>((i%count)+count)%count;
  const speeds=Array.from({length:341},(_,v)=>ground(v));
@@ -37,7 +37,7 @@ export function createGuide(circuit,physics){
    // Abbey and Farm are flat-out on good dry tyres in this game.
    // Village still sets its own braking distance through the backwards pass.
    const progress=i*step;
-   const flatOutSection=progress>=185&&progress<=530;
+   const flatOutSection=!line&&progress>=185&&progress<=530;
    const calibrated=340*Math.sqrt(Math.min(1,grip/.98));
    limits.push(flatOutSection?Math.max(low,Math.floor(calibrated)):low);
    const next=points[wrap(i+1)];
@@ -64,14 +64,19 @@ export function createGuide(circuit,physics){
   return {cap,seconds};
  }
  let best,points;
- // Compare whole-lap travel times. Moving the apex changes the speed carried onto the next straight.
- for(const shift of [0,6,12,-6])for(const gain of [1,1.25,.8]){
-  const path=Array.from({length:count},(_,i)=>{
-   const s=i*step,lane=Math.max(-4.25,Math.min(4.25,gain*circuit.line.at(s-shift)));
-   return circuit.poseAt(s,lane);
-  });
-  const trial=profile(path,1,1);
-  if(!best||trial.seconds<best.seconds){best=trial;points=path;}
+ if(line){
+  points=sampleClosedLine(line,count);
+  best=profile(points,1,1);
+ }else{
+  // Compare whole-lap travel times. Moving the apex changes the speed carried onto the next straight.
+  for(const shift of [0,6,12,-6])for(const gain of [1,1.25,.8]){
+   const path=Array.from({length:count},(_,i)=>{
+    const s=i*step,lane=Math.max(-4.25,Math.min(4.25,gain*circuit.line.at(s-shift)));
+    return circuit.poseAt(s,lane);
+   });
+   const trial=profile(path,1,1);
+   if(!best||trial.seconds<best.seconds){best=trial;points=path;}
+  }
  }
  let lastGrip=1,lastWeather=1,cap=best.cap;
  return {points,step,limit(i,grip,weather){
@@ -81,4 +86,30 @@ export function createGuide(circuit,physics){
   }
   return cap[wrap(i)];
  }};
+}
+
+// Leave the authored path in world coordinates and sample it uniformly for
+// the same curvature and braking calculations used on Silverstone.
+function sampleClosedLine(line,count){
+ const distances=[0];
+ for(let i=0;i<line.length;i++){
+  const [x,z]=line[i],[nx,nz]=line[(i+1)%line.length];
+  distances.push(distances[i]+Math.hypot(nx-x,nz-z));
+ }
+ let index=0;
+ return Array.from({length:count},(_,i)=>{
+  const distance=i*distances.at(-1)/count;
+  while(distances[index+1]<=distance)index++;
+  const t=(distance-distances[index])/(distances[index+1]-distances[index]);
+  const [x,z]=line[index],[nx,nz]=line[(index+1)%line.length];
+  return {x:x+(nx-x)*t,z:z+(nz-z)*t};
+ });
+}
+
+export function createImportedGuide(line,physics){
+ const length=line.reduce((sum,[x,z],i)=>{
+  const [nx,nz]=line[(i+1)%line.length];
+  return sum+Math.hypot(nx-x,nz-z);
+ },0);
+ return createGuide({length},physics,line);
 }

@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints} from './src/route-checkpoints.mjs?v=1';
-import {createGuide} from './src/silverstone-guide.mjs?v=2';
+import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues1';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
@@ -4804,12 +4804,13 @@ function minimapGeometry(track){
  })};
  return {triangles:venueContacts[track]?.road?.triangles??[]};
 }
-let silverstoneGuide,guideBuffer;
+const racingGuides=new Map();
+let guideBuffer;
 const guideControl=document.createElement('div');
 guideControl.className='assist-controls';
 guideControl.dataset.noI18n='';
 guideControl.innerHTML=`
- <label><input type="checkbox"> <span lang="en">Silverstone racing line</span><span lang="zh">银石赛车线</span></label>
+ <label><input type="checkbox"> <span lang="en">Racing line</span><span lang="zh">赛车线</span></label>
  <div class="assist-sliders"><label><span lang="en">Line opacity</span><span lang="zh">赛车线不透明度</span>
  <input type="range" min="0" max="100" step="1" value="50" aria-label="Racing line opacity"><output></output></label></div>`;
 gpElement('settingsAssistsSlot').append(guideControl);
@@ -4827,13 +4828,26 @@ guideOpacity.oninput=()=>{
  updateGuideOpacity();
  try{localStorage.setItem('silverstone.guideOpacity',guideOpacity.value);}catch{}
 };
-function drawSilverstoneGuide(vp){
- if(!silverstoneGuide){
-  silverstoneGuide=createGuide(circuit,{lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse});
-  guideBuffer=gl.createBuffer();
+const importedGuideLines={singapore:[...singaporeCenterline].reverse()};
+function drawRacingGuide(vp){
+ let guide=racingGuides.get(selectedTrack);
+ const silverstone=selectedTrack==='silverstone';
+ if(!guide){
+  const physics={lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse};
+  guide=silverstone?createGuide(circuit,physics):createImportedGuide(importedGuideLines[selectedTrack],physics);
+  racingGuides.set(selectedTrack,guide);
+  guideBuffer??=gl.createBuffer();
  }
- const {points,step,limit}=silverstoneGuide,count=points.length;
- const first=Math.floor(circuit.project(carX,carZ).progress/step);
+ const {points,step,limit}=guide,count=points.length;
+ let first;
+ if(silverstone)first=Math.floor(circuit.project(carX,carZ).progress/step);
+ else{
+  let nearest=Infinity;
+  for(let i=0;i<count;i++){
+   const {x,z}=points[i],d=(carX-x)**2+(carZ-z)**2;
+   if(d<nearest){nearest=d;first=i;}
+  }
+ }
  const kmh=Math.abs(carSpeed)*MAX_DASH_SPEED/MAX_WORLD_SPEED;
  const vertices=[];
  const grip=tyreGripAt(0),weather=WEATHER[weatherKey].grip;
@@ -4848,8 +4862,10 @@ function drawSilverstoneGuide(vp){
   const red=kmh>safe;
   if(!p.arrow)p.arrow=[[1.05,0],[-.85,.62],[-.24,0],[1.05,0],[-.24,0],[-.85,-.62]].map(([along,side])=>{
    const x=p.x+(along*dx-side*dz)/len,z=p.z+(along*dz+side*dx)/len;
-   return [x,roadAt(x,z)+.035,z];
+   const y=silverstone?roadAt(x,z):venueContactAt(selectedTrack,'road',x,z);
+   return y===null?null:[x,y+.045,z];
   });
+  if(p.arrow.includes(null))continue;
   for(const [x,y,z] of p.arrow)vertices.push(x,y,z,red?1:.08,red?.035:.95,.055);
  }
  gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,Number(guideOpacity.value)/100);
@@ -5044,7 +5060,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
- if(!labMode&&selectedTrack==='silverstone'&&guideToggle.checked&&Number(guideOpacity.value)>0&&(gameStarted||countdownActive||replayView))drawSilverstoneGuide(mvp);
+ if(!labMode&&(selectedTrack==='silverstone'||Object.hasOwn(importedGuideLines,selectedTrack))&&guideToggle.checked&&Number(guideOpacity.value)>0&&(gameStarted||countdownActive||replayView))drawRacingGuide(mvp);
  if(liveField && labOptions.lighting)drawLiveShadows(mvp,liveField);
  else if(!liveField || labOptions.shadow)renderRealCarShadows(mvp);
  if(spraying){
