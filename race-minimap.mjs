@@ -15,18 +15,24 @@ export function createRaceMinimap(canvas){
  canvas.width=outline.width;canvas.height=outline.height;
  map.scale(pixelRatio,pixelRatio);ctx.scale(pixelRatio,pixelRatio);
 
- function build(key,{line,triangles}){
+ function build(key,{line,triangles,rotation=0}){
+  const c=Math.cos(rotation),s=Math.sin(rotation);
+  const rotate=(x,z)=>[c*x-s*z,s*x+c*z];
   let xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity;
   function include([x,z]){
-   xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);
-   zmin=Math.min(zmin,z);zmax=Math.max(zmax,z);
+   const [u,v]=rotate(x,z);
+   xmin=Math.min(xmin,u);xmax=Math.max(xmax,u);
+   zmin=Math.min(zmin,v);zmax=Math.max(zmax,v);
   }
   if(line)line.forEach(include);
   else for(const {a,b,c} of triangles){include(a);include(b);include(c);}
   if(!Number.isFinite(xmin))return;
   const scale=Math.min((width-2*padding)/Math.max(1,xmax-xmin),(height-2*padding)/Math.max(1,zmax-zmin));
   const cx=(xmin+xmax)/2,cz=(zmin+zmax)/2;
-  project=(x,z)=>[width/2+(x-cx)*scale,height/2+(z-cz)*scale];
+  project=(x,z)=>{
+   const [u,v]=rotate(x,z);
+   return [width/2+(u-cx)*scale,height/2+(v-cz)*scale];
+  };
   track=key;
   map.clearRect(0,0,width,height);
   const path=new Path2D();

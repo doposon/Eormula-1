@@ -1,3 +1,4 @@
+import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints} from './src/route-checkpoints.mjs?v=1';
 import {createGuide} from './src/silverstone-guide.mjs?v=2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
@@ -6,7 +7,7 @@ import {createSceneTarget} from './src/hdr.mjs?v=perf1';
 import {hdrGLSL,bindDaylight} from './src/daylight.mjs?v=sunny2';
 import {carPart,partInterface,partVertex,partFragment} from './src/car-materials.mjs?v=p4a';
 import {createRaceRenderer} from './src/webgl.mjs?v=p1';
-import {createRaceMinimap} from './race-minimap.mjs?v=2';
+import {createRaceMinimap} from './race-minimap.mjs?v=3';
 import {driverFit,rb22SteeringCenter,steeringAngle} from './race-car-fit.mjs?v=1';
 import {setupAssists} from './driving-assists.mjs?v=3';
 import {loadDriver} from './rb22-driver.mjs?v=6';
@@ -3121,7 +3122,8 @@ async function loadImportedCircuit(key){
    const normal=a.NORMAL===undefined?null:silverstoneAccessor(doc,bin,a.NORMAL,false);
    const inds=prim.indices===undefined?null:silverstoneAccessor(doc,bin,prim.indices,true);
    if(key==='spa'&&spaTarmac.has(prim.material))addVenueContact(key,'road',p.array,inds?.array,1,true);
-   if(key==='spa'&&/grass|sand/i.test(sourceMaterial.name||''))addVenueContact(key,'grass',p.array,inds?.array,1,true);
+   if(key==='spa'&&/grass/i.test(sourceMaterial.name||''))addVenueContact(key,'grass',p.array,inds?.array,1,true);
+   if(key==='spa'&&/^sand/i.test(sourceMaterial.name||''))addVenueContact(key,'gravel',p.array,inds?.array,1,true);
    if(key==='spa'&&spaKerbs.has(prim.material))addVenueContact(key,'kerb',p.array,inds?.array,1,true);
    if(key==='singapore'&&[29,182,183,184].includes(prim.material))addVenueContact(key,'road',p.array,inds?.array,2.1,true);
    if(key==='singapore'&&[185,186].includes(prim.material))addVenueContact(key,'kerb',p.array,inds?.array,2.1,true);
@@ -3875,9 +3877,10 @@ function rideTargetY(x,z){
 }
 const playerSpaRideFilter=makeSpaRideFilter(),npcSpaRideFilter=makeSpaRideFilter();
 const playerRoadFeedback={heave:0,pitch:0,roll:0};
+let brakeDive=0;
 const singaporeRoadAngles={pitch:0,roll:0};
 const playerVisualSuspension={heave:0,pitch:0,roll:0,wheels:playerKerbSusp.wheels,active:false};
-function resetRoadFeedback(){singaporeRoadAngles.pitch=singaporeRoadAngles.roll=0;playerRoadFeedback.heave=playerRoadFeedback.pitch=playerRoadFeedback.roll=0;resetSpaRideFilter(playerSpaRideFilter);resetSpaRideFilter(npcSpaRideFilter);}
+function resetRoadFeedback(){brakeDive=0;singaporeRoadAngles.pitch=singaporeRoadAngles.roll=0;playerRoadFeedback.heave=playerRoadFeedback.pitch=playerRoadFeedback.roll=0;resetSpaRideFilter(playerSpaRideFilter);resetSpaRideFilter(npcSpaRideFilter);}
 function updateRoadFeedback(dt){
  const kmh=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
  const pace=Math.max(0,Math.min(1,(kmh-22)/145));
@@ -3891,7 +3894,10 @@ function updateRoadFeedback(dt){
  playerRoadFeedback.pitch+=(targetP-playerRoadFeedback.pitch)*alpha;
  playerRoadFeedback.roll+=(targetR-playerRoadFeedback.roll)*alpha;
  playerVisualSuspension.heave=playerKerbSusp.heave+playerRoadFeedback.heave;
- playerVisualSuspension.pitch=playerKerbSusp.pitch+playerRoadFeedback.pitch;
+ // A small visual pitch response, blended independently of the road slope.
+ const diveTarget=carSpeed>0?-.015*pedalResponse(brakePressure)*Math.min(1,kmh/60):0;
+ brakeDive+=(diveTarget-brakeDive)*(1-Math.exp(-dt*(diveTarget<brakeDive?18:8)));
+ playerVisualSuspension.pitch=playerKerbSusp.pitch+playerRoadFeedback.pitch+brakeDive;
  playerVisualSuspension.roll=playerKerbSusp.roll+playerRoadFeedback.roll;
  if(selectedTrack==='singapore'){
   const road=singaporeGroundPose(carX,carZ,carHeading);
@@ -4066,7 +4072,7 @@ let wheelSpin=0,frontWheelSteer=0,steeringInput=0,actualTurnRadius=Infinity;
 let brakePressure=0,assistedPedal=0;
 let aidPlanAge=Infinity,aidPlan=null,aidSilverHint;
 let brakeHoldTime=0;
-let brakeStartSpeedKmh=0; // speed at the start of the current braking application
+let brakeStartSpeedKmh=0; // entry speed for the current uninterrupted hard-brake application
 let tireLocked=false;
 let lockedFront=0,smokingFront=0,frontSlip=0,gravelWheels=0;
 function hasFrontLockEffects(){return selectedTrack==='silverstone'||selectedTrack==='spa';}
@@ -4339,6 +4345,7 @@ function getSurfaceAt(x,z){
   if(selectedTrack==='spa'){
    if(venueContactAt('spa','road',x,z)!==null)return 'ROAD';
    if(venueContactAt('spa','kerb',x,z)!==null)return 'KERB';
+   if(venueContactAt('spa','gravel',x,z)!==null)return 'GRAVEL';
    if(venueContacts.spa?.road){
     for(const [dx,dz] of [[.7,0],[-.7,0],[0,.7],[0,-.7],[.495,.495],[-.495,.495],[.495,-.495],[-.495,-.495]]){
      if(venueContactAt('spa','road',x+dx,z+dz)!==null)return 'ROAD';
@@ -4380,12 +4387,14 @@ function wheelSurfaces(){
  const c=Math.cos(carHeading),s=Math.sin(carHeading);
  return wheelOffsets.map(([x,z])=>getSurfaceAt(carX+c*x-s*z,carZ+s*x+c*z));
 }
-function wearTyres(dt,distance,braking,locked,surfaces){
+function wearTyres(dt,distance,braking,locked,surfaces,sliding=false){
  if(!tyreWearEnabled||distance<.0001||dt<=0)return;
  const moving=Math.min(1,distance/dt/3);
  tyreHealth.forEach((health,i)=>{
-  const grass=surfaces[i]==='GRASS';
-  const wear=TYRE_COMPOUNDS[tyreCompound].wear*(distance*(grass?.008:.0001)+dt*moving*(braking*(i<2?.03:.012)+(locked&&i<2?4:0)));
+  const gravel=surfaces[i]==='GRAVEL',grass=surfaces[i]==='GRASS';
+  const surfaceRate=gravel?.025:grass?.008:.0001;
+  const slipRate=Math.max(locked&&i<2?4:0,gravel&&sliding?5:0);
+  const wear=TYRE_COMPOUNDS[tyreCompound].wear*(distance*surfaceRate+dt*moving*(braking*(i<2?.03:.012)+slipRate));
   tyreHealth[i]=Math.max(0,tyreHealth[i]-wear);
  });
 }
@@ -4557,20 +4566,20 @@ function update(dt){
  const reverse=brakeOrReverse&&(!gravelSliding||carSpeed>0);
  const brakeTarget=reverse?1:assistedPedal;
  const isBraking=brakeTarget>0 && carSpeed>0.001;
- if(!isBraking){
+ const hardBrake=isBraking&&brakeTarget>=.9;
+ if(!hardBrake){
    if(tireLocked){tireLocked=false;tireRecovery=1.5;}
    else tireRecovery=Math.max(0,tireRecovery-dt);
    brakeHoldTime=0;
    brakeStartSpeedKmh=0;
+ }else{
+   if(brakeHoldTime===0)brakeStartSpeedKmh=currentKmh;
+   brakeHoldTime+=dt;
  }
  if(isBraking){
-   if(brakeHoldTime<=0.0001)brakeStartSpeedKmh=currentKmh;
-   brakeHoldTime+=dt;
    brakePressure=moveToward(brakePressure,brakeTarget,dt*1.35); // reach full pressure in ~0.74 s
    const pressure=pedalResponse(brakePressure); // smooth ramp-in
-   const lockSpeedBlend=clamp((brakeStartSpeedKmh-210)/30,0,1);
-   const lockHoldRequired=1.42-0.62*lockSpeedBlend;
-   if(!tireLocked && brakeStartSpeedKmh>=210 && currentKmh>=90 && brakePressure>0.88 && brakeHoldTime>lockHoldRequired){
+   if(!tireLocked&&brakeStartSpeedKmh>=310&&currentKmh>=90&&brakePressure>.88&&brakeHoldTime+1e-8>=1.8){
      tireLocked=true;
      tireRecovery=1.5;
    }
@@ -4650,7 +4659,7 @@ function update(dt){
  const collision=resolveCarWalls(selectedTrack,{x:previousCarX,z:previousCarZ,h:previousCarHeading},{x:carX,z:carZ,h:carHeading});
  carX=collision.x;carZ=collision.z;carHeading=collision.h;
  if(collision.hit){resetGravelSlide();carSpeed=0;solidWallImpactTimer=.42;travelHeading=carHeading;}
- wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,surfaces);
+ wearTyres(dt,Math.hypot(carX-previousCarX,carZ-previousCarZ),isBraking?brakePressure:0,tireLocked,surfaces,gravelSliding);
  solidWallImpactTimer=Math.max(0,solidWallImpactTimer-dt);
  const currentSurface=getSurfaceAt(carX,carZ);offroad=currentSurface==='GRASS'||currentSurface==='GRAVEL';
  const displayedKmh=carSpeed<0?Math.abs(carSpeed)*3.6:(Math.abs(carSpeed)/MAX_WORLD_SPEED)*MAX_DASH_SPEED;
@@ -4774,6 +4783,7 @@ function drawStudio(stage,aspect){
 }
 const updateRaceMinimap=createRaceMinimap(gpElement('raceMinimap'));
 function minimapGeometry(track){
+ if(track==='spa')return {line:spaCenterline,rotation:-110*rad};
  if(track==='singapore')return {line:singaporeCenterline};
  if(track==='oval')return {line:Array.from({length:160},(_,i)=>{
   const {x,z}=gpOvalPose(i*TOTAL/160,0);return [x,z];
