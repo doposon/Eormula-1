@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints,routeCheckpointPositions} from './src/route-checkpoints.mjs?v=2';
-import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=1';
+import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=2';
 import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
@@ -42,6 +42,7 @@ try {
   });
   story.update(0,queue.length);
   const total = queue.length;
+  tutorial?.loading('正在下载赛车和赛道资源… 0 / '+total,0,total);
   if(labRequested)window.labProgress='正在读取资源 0 / '+total;
   await Promise.all(Array.from({length:labRequested?1:4}, async () => {
     while(queue.length) {
@@ -60,10 +61,13 @@ try {
       });
       assets[path]=resource;
       complete++;
+      tutorial?.loading('正在下载赛车和赛道资源… '+complete+' / '+total,complete,total);
       story.update(complete,paths.length,complete+' / '+paths.length);
       if(labRequested)window.labProgress='正在读取资源 '+complete+' / '+total;
     }
   }));
+  tutorial?.loading('下载完成，正在解压赛道和奔驰模型…');
+  if(tutorial)await new Promise(resolve=>setTimeout(resolve,0));
 
 (()=>{
 'use strict';
@@ -4277,7 +4281,7 @@ window.addEventListener('keydown',e=>{
   }else if(k==='v'&&tutorial.driving&&!e.repeat){
    cycleCameraView();
   }else if(k==='r'&&tutorial.driving&&!e.repeat){
-   resetTutorialCar(tutorial.resetPoint());
+   resetTutorialCar(tutorial.resetPoint());tutorial.resetNotice('车辆已重置。');
   }else if(controlsKeys.has(k)&&k!==' '&&k!=='r'){
    e.preventDefault();
    if(tutorial.driving)keys[k]=true;
@@ -6007,6 +6011,7 @@ if(tutorial){
   selectedTrack='silverstone';selectedPlayerTeam='mercedes';
   await Promise.all([silverstoneReady,coreModelLoadPromise]);
   if(!silverstoneTrackBuffers||!mercedesCarAsset)throw Error('Tutorial car or track failed to load');
+  tutorial.loading('模型已就绪，正在准备光影和辅助线…');
   await prepareLiveGraphics(null,false);
   trackBuffers=silverstoneTrackBuffers;
   setWeather('sunny');

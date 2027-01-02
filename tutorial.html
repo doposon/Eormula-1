@@ -7,9 +7,18 @@
 <style>
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0a151b}
 iframe{display:block;width:100%;height:100%;border:0}
+#tutorialBoot{position:fixed;inset:auto 0 0;margin:0;padding:24px;background:#091924;color:#f4fbfc;font:18px system-ui,sans-serif;pointer-events:none}
 </style>
 </head>
 <body>
-<iframe src="./index.html?tutorial=1&amp;v=tutorial1" title="银石新手教程" allow="autoplay"></iframe>
+<p id="tutorialBoot" role="status">正在启动教程…</p>
+<script>
+window.addEventListener('message',event=>{
+ if(event.origin===location.origin&&event.source===document.querySelector('iframe')?.contentWindow&&event.data==='tutorial-loading-visible'){
+  document.getElementById('tutorialBoot').hidden=true;
+ }
+});
+</script>
+<iframe src="./index.html?tutorial=1&amp;v=tutorial2" title="银石新手教程" allow="autoplay"></iframe>
 </body>
 </html>

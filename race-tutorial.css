@@ -13,3 +13,5 @@ body.tutorial-mode #tyreHud{top:76px;left:clamp(10px,2vw,28px)}
 .tutorial-actions{display:flex;justify-content:flex-end}
 .tutorial-finish{position:absolute;inset:0;pointer-events:auto;background:linear-gradient(110deg,#071019ed,#07101949 70%);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,5vw,68px)}
 .tutorial-finish .tutorial-actions{justify-content:flex-end}
+.tutorial-reset{position:absolute;top:calc(16% + 4.2rem);left:50%;transform:translateX(-50%);max-width:70vw;padding:.5em .8em;background:#0b1b25eb;border:1px solid #7594a2;font-size:clamp(13px,1.8vw,18px);text-align:center}
+.tutorial-progress{display:block;width:min(100%,36rem);height:.85rem;accent-color:#75f4de}
