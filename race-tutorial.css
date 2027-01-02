@@ -1,4 +1,4 @@
-body.tutorial-mode :is(.topbar,#modeScreen,#helpToggle,#gameInfo,#telemetry,#speedFx,#raceMinimap,#gpNotice,#touchControls,#touchExit,#touchCamera){display:none!important}
+body.tutorial-mode :is(.topbar,#modeScreen,#helpToggle,#gameInfo,#telemetry,#speedFx,#raceMinimap,#touchControls,#touchExit,#touchCamera){display:none!important}
 body.tutorial-mode #tyreHud{top:76px;left:clamp(10px,2vw,28px)}
 #drivingTutorial{position:fixed;inset:0;z-index:8000;pointer-events:none;color:#f4fbfc;font-family:system-ui,sans-serif}
 #drivingTutorial [hidden]{display:none!important}
@@ -7,7 +7,7 @@ body.tutorial-mode #tyreHud{top:76px;left:clamp(10px,2vw,28px)}
 #drivingTutorial button{pointer-events:auto;cursor:pointer;border:1px solid #7d9baa;border-radius:6px;background:#0e202aea;color:inherit;font:inherit;font-weight:700;padding:.65em 1.05em}
 #drivingTutorial button:focus-visible{outline:3px solid #75f4de;outline-offset:3px}
 .tutorial-cue{position:absolute;top:16%;left:50%;transform:translateX(-50%);max-width:60vw;padding:.5em .9em;background:#0b1b25eb;border-bottom:3px solid #75f4de;font-size:clamp(14px,2.3vw,27px);font-weight:700;text-align:center}
-.tutorial-dialogue{position:absolute;inset:auto 0 0;pointer-events:auto;background:#091924f5;border-top:1px solid #466371;padding:clamp(14px,3vw,32px);padding-bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(15px,2.3vw,24px)}
+.tutorial-dialogue{position:absolute;inset:auto 0 0;pointer-events:auto;background:#091924aa;border-top:1px solid #466371;padding:clamp(14px,3vw,32px);padding-bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(15px,2.3vw,24px)}
 .tutorial-dialogue p{margin:0 0 .65em;max-width:68ch;line-height:1.55}
 .tutorial-dialogue ul{margin:.35em 0 .6em;padding-left:1.25em;font-size:.78em;line-height:1.55}
 .tutorial-actions{display:flex;justify-content:flex-end}
@@ -16,7 +16,7 @@ body.tutorial-mode #tyreHud{top:76px;left:clamp(10px,2vw,28px)}
 .tutorial-reset{position:absolute;top:calc(16% + 4.2rem);left:50%;transform:translateX(-50%);max-width:70vw;padding:.5em .8em;background:#0b1b25eb;border:1px solid #7594a2;font-size:clamp(13px,1.8vw,18px);text-align:center}
 .tutorial-progress{display:block;width:min(100%,36rem);height:.85rem;accent-color:#75f4de}
 .tutorial-top-actions{display:flex;align-items:center;gap:8px}
-body.tutorial-mode #drivingHud{left:50%;transform:translateX(-50%);bottom:calc(12px + var(--tutorial-dialogue-height,0px))}
+body.tutorial-mode #drivingHud{left:50%;transform:translateX(-50%)}
 body.tutorial-mode:has(#settingsPanel:not([hidden])) #drivingTutorial{visibility:hidden}
 body.tutorial-mode #story{display:none}
 body.tutorial-return #story{display:grid;place-content:center}
@@ -24,3 +24,8 @@ body.tutorial-return #modeScreen .menu-art{background:linear-gradient(0deg,#0310
 body.tutorial-return #modeScreen :is(#menuArtwork,#menuEnglish,#menuChinese){visibility:hidden}
 .returned-lobby-title{position:absolute;top:9%;right:5%;margin:0;color:#f4fbfc;font-size:clamp(24px,6vw,96px)}
 body.tutorial-return #modeScreen .menu-hit:not([data-lang]){color:#f4fbfc;background:#061722ed;border:1px solid #68f0f0;border-radius:.5rem;font-size:clamp(12px,2.3vw,34px);font-weight:700}
+body.tutorial-mode #gpNotice{top:calc(16% + 7rem)}
+.tutorial-dialogue .tutorial-actions{min-height:80px;align-items:flex-end}
+@media(max-width:560px){.tutorial-dialogue .tutorial-actions{align-items:flex-start;padding-bottom:64px;min-height:0}}
+body.tutorial-mode #drivingHud{z-index:8001;pointer-events:none}
+body.tutorial-mode:has(#settingsPanel:not([hidden])) #drivingHud{visibility:hidden}

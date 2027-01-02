@@ -623,7 +623,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed,sceneTarg
           const directionOffset=.54*curl*wake;
           const x=px-s*drift+age*.42-c*behind;
           const z=pz+c*drift-s*behind;
-          const ground=roadAt(px,pz);
+          const ground=(frame.gravelAt??roadAt)(px,pz);
           const seed=rand+2;
           puff(x,ground+.11+rise,z,Math.cos(direction+directionOffset),
             Math.sin(direction+directionOffset),length,width,height,opacity,seed,
@@ -641,7 +641,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed,sceneTarg
   function prepare(input){
     frame=input;cursor=0;hasSmoke=false;bulbs=0;wake=0;
     const {field,options,mode,labTime,replay,dt,playerSpeed,ghostSpeed}=frame;
-    if(!field){reset();return false;}
+    if(input.wetRun&&!field){reset();return false;}
     now=labTime??(replay?replay.time/1000:now+dt);
     if(replay)trails.clear();
     if(input.tyreFrame||replay)emitTyres();

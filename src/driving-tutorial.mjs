@@ -64,7 +64,6 @@ export function createDrivingTutorial(language,exit){
  const controls=dialogue.querySelector('ul'),cue=ui.querySelector('.tutorial-cue');
  const next=ui.querySelector('[data-next]'),skip=ui.querySelector('[data-skip]'),finish=ui.querySelector('.tutorial-finish');
  const settingsButton=ui.querySelector('[data-settings]');
- new ResizeObserver(()=>document.body.style.setProperty('--tutorial-dialogue-height',dialogue.offsetHeight+'px')).observe(dialogue);
  const resetNotice=ui.querySelector('.tutorial-reset'),loadingBar=dialogue.querySelector('progress');
  let stage='loading',page=-1,hold=0,turned=false,turnPrompted=false,offTrack=0,helpPaused=false,settingsOpen=false;
  let recovery=lesson.start,dialogueTimer,cueTimer,resetTimer,finishTimer;

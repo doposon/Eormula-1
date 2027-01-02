@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints,routeCheckpointPositions} from './src/route-checkpoints.mjs?v=2';
-import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=3';
+import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=4';
 import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
@@ -373,6 +373,11 @@ const i18n = (() => {
     'TYRE LOCK': '轮胎抱死',
     'GRIP RECOVERY': '抓地力恢复',
     'LOCK-UP': '抱死',
+    'WRONG WAY': '逆向行驶',
+    'WRONG WAY – LAP INVALID': '逆向行驶 · 本圈无效',
+    'WRONG WAY – +5s PENALTY': '逆向行驶 · 加罚 5 秒',
+    'LAP INVALID · WRONG WAY': '本圈无效 · 逆向行驶',
+    'LAST LAP INVALID · WRONG WAY': '上一圈无效 · 逆向行驶',
     'Driving instruments': '驾驶仪表',
     'TYRES ·': '轮胎 ·',
     'CONDITION': '状态',
@@ -1232,7 +1237,8 @@ function gpPlacePlayer({x,y,z,heading}, speedKmh = 0) {
  resetGravelSlide();
  carHeading = travelHeading = heading;
  playerRideY = y ?? rideTargetY(x,z);
- if (selectedTrack === 'silverstone') updateRoadFeedback(0);
+ if (selectedTrack === 'spa'||selectedTrack === 'singapore') settleImportedPlayerRide();
+ else if (selectedTrack === 'silverstone') updateRoadFeedback(0);
  carSpeed = speedKmh / MAX_DASH_SPEED * MAX_WORLD_SPEED;
  displayGear = speedKmh ? qflEngineAtSpeed(speedKmh).gear : 1;
  gpElement('speed').textContent = String(speedKmh).padStart(3,'0');
@@ -1784,6 +1790,9 @@ const liveOptions={...preferences,field:true,sun:1};
 const roadAt=(x,z)=>venueContactAt(
  ['spa','singapore'].includes(selectedTrack)?selectedTrack:'silverstone','road',x,z
 )??trackGroundY(x,z);
+function particleGravelHeight(x,z){
+ return venueContactAt(selectedTrack,'gravel',x,z,playerRideY)??trackGroundY(x,z);
+}
 function shadowGroundAt(x,z){
  if(selectedTrack!=='spa'&&selectedTrack!=='silverstone')return roadAt(x,z);
  const road=roadAt(x,z);
@@ -3929,7 +3938,25 @@ const playerRoadFeedback={heave:0,pitch:0,roll:0};
 let brakeDive=0;
 const singaporeRoadAngles={pitch:0,roll:0};
 const playerVisualSuspension={heave:0,pitch:0,roll:0,wheels:playerKerbSusp.wheels,active:false};
-function resetRoadFeedback(){brakeDive=0;singaporeRoadAngles.pitch=singaporeRoadAngles.roll=0;playerRoadFeedback.heave=playerRoadFeedback.pitch=playerRoadFeedback.roll=0;resetSpaRideFilter(playerSpaRideFilter);resetSpaRideFilter(npcSpaRideFilter);}
+function resetRoadFeedback(){
+ playerVisualSuspension.heave=playerVisualSuspension.pitch=playerVisualSuspension.roll=0;
+ playerVisualSuspension.active=false;
+ brakeDive=0;singaporeRoadAngles.pitch=singaporeRoadAngles.roll=0;playerRoadFeedback.heave=playerRoadFeedback.pitch=playerRoadFeedback.roll=0;resetSpaRideFilter(playerSpaRideFilter);resetSpaRideFilter(npcSpaRideFilter);}
+function settleImportedPlayerRide(){
+ if(selectedTrack==='spa'){
+  const pose=spaGroundPose(carX,carZ,carHeading);
+  filterSpaRide(playerSpaRideFilter,pose,carX,carZ,0);
+  playerRideY=pose.y;
+  playerKerbSusp.pitch=pose.pitch;
+  playerKerbSusp.roll=pose.roll;
+ }else{
+  const pose=singaporeGroundPose(carX,carZ,carHeading);
+  playerRideY=pose.y;
+  singaporeRoadAngles.pitch=pose.pitch;
+  singaporeRoadAngles.roll=pose.roll;
+ }
+ updateRoadFeedback(0);
+}
 function updateRoadFeedback(dt){
  const kmh=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
  const pace=Math.max(0,Math.min(1,(kmh-22)/145));
@@ -4124,7 +4151,7 @@ let brakeHoldTime=0;
 let brakeStartSpeedKmh=0; // entry speed for the current uninterrupted hard-brake application
 let tireLocked=false;
 let lockedFront=0,smokingFront=0,frontSlip=0,gravelWheels=0;
-function hasFrontLockEffects(){return selectedTrack==='silverstone'||selectedTrack==='spa';}
+function hasFrontLockEffects(){return selectedTrack==='silverstone'||selectedTrack==='spa'||selectedTrack==='singapore';}
 const frontSpin=[0,0];
 function wheelAngle(car,group,spin){
  if(car!==playerReceiver||!hasFrontLockEffects()||group<1||group>2)return spin;
@@ -4202,7 +4229,7 @@ function shanghaiNearest(x,z){
  const nx=-Math.sin(angle),nz=Math.cos(angle);
  const progressIndex=(segment+at)%SHANGHAI_SAMPLE_COUNT;
  return {distance:Math.sqrt(best),index:Math.round(progressIndex)%SHANGHAI_SAMPLE_COUNT,
-   progressIndex,radius:curvature>1e-5?1/curvature:Infinity,height,
+   progressIndex,heading:angle,radius:curvature>1e-5?1/curvature:Infinity,height,
    signedOffset:(x-px)*nx+(z-pz)*nz,centerX:px,centerZ:pz};
 }
 function shanghaiHeightAt(x,z){return shanghaiNearest(x,z).height;}
@@ -4373,6 +4400,7 @@ function cycleCameraView(){const idx=CAMERA_SEQUENCE.indexOf(cameraMode);setCame
 
 function resetCar(){
  skidSparks?.reset();
+ wrongWaySample=wrongWayTime=wrongWayRecovery=0;wrongWayNotice='';
  assistedPedal=0;aidPlan=null;aidPlanAge=Infinity;aidSilverHint=undefined;
  lockedFront=smokingFront=frontSlip=gravelWheels=0;frontSpin.fill(0);
  if(!labMode)sprayPass?.reset();tyreHealth.fill(100);if(selectedTrack==='silverstone'){
@@ -4382,7 +4410,9 @@ function resetCar(){
     carX=-423.0+Math.cos(silverstoneGridHeading)*silverstoneGridForward-Math.sin(silverstoneGridHeading)*silverstoneGridLeft;
     carZ= 295.0+Math.sin(silverstoneGridHeading)*silverstoneGridForward+Math.cos(silverstoneGridHeading)*silverstoneGridLeft;
     carHeading=silverstoneGridHeading;
-   }else if(selectedTrack==='spa'||selectedTrack==='singapore'){const p=markedTrackPose(selectedTrack,0);carX=p.x;carZ=p.z;carHeading=p.heading;}else if(selectedTrack==='shanghai'){const p=shanghaiPoseAt(SHANGHAI_PLAYER_GRID_S,SHANGHAI_PLAYER_GRID_LANE);carX=p.x;carZ=p.z;carHeading=p.heading;}else{carX=0;carZ=0;carHeading=0;}travelHeading=carHeading;resetGravelSlide();clearKerbSuspension(playerKerbSusp);resetRoadFeedback();playerRideY=rideTargetY(carX,carZ);previousRidePX=carX;previousRidePZ=carZ;carSpeed=0;offroad=false;wheelSpin=0;frontWheelSteer=0;steeringInput=0;brakePressure=0;brakeHoldTime=0;brakeStartSpeedKmh=0;tireLocked=false;tireRecovery=0;solidWallImpactTimer=0;actualTurnRadius=Infinity;document.getElementById('speed').textContent='000';document.getElementById('gear').textContent='N';document.getElementById('radius').textContent='—';document.getElementById('speedFx').style.opacity='0';const resetSurface=getSurfaceAt(carX,carZ),surfaceEl=document.getElementById('surface');surfaceEl.textContent=resetSurface;surfaceEl.style.color=resetSurface==='ROAD'?'#68f0f0':resetSurface==='KERB'?'#ffc66d':'#8be1a2';}
+   }else if(selectedTrack==='spa'||selectedTrack==='singapore'){const p=markedTrackPose(selectedTrack,0);carX=p.x;carZ=p.z;carHeading=p.heading;}else if(selectedTrack==='shanghai'){const p=shanghaiPoseAt(SHANGHAI_PLAYER_GRID_S,SHANGHAI_PLAYER_GRID_LANE);carX=p.x;carZ=p.z;carHeading=p.heading;}else{carX=0;carZ=0;carHeading=0;}travelHeading=carHeading;resetGravelSlide();clearKerbSuspension(playerKerbSusp);resetRoadFeedback();playerRideY=rideTargetY(carX,carZ);previousRidePX=carX;previousRidePZ=carZ;carSpeed=0;offroad=false;wheelSpin=0;frontWheelSteer=0;steeringInput=0;brakePressure=0;brakeHoldTime=0;brakeStartSpeedKmh=0;tireLocked=false;tireRecovery=0;solidWallImpactTimer=0;actualTurnRadius=Infinity;document.getElementById('speed').textContent='000';document.getElementById('gear').textContent='N';document.getElementById('radius').textContent='—';document.getElementById('speedFx').style.opacity='0';const resetSurface=getSurfaceAt(carX,carZ),surfaceEl=document.getElementById('surface');surfaceEl.textContent=resetSurface;surfaceEl.style.color=resetSurface==='ROAD'?'#68f0f0':resetSurface==='KERB'?'#ffc66d':'#8be1a2';
+ if(selectedTrack==='spa'||selectedTrack==='singapore')settleImportedPlayerRide();
+}
 function resetNpcToGrid(){
  npcDistance=selectedTrack==='shanghai'?SHANGHAI_NPC_GRID_S:(selectedTrack==='silverstone'?0:SW/2);
  npcSpeedKmh=0;npcWheelSpin=0;npcFrontWheelSteer=0;
@@ -4694,7 +4724,7 @@ function update(dt){
  const displayForSpin=Math.abs(carSpeed)/MAX_WORLD_SPEED*MAX_DASH_SPEED;
  const spinStep=Math.sign(carSpeed)*(displayForSpin/3.6)/.30*dt;
  if(hasFrontLockEffects()){
-  gravelWheels=silverstone?surfaces.reduce((bits,surface,i)=>surface==='GRAVEL'?bits|(1<<i):bits,0):0;
+  gravelWheels=surfaces.reduce((bits,surface,i)=>surface==='GRAVEL'?bits|(1<<i):bits,0);
   if(!tireLocked)lockedFront=0;
   else if(!lockedFront)lockedFront=Math.abs(steeringInput)<.13?3:steeringInput>0?2:1;
   smokingFront=lockedFront&((surfaces[0]==='ROAD'?1:0)|(surfaces[1]==='ROAD'?2:0));
@@ -4702,7 +4732,7 @@ function update(dt){
    if(!(lockedFront&(1<<i)))frontSpin[i]=(frontSpin[i]+spinStep)%(Math.PI*2);
   }
  }
- if(silverstone||!tireLocked)wheelSpin=(wheelSpin+spinStep)%(Math.PI*2);
+ if(hasFrontLockEffects()||!tireLocked)wheelSpin=(wheelSpin+spinStep)%(Math.PI*2);
  const bicycleYawRate=(motionSpeed/wheelbase)*Math.tan(frontWheelSteer)*tyreGripAt(0);
  const maxLateralAcceleration=lateralCapacity(frontGrass);
  const maxGripYawRate=speedAbs>0.15?maxLateralAcceleration/speedAbs:Infinity;
@@ -4890,36 +4920,86 @@ guideOpacity.oninput=()=>{
  try{localStorage.setItem('silverstone.guideOpacity',guideOpacity.value);}catch{}
 };
 const importedGuideLines={singapore:[...singaporeCenterline].reverse(),spa:spaCenterline};
-function drawRacingGuide(vp){
+function currentRacingGuide(){
  let guide=racingGuides.get(selectedTrack);
- const silverstone=selectedTrack==='silverstone';
  if(!guide){
   const physics={lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse};
   const onRoad=(x,z)=>getSurfaceAt(x,z)==='ROAD'&&venueContactAt(selectedTrack,'road',x,z)!==null;
-  guide=silverstone?createGuide(circuit,physics):createImportedGuide(importedGuideLines[selectedTrack],physics,onRoad);
+  guide=selectedTrack==='silverstone'?createGuide(circuit,physics):createImportedGuide(importedGuideLines[selectedTrack],physics,onRoad);
   racingGuides.set(selectedTrack,guide);
-  guideBuffer??=gl.createBuffer();
  }
+ return guide;
+}
+function guidePointIndex(guide){
+ if(selectedTrack==='silverstone')return Math.floor(circuit.project(carX,carZ).progress/guide.step)%guide.points.length;
+ let nearest=Infinity,index=0;
+ for(const [i,{x,z}] of guide.points.entries()){
+  const distance=(carX-x)**2+(carZ-z)**2;
+  if(distance<nearest){nearest=distance;index=i;}
+ }
+ return index;
+}
+function guideTangent(points,index){
+ const count=points.length;
+ const silverstone=selectedTrack==='silverstone';
+ const before=points[(index+(silverstone?0:count-2))%count];
+ const after=points[(index+(silverstone?1:2))%count];
+ return [after.x-before.x,after.z-before.z];
+}
+let wrongWaySample=0,wrongWayTime=0,wrongWayRecovery=0,wrongWayNotice='';
+function updateWrongWay(dt){
+ if(Math.abs(carSpeed)<1.2){wrongWaySample=wrongWayTime=wrongWayRecovery=0;return;}
+ wrongWaySample+=dt;
+ if(wrongWaySample<.08)return;
+ const sampleTime=wrongWaySample;
+ wrongWaySample=0;
+ let alignment;
+ const surface=getSurfaceAt(carX,carZ);
+ if(surface!=='ROAD'&&surface!=='KERB'){wrongWayTime=wrongWayRecovery=0;return;}
+ const motionHeading=travelHeading+(carSpeed<0?Math.PI:0);
+ if(selectedTrack==='silverstone'||Object.hasOwn(importedGuideLines,selectedTrack)){
+  const guide=currentRacingGuide(),index=guidePointIndex(guide),point=guide.points[index];
+  if(Math.hypot(carX-point.x,carZ-point.z)>24){wrongWayTime=wrongWayRecovery=0;return;}
+  const [dx,dz]=guideTangent(guide.points,index);
+  alignment=(Math.cos(motionHeading)*dx+Math.sin(motionHeading)*dz)/Math.hypot(dx,dz);
+ }else{
+  const heading=selectedTrack==='shanghai'?shanghaiNearest(carX,carZ).heading:gpOvalPose(ovalLapProgress(carX,carZ),0).heading;
+  alignment=Math.cos(motionHeading-heading);
+ }
+ if(alignment>.25){
+  wrongWayTime=0;
+  wrongWayRecovery+=sampleTime;
+  if(wrongWayRecovery>=.6)wrongWayNotice='';
+  return;
+ }
+ wrongWayRecovery=0;
+ if(alignment>-.55){wrongWayTime=0;return;}
+ wrongWayTime+=sampleTime;
+ if(wrongWayTime<.6||wrongWayNotice)return;
+ const state=grandPrix;
+ wrongWayNotice='WRONG WAY';
+ if(state?.phase==='qualifying'&&state.quickLap.phase==='FLYING_LAP'){
+  state.quickLap.legal=false;
+  state.quickLap.invalidReason='WRONG WAY';
+  wrongWayNotice='WRONG WAY – LAP INVALID';
+ }else if(state?.phase==='race'){
+  state.player.penaltyMs=(state.player.penaltyMs||0)+5000;
+  wrongWayNotice='WRONG WAY – +5s PENALTY';
+ }
+}
+function drawRacingGuide(vp){
+ const guide=currentRacingGuide();
+ guideBuffer??=gl.createBuffer();
  const {points,step,limit}=guide,count=points.length;
- let first;
- if(silverstone)first=Math.floor(circuit.project(carX,carZ).progress/step);
- else{
-  let nearest=Infinity;
-  for(let i=0;i<count;i++){
-   const {x,z}=points[i],d=(carX-x)**2+(carZ-z)**2;
-   if(d<nearest){nearest=d;first=i;}
-  }
- }
+ const silverstone=selectedTrack==='silverstone',first=guidePointIndex(guide);
  const kmh=Math.abs(carSpeed)*MAX_DASH_SPEED/MAX_WORLD_SPEED;
  const vertices=[];
  const grip=tyreGripAt(0),weather=WEATHER[weatherKey].grip;
  const lead=silverstoneGroundSpeed(kmh)*.30/step;
  const leadIndex=Math.floor(lead),leadFraction=lead-leadIndex;
  for(let ahead=0;ahead<48;ahead++){
-  const i=(first+ahead)%count,p=points[i],next=points[(i+1)%count];
-  const before=points[(i+count-2)%count],after=points[(i+2)%count];
-  const dx=silverstone?next.x-p.x:after.x-before.x;
-  const dz=silverstone?next.z-p.z:after.z-before.z;
+  const i=(first+ahead)%count,p=points[i];
+  const [dx,dz]=guideTangent(points,i);
   const len=Math.hypot(dx,dz);
   // Look ahead by the equivalent lost distance during pedal-pressure buildup.
   const current=limit(i,grip,weather),aheadLimit=limit(i+leadIndex,grip,weather);
@@ -5072,7 +5152,7 @@ function draw(now,dt){
  const smokeCar=selectedPlayerTeam==='redbull'?npcCarAsset:selectedPlayerTeam==='ferrari'?ferrariCarAsset:
     selectedPlayerTeam==='mercedes'?mercedesCarAsset:selectedPlayerTeam==='mclaren'?userCarAsset:additionalTeamAssets[selectedPlayerTeam];
  const spraying=effects && sprayPass.prepare({
-    daylight,tyreFrame,wetRun,wheelOffsets,smokeTyres:smokeCar?.smokeTyres,smokeScale:raceCarScale(selectedPlayerTeam),
+    daylight,tyreFrame,wetRun,wheelOffsets,gravelAt:particleGravelHeight,smokeTyres:smokeCar?.smokeTyres,smokeScale:raceCarScale(selectedPlayerTeam),
     field:replayView?.match?liveField?.filter(car=>car.player):liveField||grandPrix?.field,options:labOptions,eye,view,vp:mvp,bakedSun:selectedTrack==='silverstone',
     rain:WEATHER[weatherKey].rain,cloud:WEATHER[weatherKey].cloud,mode:window.labBroadcast?'broadcast':cameraMode,
     sun:sunDirection,labOffset,labPose:labSprayPose,labTime:labMode?rainClock:null,replay:replayView,
@@ -5691,6 +5771,7 @@ function loop(t){
   if(!grandPrix){update(dt);samplePlayerForGhost(t);updateNpc(dt);updateRideHeights(dt);}
   else if(gpCanDrive()&&dt>0){update(dt);updateRideHeights(dt);}
  }
+ if(!replayView&&gameStarted&&!gamePaused&&!resumeCountdownActive&&gpCanDrive()&&(!tutorial||tutorial.driving))updateWrongWay(dt);
  if(!replayView?.match)gpStep(dt,frameMs);
  recordMatchFrame();
  const finished=grandPrix && (grandPrix.phase==='results' || grandPrix.phase==='race' && grandPrix.player.finishAt!==null);
@@ -5700,7 +5781,8 @@ function loop(t){
   yaw+=dt*.22;
   const place=gpRaceOrder(grandPrix.field).indexOf(grandPrix.player)+1;
   message='RACE END – '+(grandPrix.player.retired?'DNF':'P'+place);
- } else if(!replayView&&grandPrix&&grandPrix.elapsed<grandPrix.noticeUntil)message=grandPrix.notice||'';
+ } else if(!replayView&&gpCanDrive()&&wrongWayNotice)message=wrongWayNotice;
+ else if(!replayView&&grandPrix&&grandPrix.elapsed<grandPrix.noticeUntil)message=grandPrix.notice||'';
  else if(!replayView&&!grandPrix&&practiceConfigured&&t<practiceCutUntil)message='CUT CORNER – +10s PENALTY';
  drawReplayFrame(t,grandPrix?.phase==='grid'||(tutorial&&!tutorial.driving)?0:dt);
  if(replayView?.match && replayView.time>=replayView.lap.finishTime)message='FINISHED';
@@ -5978,7 +6060,7 @@ let attachCarSurfaces;
 async function prepareTyreEffects(lighting){
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
-   const {createSpray}=await import('./lab-spray.mjs?v=spa-smoke1');
+   const {createSpray}=await import('./lab-spray.mjs?v=venue-tyres2');
    sprayPass=createSpray(gl,shader,roadAt,lighting.aggregateBytes(),circuit,silverstoneGroundSpeed,sceneTarget);
   }catch(e){
    if(labMode)throw e;
@@ -6015,9 +6097,9 @@ async function prepareLiveGraphics(status,fullGrid){
    const lighting=await import('./lab-lighting.mjs?v=spa1');
    await coreModelLoadPromise;
    await prepareCarGraphics(lighting,fullGrid);
+   await prepareTyreEffects(lighting);
    if(selectedTrack==='spa'){
     spaLight??=lighting.prepareOpenSkyLighting(gl,[carProg,skyProg,importedProg]);
-    await prepareTyreEffects(lighting);
     if(!spaMirror){
      try{spaMirror=importedTracks.spa.mirror?.upload(importedProg);}
      catch(e){console.warn('Spa wet reflections unavailable',e);}
