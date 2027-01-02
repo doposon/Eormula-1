@@ -123,6 +123,50 @@ function makeGrain(gl) {
   return texture;
 }
 
+// Spa shares the materials and sky with Silverstone. Its reflection pass supplies
+// local geometry on the wet road, while the car material samples the sky.
+export function prepareOpenSkyLighting(gl, programs) {
+  gl.activeTexture(gl.TEXTURE0);
+  const grain=makeGrain(gl);
+  const sky=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,sky);
+  const empty=new Uint8Array(4);
+  for(let face=0;face<6;face++){
+    gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+face,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,empty);
+  }
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  // Keep the 2D sampler complete even when there is no baked sun map.
+  const unoccluded=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,unoccluded);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,empty);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  const uniforms=programs.map(program=>{
+    const loc=name=>gl.getUniformLocation(program,name);
+    gl.useProgram(program);
+    gl.uniform1i(loc('uMap'),1);
+    gl.uniform1i(loc('uProbe'),2);
+    gl.uniform1i(loc('uNextProbe'),7);
+    gl.uniform1i(loc('uGrain'),3);
+    return {program,tuning:loc('uFinish'),mix:loc('uProbeMix'),mode:loc('uLighting'),
+      sun:loc('uLightDir'),eye:loc('uLightEye'),evening:loc('uEvening')};
+  });
+  return (options,sun,eye)=>{
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,unoccluded);
+    gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_CUBE_MAP,sky);
+    gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,grain);
+    gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_CUBE_MAP,sky);
+    gl.activeTexture(gl.TEXTURE0);
+    for(const u of uniforms){
+      gl.useProgram(u.program);
+      gl.uniform1f(u.mix,0);
+      gl.uniform2f(u.tuning,options.paintReflection??1,options.lightContrast??1);
+      gl.uniform3fv(u.sun,sun);gl.uniform3fv(u.eye,eye);
+      gl.uniform1f(u.evening,options.sun===2?1:0);
+      gl.uniform3f(u.mode,+options.lighting,0,+options.reflections);
+    }
+  };
+}
+
 export async function prepareLighting(gl, programs, trackTextures, circuit, singapore=false) {
   const bytes = await inflate(singapore?'singapore-probes':'lab-track-probes');
   const count = new Uint32Array(bytes,0,1)[0];
@@ -341,6 +385,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     uniform sampler2D uUnderbody;
     uniform bool uHDR;
     uniform float uCloud;
+    uniform bool uBakedSun;
     varying highp vec3 world;
     varying highp vec3 mask;
     varying highp vec3 contact;
@@ -370,7 +415,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       float ambient=texture2D(uUnderbody,vec2(patchUV.x,(contact.z+patchUV.y)/16.)).r;
       float strength=mix(.59,.68,smoothstep(.45,.92,uLightDir.y));
       if(uHDR)strength=mix(.70,.82,smoothstep(.45,.92,uLightDir.y));
-      float shadow=coverage*sunVisibility(world)*mix(strength,.075,uCloud);
+      float shadow=coverage*(uBakedSun?sunVisibility(world):1.)*mix(strength,.075,uCloud);
       float alpha=1.-(1.-shadow)*(1.-.79*ambient);
       gl_FragColor=uHDR?vec4(.002,.003,.005,alpha):vec4(.018,.024,.036,alpha);
     }`);
@@ -380,7 +425,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
   const hdrLoc=loc('uHDR');
   gl.uniform1i(loc('uShapes'),5);
   gl.uniform1i(loc('uUnderbody'),6);
-  const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep'),sgLoc=loc('uSingaporeMap');
+  const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep'),sgLoc=loc('uSingaporeMap'),bakedSunLoc=loc('uBakedSun');
   const attrs=['aWorld','aMask','aContact'].map(name=>gl.getAttribLocation(composite,name));
   const patch=gl.createBuffer(),vertices=new Float32Array(22*4*3*6*9);
   const corners=[[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]];
@@ -389,7 +434,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
   const mapWidth=mapSmall?2048:4096;
   const cache=[];
   const points=Array.from({length:20},()=>new Float32Array(9));
-  function draw(vp,field,showField,sun,cloud,eye,ground=true,singapore=false){
+  function draw(vp,field,showField,sun,cloud,eye,ground=true,singapore=false,bakedSun=true){
     receivers.clear();
     const jobs=[];
     let next=0,dirty=false;
@@ -471,6 +516,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(sunLoc,sun);
     gl.uniform1i(sgLoc,+singapore);
+    gl.uniform1i(bakedSunLoc,+bakedSun);
     gl.uniform2f(stepLoc,singapore?1/2048:1/mapWidth,singapore?1/2048:1/(mapWidth*1.5));
     gl.uniform1f(cloudLoc,cloud);
     gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,ao);

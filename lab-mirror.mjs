@@ -1,4 +1,4 @@
-export function makeMirror(gl, shader, sceneTarget) {
+export function makeMirror(gl, shader, sceneTarget, facadeTones) {
   const surfaces=new Map([
     [.26,[16,17,18,20,35,46,49,51,68]], // stands and bridges
     [.52,[19,23,24,33,36,39,40,42,50]], // concrete and pit buildings
@@ -8,7 +8,7 @@ export function makeMirror(gl, shader, sceneTarget) {
   const chunks=[];
   let count=0;
   function collect(id,positions,indices){
-    const tone=surfaces.get(id);
+    const tone=(facadeTones??surfaces).get(id);
     if(!tone)return;
     const data=new Float32Array(indices.length*4);
     let i=0;
@@ -18,7 +18,7 @@ export function makeMirror(gl, shader, sceneTarget) {
       const vx=positions[c]-positions[a],vy=positions[c+1]-positions[a+1],vz=positions[c+2]-positions[a+2];
       const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
       const area2=Math.sqrt(x*x+y*y+z*z);
-      if(area2<1.2)continue;
+      if(area2<(facadeTones?5:1.2))continue;
       const light=tone*(.8+.2*Math.abs(z)/area2);
       for(let j=k;j<k+3;j++){
         const n=indices[j]*3;
@@ -49,7 +49,10 @@ export function makeMirror(gl, shader, sceneTarget) {
     gl.uniform1i(gl.getUniformLocation(track,'uMirror'),4);
     const planeLoc=gl.getUniformLocation(track,'uRoadPlane');
     const enabled=gl.getUniformLocation(track,'uMirrorActive');
-    if(!ready||!count)return ()=>{};
+    if(!ready){
+      gl.deleteFramebuffer(fb);gl.deleteTexture(tex);gl.deleteRenderbuffer(depth);
+      return ()=>{gl.useProgram(track);gl.uniform1f(enabled,0);};
+    }
     const buffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     gl.bufferData(gl.ARRAY_BUFFER,count*16,gl.STATIC_DRAW);
@@ -175,7 +178,7 @@ export function makeMirror(gl, shader, sceneTarget) {
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.enableVertexAttribArray(vertex);
       gl.vertexAttribPointer(vertex,4,gl.FLOAT,false,0,0);
-      gl.drawArrays(gl.TRIANGLES,0,count);
+      if(count)gl.drawArrays(gl.TRIANGLES,0,count);
       if(shapes && field)drawCars(vp,eye,field,showField,shapes,contact,visible);
       sceneTarget.bind();
       gl.clearColor(.69,.83,.97,1);
