@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints,routeCheckpointPositions} from './src/route-checkpoints.mjs?v=2';
-import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=2';
+import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=3';
 import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
@@ -20,14 +20,33 @@ import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilver
 import {createLoadingScreen,loadingImages} from './src/loading-screen.js?v=lobby4';
 
 const labRequested = window.parent !== window && new URLSearchParams(location.search).has('graphicsLab');
-const tutorialMode=new URLSearchParams(location.search).get('tutorial')==='1';
-const tutorial=tutorialMode?createDrivingTutorial(()=>{
+const entryParams=new URLSearchParams(location.search);
+const tutorialMode=entryParams.get('tutorial')==='1';
+const chosenLanguage=entryParams.get('lang');
+const tutorialLanguage=chosenLanguage==='zh'?'zh':'en';
+const tutorialReturn=!tutorialMode&&(chosenLanguage==='zh'||chosenLanguage==='en');
+const tutorial=tutorialMode?createDrivingTutorial(tutorialLanguage,()=>{
  const lobby=new URL('./index.html',document.baseURI);
+ lobby.searchParams.set('lang',tutorialLanguage);
  const host=window.parent!==window?window.parent:window;
  host.location.replace(lobby.href);
 }):null;
 const status = document.getElementById('story');
-const story = labRequested||tutorialMode ? {update(){},remove(){status.remove();}} : await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
+const story = labRequested||tutorialMode ? {update(){},remove(){status.remove();}}
+ : tutorialReturn ? createTutorialReturnLoader()
+ : await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
+function createTutorialReturnLoader(){
+ const chinese=chosenLanguage==='zh';
+ document.documentElement.lang=chinese?'zh-CN':'en';
+ document.body.classList.add('tutorial-return');
+ status.setAttribute('role','status');
+ const loading=chinese?'正在加载大厅…':'Loading the lobby…';
+ status.textContent=loading;
+ return {
+  update(done,total){status.textContent=loading+' '+Math.round(done/total*100)+'%';},
+  remove(){status.remove();}
+ };
+}
 const assets = Object.create(null);
 try {
   const trackResponse = await fetch(new URL('./assets/silverstone-gp.json?v=gp22', import.meta.url));
@@ -42,7 +61,7 @@ try {
   });
   story.update(0,queue.length);
   const total = queue.length;
-  tutorial?.loading('正在下载赛车和赛道资源… 0 / '+total,0,total);
+  tutorial?.loading('download',0,total);
   if(labRequested)window.labProgress='正在读取资源 0 / '+total;
   await Promise.all(Array.from({length:labRequested?1:4}, async () => {
     while(queue.length) {
@@ -61,12 +80,12 @@ try {
       });
       assets[path]=resource;
       complete++;
-      tutorial?.loading('正在下载赛车和赛道资源… '+complete+' / '+total,complete,total);
+      tutorial?.loading('download',complete,total);
       story.update(complete,paths.length,complete+' / '+paths.length);
       if(labRequested)window.labProgress='正在读取资源 '+complete+' / '+total;
     }
   }));
-  tutorial?.loading('下载完成，正在解压赛道和奔驰模型…');
+  tutorial?.loading('unpack');
   if(tutorial)await new Promise(resolve=>setTimeout(resolve,0));
 
 (()=>{
@@ -219,6 +238,9 @@ const i18n = (() => {
     'Game settings': '游戏设置',
     'GAME SETTINGS': '游戏设置',
     'Close settings': '关闭设置',
+    'Beginner Tutorial': '新手教程',
+    'RESET TO CHECKPOINT (R)': '重置到检查点 (R)',
+    'KM/H': '公里/小时',
     "REPLAY MATCH": "比赛回放",
     "Choose your team and the best-lap ghost team.": "选择你的车队和最快圈幽灵车的车队。",
     "Choose your team. You take one seat and an AI teammate takes the other.": "选择车队。你和 AI 队友各占一个车位。",
@@ -263,10 +285,10 @@ const i18n = (() => {
     'MID': '中',
     'HIGH': '高',
     'CAMERA VIEWS': '镜头视角',
-    'V: Chase → Cockpit → Halo → Front wing → Rear': 'V 键：追尾 → 座舱 → 光环 → 前翼 → 车尾',
+    'V: Chase → Cockpit → Halo → Front wing → Rear': 'V 键：追尾 → 座舱 → 防滚架摄像机 → 前翼 → 车尾',
     'CHASE': '追尾',
     'COCKPIT': '座舱',
-    'HALO / T-CAM': '光环 / 车顶摄像机',
+    'HALO / T-CAM': '防滚架摄像机',
     'FRONT WING': '前翼',
     'REAR VIEW': '车尾视角',
     'TRACK OVERVIEW': '赛道全景',
@@ -333,8 +355,8 @@ const i18n = (() => {
     'MERCEDES LOAD FAILED': '梅赛德斯加载失败',
     '· Williams, Alpine, Audi, Haas, Racing Bulls, Aston Martin and Cadillac load when selected · GHOST SPAWNS AFTER YOUR FIRST COMPLETE LAP; IT REPLAYS YOUR BEST RECORDED LAP':
       '· 威廉姆斯、阿尔派、奥迪、哈斯、红牛二队、阿斯顿·马丁和凯迪拉克会在选中时才加载 · 幽灵车会在你完成第一个完整圈后出现，并回放你记录到的最佳圈',
-    'Tyre lockup requires a high-speed brake application: above 240 km/h it can happen sooner; from 210 km/h it requires a longer sustained brake. Low-speed braking will not lock the tyres. Track selection: Oval Circuit, Silverstone GP, Shanghai International, Spa-Francorchamps and Singapore. Spa and Singapore use your annotated original tracks; the original model is kept at full geometry / texture quality. Singapore uses its annotated FINISH .020 as a timing gate, and Spa uses its authored .026 finish marker. Silverstone uses a provisional virtual finish gate for lap timing; exact painted-line alignment still needs visual calibration. No independent NPC race line or difficulty selection: finish a valid lap to summon your best-lap ghost. Shanghai collisions use actual vertical geometry rather than an invisible raceline boundary. All eleven team models are available: McLaren, Red Bull, Ferrari, Mercedes, Aston Martin, Alpine, Williams, Haas, Racing Bulls, Audi and Cadillac. Green is grass; driving off-road causes strong speed loss and very weak acceleration. Road, edge lines and low red/white kerbs are prebuilt. Cars cast accurate sun-directed silhouettes instead of ellipse decals; the SUN button changes the light angle. Mouse drag orbits; scroll zooms. Chase camera pulls back smoothly and moves forward when braking. Ferrari UV test: use FERRARI UV to compare texture orientations.':
-      '轮胎抱死需要在高速下用力刹车：240 km/h 以上更容易发生；从 210 km/h 起需要更长时间的持续刹车。低速刹车不会抱死轮胎。赛道可选：椭圆赛道、银石大奖赛赛道、上海国际赛车场、斯帕-弗朗科尔尚和新加坡。斯帕和新加坡使用你标注过的原始赛道，原始模型保留完整的几何与贴图质量。新加坡以标注的 FINISH .020 作为计时门，斯帕使用自己标注的 .026 终点标记。银石使用临时的虚拟终点门来计圈；与地面喷涂线的精确对齐仍需目测校准。没有独立的 NPC 赛车线，也没有难度选择：完成一个有效圈后，你的最佳圈幽灵车就会出现。上海的碰撞使用真实的垂直几何，而不是看不见的赛车线边界。十一支车队的车模全部可用：迈凯伦、红牛、法拉利、梅赛德斯、阿斯顿·马丁、阿尔派、威廉姆斯、哈斯、红牛二队、奥迪和凯迪拉克。绿色是草地；驶出赛道会大幅掉速，加速也非常弱。路面、边线和低矮的红白路肩都是预先建好的。赛车投下与阳光方向一致的精确影子，而不是椭圆贴花；“光照”按钮可以改变光线角度。鼠标拖动可环绕观察，滚轮缩放。追尾镜头会平滑拉远，刹车时向前移动。法拉利贴图测试：用“法拉利 UV”按钮对比贴图方向。',
+    'Holding heavy brake for 1.2 seconds from 310 km/h or faster can lock the front tyres. Low-speed braking will not lock the tyres. Track selection: Oval Circuit, Silverstone GP, Shanghai International, Spa-Francorchamps and Singapore. Spa and Singapore use your annotated original tracks; the original model is kept at full geometry / texture quality. Singapore uses its annotated FINISH .020 as a timing gate, and Spa uses its authored .026 finish marker. Silverstone uses a provisional virtual finish gate for lap timing; exact painted-line alignment still needs visual calibration. No independent NPC race line or difficulty selection: finish a valid lap to summon your best-lap ghost. Shanghai collisions use actual vertical geometry rather than an invisible raceline boundary. All eleven team models are available: McLaren, Red Bull, Ferrari, Mercedes, Aston Martin, Alpine, Williams, Haas, Racing Bulls, Audi and Cadillac. Green is grass; driving off-road causes strong speed loss and very weak acceleration. Road, edge lines and low red/white kerbs are prebuilt. Cars cast accurate sun-directed silhouettes instead of ellipse decals; the SUN button changes the light angle. Mouse drag orbits; scroll zooms. Chase camera pulls back smoothly and moves forward when braking. Ferrari UV test: use FERRARI UV to compare texture orientations.':
+      '在时速达到 310 公里时开始持续重刹，按住 1.2 秒可触发前轮抱死。低速刹车不会抱死轮胎。赛道可选：椭圆赛道、银石大奖赛赛道、上海国际赛车场、斯帕-弗朗科尔尚和新加坡。斯帕和新加坡使用你标注过的原始赛道，原始模型保留完整的几何与贴图质量。新加坡以标注的 FINISH .020 作为计时门，斯帕使用自己标注的 .026 终点标记。银石使用临时的虚拟终点门来计圈；与地面喷涂线的精确对齐仍需目测校准。没有独立的 NPC 赛车线，也没有难度选择：完成一个有效圈后，你的最佳圈幽灵车就会出现。上海的碰撞使用真实的垂直几何，而不是看不见的赛车线边界。十一支车队的车模全部可用：迈凯伦、红牛、法拉利、梅赛德斯、阿斯顿·马丁、阿尔派、威廉姆斯、哈斯、红牛二队、奥迪和凯迪拉克。绿色是草地；驶出赛道会大幅掉速，加速也非常弱。路面、边线和低矮的红白路肩都是预先建好的。赛车投下与阳光方向一致的精确影子，而不是椭圆贴花；“光照”按钮可以改变光线角度。鼠标拖动可环绕观察，滚轮缩放。追尾镜头会平滑拉远，刹车时向前移动。法拉利贴图测试：用“法拉利 UV”按钮对比贴图方向。',
 
     'SPEED': '速度',
     'TURN RADIUS': '转弯半径',
@@ -731,7 +753,7 @@ const i18n = (() => {
     });
     let saved = 'en';
     try { saved = localStorage.getItem(STORAGE_KEY) || 'en'; } catch { /* ignore */ }
-    setLanguage(saved === 'zh' ? 'zh' : 'en', false);
+    setLanguage(tutorialMode||tutorialReturn?tutorialLanguage:(saved==='zh'?'zh':'en'), false);
     return language;
   }
 
@@ -894,6 +916,7 @@ touchControls.init();
 document.getElementById("studioSplash")?.remove();
 
 window.addEventListener('error',function(event){
+  if(tutorial){tutorial.fail();console.error(event.error||event.message);return;}
   const panel=document.getElementById('error');
   if(!panel)return;
   panel.style.display='grid';
@@ -908,12 +931,16 @@ window.addEventListener('error',function(event){
 });
 (()=>{'use strict';
 const canvas=document.getElementById('glcanvas');
+if(tutorial){
+ canvas.setAttribute('aria-label',tutorialLanguage==='zh'?'银石赛道驾驶画面':'Silverstone driving view');
+ canvas.tabIndex=-1;
+}
 const renderer=createRaceRenderer(canvas,new URLSearchParams(location.search).get('webgl')==='1');
 const {gl,webgl2,shader,uintIndices,derivatives,textureLod}=renderer;
 const skidSparks=labMode?null:createSkidSparksLayer(canvas);
 const replaySparks=labMode?null:createSkidSparksLayer(canvas);
 if(!gl && labMode)throw new Error('WebGL 无法启动，请在 Chrome 或 Edge 启用图形加速。');
-if(!gl){document.getElementById('error').style.display='grid';return;}
+if(!gl){if(tutorial)tutorial.fail();else document.getElementById('error').style.display='grid';return;}
 const sceneTarget=createSceneTarget(renderer);
 renderer.scene=sceneTarget;
 const L=40,R=27,SW=80,ROAD=12,ARC=Math.PI*R,TOTAL=2*SW+2*ARC,rad=Math.PI/180;
@@ -4275,13 +4302,17 @@ const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','a
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if(tutorial){
+  if(!document.getElementById('settingsPanel').hidden){
+   if(k==='escape'&&!e.repeat){e.preventDefault();finishSettings();}
+   return;
+  }
   if(k==='escape'||(k===' '&&!e.target?.closest?.('button'))){
    e.preventDefault();
    if(!e.repeat){clearDriveKeys();tutorial.togglePause();}
   }else if(k==='v'&&tutorial.driving&&!e.repeat){
    cycleCameraView();
   }else if(k==='r'&&tutorial.driving&&!e.repeat){
-   resetTutorialCar(tutorial.resetPoint());tutorial.resetNotice('车辆已重置。');
+   resetDrivingPosition();
   }else if(controlsKeys.has(k)&&k!==' '&&k!=='r'){
    e.preventDefault();
    if(tutorial.driving)keys[k]=true;
@@ -4363,6 +4394,7 @@ function resetNpcToGrid(){
 }
 function resetDrivingPosition(){
  if (!practiceConfigured) return;
+ if(tutorial){resetTutorialCar(tutorial.resetPoint());tutorial.resetNotice('reset');return;}
  if (grandPrix?.phase === 'qualifying' && gameStarted && !gamePaused && !resumeCountdownActive) qflResetPlayer();
  else if (!grandPrix) {gameAudioEngine?.reset();startPracticeCountdown(true);}
 }
@@ -4618,7 +4650,7 @@ function update(dt){
  if(isBraking){
    brakePressure=moveToward(brakePressure,brakeTarget,dt*1.35); // reach full pressure in ~0.74 s
    const pressure=pedalResponse(brakePressure); // smooth ramp-in
-   if(!tutorial&&!tireLocked&&brakeStartSpeedKmh>=310&&currentKmh>=90&&brakePressure>.88&&brakeHoldTime+1e-8>=1.8){
+   if(!tutorial&&!tireLocked&&brakeStartSpeedKmh>=310&&currentKmh>=90&&brakePressure>.88&&brakeHoldTime+1e-8>=1.2){
      tireLocked=true;
      tireRecovery=1.5;
    }
@@ -4839,9 +4871,9 @@ const guideControl=document.createElement('div');
 guideControl.className='assist-controls';
 guideControl.dataset.noI18n='';
 guideControl.innerHTML=`
- <label><input type="checkbox"> <span lang="en">Racing line</span><span lang="zh">赛车线</span></label>
- <div class="assist-sliders"><label><span lang="en">Line opacity</span><span lang="zh">赛车线不透明度</span>
- <input type="range" min="0" max="100" step="1" value="50" aria-label="Racing line opacity"><output></output></label></div>`;
+ <label><input type="checkbox"> <span lang="en">Racing line</span><span lang="zh">辅助线</span></label>
+ <div class="assist-sliders"><label><span lang="en">Line opacity</span><span lang="zh">辅助线不透明度</span>
+ <input type="range" min="0" max="100" step="1" value="50"><output></output></label></div>`;
 gpElement('settingsAssistsSlot').append(guideControl);
 const [guideToggle,guideOpacity]=guideControl.querySelectorAll('input');
 const guideOutput=guideControl.querySelector('output');
@@ -5703,11 +5735,13 @@ if(!labMode)requestAnimationFrame(loop);
   settingsOpener=opener;
   clearDriveKeys();
   settingsPanel.hidden=false;
+  tutorial?.setSettingsOpen(true);
   settingsToggle.setAttribute('aria-expanded','true');
   settingsPanel.querySelector('[aria-selected=true]').focus();
  }
  function closeSettings(){
   settingsPanel.hidden=true;
+  tutorial?.setSettingsOpen(false);
   settingsToggle.setAttribute('aria-expanded','false');
  }
  function finishSettings(){
@@ -5725,8 +5759,35 @@ if(!labMode)requestAnimationFrame(loop);
  }
  gpElement('menuSettings').addEventListener('click',e=>openSettings(e.currentTarget));
  settingsToggle.addEventListener('click',()=>settingsPanel.hidden?openSettings(settingsToggle):finishSettings());
+ if(tutorialReturn){
+  const chinese=chosenLanguage==='zh';
+  const title=document.createElement('h1');
+  title.className='returned-lobby-title';
+  title.textContent=chinese?'方程式赛车':'Formula Racing';
+  gpElement('menuArtwork').after(title);
+  gpElement('modeScreen').setAttribute('aria-label',title.textContent);
+  for(const [id,zh,en] of [['practiceMode','练习','Practice'],['grandPrixMode','大奖赛','Grand Prix'],['menuSettings','设置','Settings']]){
+   const button=gpElement(id);
+   button.textContent=chinese?zh:en;
+   button.setAttribute('aria-label',button.textContent);
+  }
+ }
  const tutorialButton=gpElement('launchTutorial');
- tutorialButton.hidden=!!globalThis.raceArchive;
+ tutorialButton.hidden=!!globalThis.raceArchive||!!tutorial;
+ if(tutorial||tutorialReturn){
+  const languageLabel=document.createElement('p');
+  languageLabel.textContent=tutorialLanguage==='zh'?'当前语言：中文':'Current language: English';
+  gpElement('settings-gameplay').replaceChildren(languageLabel);
+ }
+ if(tutorial){
+  guideOpacity.setAttribute('aria-label',tutorialLanguage==='zh'?'辅助线不透明度':'Racing line opacity');
+  tutorial.settingsButton.onclick=()=>openSettings(tutorial.settingsButton);
+  guideToggle.checked=true;
+  guideToggle.disabled=true;
+  guideOpacity.min='50';
+  updateGuideOpacity();
+  gpElement('resetCar').textContent='RESET TO CHECKPOINT (R)';
+ }
  tutorialButton.onclick=()=>location.assign(new URL('./tutorial.html',document.baseURI).href);
  for(const id of ['settingsClose','settingsContinue'])gpElement(id).addEventListener('click',finishSettings);
  document.querySelectorAll('.camera-choice').forEach(btn=>btn.addEventListener('click',()=>setCameraView(btn.dataset.view)));
@@ -6011,11 +6072,14 @@ if(tutorial){
   selectedTrack='silverstone';selectedPlayerTeam='mercedes';
   await Promise.all([silverstoneReady,coreModelLoadPromise]);
   if(!silverstoneTrackBuffers||!mercedesCarAsset)throw Error('Tutorial car or track failed to load');
-  tutorial.loading('模型已就绪，正在准备光影和辅助线…');
+  tutorial.loading('graphics');
   await prepareLiveGraphics(null,false);
   trackBuffers=silverstoneTrackBuffers;
   setWeather('sunny');
   assist.settings.enabled=false;
+  const assistToggle=gpElement('settingsAssistsSlot').querySelector('input');
+  assistToggle.checked=false;
+  assistToggle.closest('.assist-controls').querySelector('.assist-sliders').hidden=true;
   tyreWearEnabled=true;tyreCompound='medium';
   practiceConfigured=true;timingActive=false;
   document.getElementById('modeScreen').classList.add('hidden');
