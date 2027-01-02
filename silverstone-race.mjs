@@ -1,5 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
-import {createRouteCheckpoints} from './src/route-checkpoints.mjs?v=1';
+import {createRouteCheckpoints,routeCheckpointPositions} from './src/route-checkpoints.mjs?v=2';
+import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=1';
 import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
@@ -19,8 +20,14 @@ import {silverstoneGroundSpeed, engineAcceleration, motionMultiplier, makeSilver
 import {createLoadingScreen,loadingImages} from './src/loading-screen.js?v=lobby4';
 
 const labRequested = window.parent !== window && new URLSearchParams(location.search).has('graphicsLab');
+const tutorialMode=new URLSearchParams(location.search).get('tutorial')==='1';
+const tutorial=tutorialMode?createDrivingTutorial(()=>{
+ const lobby=new URL('./index.html',document.baseURI);
+ const host=window.parent!==window?window.parent:window;
+ host.location.replace(lobby.href);
+}):null;
 const status = document.getElementById('story');
-const story = labRequested ? {update(){},remove(){status.remove();}} : await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
+const story = labRequested||tutorialMode ? {update(){},remove(){status.remove();}} : await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
 const assets = Object.create(null);
 try {
   const trackResponse = await fetch(new URL('./assets/silverstone-gp.json?v=gp22', import.meta.url));
@@ -29,8 +36,11 @@ try {
   const circuit = makeSilverstoneCircuit(trackGeometry);
   let complete = 0;
   const paths = ["assets/alpine_car_glb_deflate_b64.bin", "assets/asset-026.bin", "assets/asset-027.bin", "assets/asset-028.bin", "assets/astonmartin_car_glb_deflate_b64.bin", "assets/audi_car_glb_deflate_b64.bin", "assets/cadillac_car_glb_deflate_b64.bin", "assets/car_col_b64.bin", "assets/car_pos_b64.bin", "assets/engine-source.mp3", "assets/ferrari_car_glb_deflate_b64.bin", "assets/haas_car_glb_deflate_b64.bin", "assets/mercedes_car_glb_deflate_b64.bin", "assets/npc_car_glb_deflate_b64.bin", "assets/racingbulls_car_glb_deflate_b64.bin", "assets/shanghai_route_b64.bin", "assets/shanghai_track_deflate_b64.bin", "assets/silverstone_ground_b64.bin", "assets/silverstone_source_glb_b64.bin", "assets/singapore_original_glb_b64.bin", "assets/spa_original_glb_b64.bin", "assets/spa_precise_terrain_b64.bin", "assets/spa_road_field_b64.bin", "assets/track_col_b64.bin", "assets/track_pos_b64.bin", "assets/user_car_glb_deflate_b64.bin", "assets/williams_car_glb_deflate_b64.bin"];
-  story.update(0,paths.length);
-  const queue = paths.filter(path => !labRequested || !/(shanghai|spa_|singapore|engine-source|asset-02[68])/.test(path));
+  const queue = paths.filter(path=>{
+    if(tutorialMode)return /\/(?:mercedes_car_|silverstone_|asset-027|car_(?:pos|col)_|track_(?:pos|col)_|engine-source)/.test(path);
+    return !labRequested || !/(shanghai|spa_|singapore|engine-source|asset-02[68])/.test(path);
+  });
+  story.update(0,queue.length);
   const total = queue.length;
   if(labRequested)window.labProgress='正在读取资源 0 / '+total;
   await Promise.all(Array.from({length:labRequested?1:4}, async () => {
@@ -1044,9 +1054,10 @@ function gpTrackRaceLap(state, car, previous, progress, time) {
  car.nextSector = 1;
 }
 
+const silverstoneCornerGates=[746,899];
 function newSilverstoneCheckpoints(){
  // Village and The Loop get explicit gates in addition to the whole-lap spacing.
- return createRouteCheckpoints(circuit,(x,z,heading)=>silverstoneTyreTouchesTrack(x,z,heading,.15),[746,899]);
+ return createRouteCheckpoints(circuit,(x,z,heading)=>silverstoneTyreTouchesTrack(x,z,heading,.15),silverstoneCornerGates);
 }
 function qflResetAttempt(lap, pose) {
  Object.assign(lap,{phase:'OUT_LAP',lapStart:null,nextSector:1,legal:true,previousPose:pose,
@@ -2209,7 +2220,7 @@ try{if(WEATHER[localStorage.getItem('formulaWeather')])weatherKey=localStorage.g
 const weatherPrograms=[];
 function setWeather(key){
  if(!WEATHER[key])return;weatherKey=key;
- try{if(!labMode)localStorage.setItem('formulaWeather',key);}catch{}
+ try{if(!labMode&&!tutorialMode)localStorage.setItem('formulaWeather',key);}catch{}
  document.querySelectorAll('.weather-select').forEach(el=>el.value=key);
  const w=WEATHER[key];
  for(const [program,loc] of weatherPrograms){gl.useProgram(program);gl.uniform2f(loc,w.cloud,w.rain);}
@@ -2668,7 +2679,7 @@ function renderRealCarShadows(vp){
 
 const SHANGHAI_TRACK_DEFLATE_B64=assets["assets/shanghai_track_deflate_b64.bin"];
 const SHANGHAI_ROUTE_B64=assets["assets/shanghai_route_b64.bin"];
-const SHANGHAI_ROUTE=labMode?new Float32Array():decodeFloat32(SHANGHAI_ROUTE_B64); // x,z,height,heading,absolute curvature
+const SHANGHAI_ROUTE=labMode||tutorialMode?new Float32Array():decodeFloat32(SHANGHAI_ROUTE_B64); // x,z,height,heading,absolute curvature
 const SHANGHAI_ORIGINAL_KERB_B64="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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGMAYwBjAGMAYwBkAGQAZQBlAGYAZgBmAGcAZwBoAGgAaABoAGgAaABoAGgAaABoAGgAZwBnAGcAZgBmAGYAZQBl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";
 const SHANGHAI_KERB_BYTES=(()=>{const b=atob(SHANGHAI_ORIGINAL_KERB_B64),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;})();
 const SHANGHAI_ROUTE_STRIDE=5;
@@ -4259,6 +4270,20 @@ const keys=Object.create(null);
 const controlsKeys=new Set(['w','a','s','d','arrowup','arrowleft','arrowdown','arrowright','r',' ']);
 window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
+ if(tutorial){
+  if(k==='escape'||(k===' '&&!e.target?.closest?.('button'))){
+   e.preventDefault();
+   if(!e.repeat){clearDriveKeys();tutorial.togglePause();}
+  }else if(k==='v'&&tutorial.driving&&!e.repeat){
+   cycleCameraView();
+  }else if(k==='r'&&tutorial.driving&&!e.repeat){
+   resetTutorialCar(tutorial.resetPoint());
+  }else if(controlsKeys.has(k)&&k!==' '&&k!=='r'){
+   e.preventDefault();
+   if(tutorial.driving)keys[k]=true;
+  }
+  return;
+ }
  if(!settingsPanel.hidden){
   if(k==='escape'&&!e.repeat){e.preventDefault();finishSettings();}
   return;
@@ -4589,7 +4614,7 @@ function update(dt){
  if(isBraking){
    brakePressure=moveToward(brakePressure,brakeTarget,dt*1.35); // reach full pressure in ~0.74 s
    const pressure=pedalResponse(brakePressure); // smooth ramp-in
-   if(!tireLocked&&brakeStartSpeedKmh>=310&&currentKmh>=90&&brakePressure>.88&&brakeHoldTime+1e-8>=1.8){
+   if(!tutorial&&!tireLocked&&brakeStartSpeedKmh>=310&&currentKmh>=90&&brakePressure>.88&&brakeHoldTime+1e-8>=1.8){
      tireLocked=true;
      tireRecovery=1.5;
    }
@@ -4872,7 +4897,7 @@ function drawRacingGuide(vp){
   if(p.arrow.includes(null))continue;
   for(const [x,y,z] of p.arrow)vertices.push(x,y,z,red?1:.08,red?.035:.95,.055);
  }
- gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,Number(guideOpacity.value)/100);
+ gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,tutorial?Math.max(.5,Number(guideOpacity.value)/100):Number(guideOpacity.value)/100);
  gl.bindBuffer(gl.ARRAY_BUFFER,guideBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STREAM_DRAW);
  gl.enableVertexAttribArray(locPos);gl.vertexAttribPointer(locPos,3,gl.FLOAT,false,24,0);
  gl.enableVertexAttribArray(locCol);gl.vertexAttribPointer(locCol,3,gl.FLOAT,false,24,12);
@@ -5064,7 +5089,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
- if(!labMode&&(selectedTrack==='silverstone'||Object.hasOwn(importedGuideLines,selectedTrack))&&guideToggle.checked&&Number(guideOpacity.value)>0&&(gameStarted||countdownActive||replayView))drawRacingGuide(mvp);
+ if(!labMode&&(selectedTrack==='silverstone'||Object.hasOwn(importedGuideLines,selectedTrack))&&(tutorial||(guideToggle.checked&&Number(guideOpacity.value)>0))&&(gameStarted||countdownActive||replayView))drawRacingGuide(mvp);
  if(liveField && labOptions.lighting)drawLiveShadows(mvp,liveField);
  else if(!liveField || labOptions.shadow)renderRealCarShadows(mvp);
  if(spraying){
@@ -5509,7 +5534,7 @@ function updateResumeCountdown(now){
    showPauseOverlay('RESUMING IN '+remaining,'SPACE · 3-second restart countdown');
  }
 }
-coreModelLoadPromise=labMode?null:Promise.all([loadCustomCar(),loadNpcCar(),loadFerrariCar(),loadMercedesCar()]);
+coreModelLoadPromise=labMode?null:tutorialMode?loadMercedesCar():Promise.all([loadCustomCar(),loadNpcCar(),loadFerrariCar(),loadMercedesCar()]);
 const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');if(silverstoneSelectButton){silverstoneSelectButton.disabled=true;const action=silverstoneSelectButton.querySelector('.mode-action');if(action)action.textContent='LOADING TRACK MODEL…';}
 const silverstoneReady=labMode?null:(async()=>{
  try{
@@ -5518,7 +5543,7 @@ const silverstoneReady=labMode?null:(async()=>{
  }catch(e){console.warn('Mirror unavailable',e);}
  await loadSilverstoneTrack();
 })();
-if(!labMode)loadShanghaiTrack();
+if(!labMode&&!tutorialMode)loadShanghaiTrack();
 
 let gameAudioContext,gameAudioEngine;
 const audioControls=document.createElement('div');
@@ -5577,7 +5602,7 @@ function qflAudioState(dt,throttle,brake){
  return lap.audio={gear,phase,intent:phase,elapsed:phase==='coast'?0:duration*(phase==='braking'?1-rev:rev)*.95,manualRevision:(prior?.manualRevision??0)+1};
 }
 
-function updateGameAudio(dt){if(!gameAudioEngine)return;const active=(replayView?replayView.playing:gameStarted&&gpCanDrive()&&!gamePaused&&!resumeCountdownActive)&&!document.hidden&&audioSetup.hidden;
+function updateGameAudio(dt){if(!gameAudioEngine)return;const active=(replayView?replayView.playing:gameStarted&&gpCanDrive()&&!gamePaused&&!resumeCountdownActive)&&!document.hidden&&audioSetup.hidden&&(!tutorial||tutorial.driving);
  if(!gameStarted&&!replayView)gameAudioEngine.reset();
  const throttle=replayView?replayView.throttle:!assistedPedal&&!!(keys.w||keys.arrowup),brake=replayView?replayView.brake:!!(assistedPedal||keys.s||keys.arrowdown);
  const qualifying=grandPrix?.phase==='qualifying';
@@ -5600,6 +5625,7 @@ let previous=performance.now(),setupFrame='';
 const setupScreens=['modeScreen','trackScreen','grandPrixSessionScreen','teamScreen'].map(gpElement);
 function loop(t){
  if(!gameStarted&&!countdownActive){
+  if(tutorial){previous=t;requestAnimationFrame(loop);return;}
   const menu=setupScreens.find(el=>!el.classList.contains('hidden'));
   if(menu){
    gpElement('raceMinimap').hidden=true;
@@ -5619,9 +5645,13 @@ function loop(t){
  const frameMs=spawned?0:Math.max(0,t-previous);
  const dt=Math.min(.04,frameMs/1000);previous=t;
  document.body.classList.toggle('in-session',practiceConfigured);
- document.body.classList.toggle('drive-active',practiceConfigured&&gpCanDrive()&&!gamePaused&&!resumeCountdownActive&&!replayView);
+ document.body.classList.toggle('drive-active',practiceConfigured&&gpCanDrive()&&!gamePaused&&!resumeCountdownActive&&!replayView&&(!tutorial||tutorial.driving));
  updateStartLights(t);updateResumeCountdown(t);
- if(gameStarted&&!gamePaused&&!resumeCountdownActive){
+ if(tutorial){
+  if(gameStarted&&tutorial.driving){
+   update(dt);updateRideHeights(dt);stepTutorial(dt);
+  }
+ }else if(gameStarted&&!gamePaused&&!resumeCountdownActive){
   if(!grandPrix){update(dt);samplePlayerForGhost(t);updateNpc(dt);updateRideHeights(dt);}
   else if(gpCanDrive()&&dt>0){update(dt);updateRideHeights(dt);}
  }
@@ -5636,7 +5666,7 @@ function loop(t){
   message='RACE END – '+(grandPrix.player.retired?'DNF':'P'+place);
  } else if(!replayView&&grandPrix&&grandPrix.elapsed<grandPrix.noticeUntil)message=grandPrix.notice||'';
  else if(!replayView&&!grandPrix&&practiceConfigured&&t<practiceCutUntil)message='CUT CORNER – +10s PENALTY';
- drawReplayFrame(t,grandPrix?.phase==='grid'?0:dt);
+ drawReplayFrame(t,grandPrix?.phase==='grid'||(tutorial&&!tutorial.driving)?0:dt);
  if(replayView?.match && replayView.time>=replayView.lap.finishTime)message='FINISHED';
  qflSetText('gpNotice',message);
  updateGameAudio(dt);
@@ -5691,6 +5721,9 @@ if(!labMode)requestAnimationFrame(loop);
  }
  gpElement('menuSettings').addEventListener('click',e=>openSettings(e.currentTarget));
  settingsToggle.addEventListener('click',()=>settingsPanel.hidden?openSettings(settingsToggle):finishSettings());
+ const tutorialButton=gpElement('launchTutorial');
+ tutorialButton.hidden=!!globalThis.raceArchive;
+ tutorialButton.onclick=()=>location.assign(new URL('./tutorial.html',document.baseURI).href);
  for(const id of ['settingsClose','settingsContinue'])gpElement(id).addEventListener('click',finishSettings);
  document.querySelectorAll('.camera-choice').forEach(btn=>btn.addEventListener('click',()=>setCameraView(btn.dataset.view)));
  syncCameraChoice();
@@ -5939,6 +5972,53 @@ async function prepareLiveGraphics(status,fullGrid){
   console.warn(selectedTrack+' lighting unavailable',e);
  }
 }
+let tutorialProgress;
+const tutorialGates=tutorial?routeCheckpointPositions(circuit,silverstoneCornerGates):null;
+function resetTutorialCar(progress){
+ const wear=[...tyreHealth];
+ const pose=circuit.poseAt(progress);
+ gpPlacePlayer(pose);
+ tyreHealth.splice(0,4,...wear);
+ tutorialProgress=progress;
+ clearDriveKeys();updateRideHeights(0);updateTyreHud();
+}
+function stepTutorial(dt){
+ // Use a local projection while driving. Adjacent hairpin legs must not
+ // advance the lesson or move the recovery point forward on a shortcut.
+ const pose=circuit.project(carX,carZ,tutorialProgress);
+ const reachable=Math.abs(pose.progress-tutorialProgress)<=Math.max(6,dt*125);
+ const off=gpOutsideLimits(silverstoneTyreTouchesTrack,carX,carZ,carHeading,frontWheelSteer);
+ if(reachable&&!off)tutorialProgress=pose.progress;
+ const result=tutorial.tick(dt,tutorialProgress,{
+  brake:keys.s||keys.arrowdown,right:keys.d||keys.arrowright,
+  canBrake:carSpeed>.25,off
+ },tutorialGates);
+ if(result.reset!==undefined)resetTutorialCar(result.reset);
+ if(result.lock){
+  tireLocked=true;tireRecovery=1.5;lockedFront=smokingFront=3;frontSlip=1;
+  // Demonstrate wear before freezing the car. This is a one-off lesson effect.
+  wearTyres(.8,Math.max(3,carSpeed),1,true,wheelSurfaces());
+  updateTyreHud();clearDriveKeys();tutorial.locked();
+ }
+ if(!tutorial.driving)clearDriveKeys();
+}
+if(tutorial){
+ (async()=>{
+  selectedTrack='silverstone';selectedPlayerTeam='mercedes';
+  await Promise.all([silverstoneReady,coreModelLoadPromise]);
+  if(!silverstoneTrackBuffers||!mercedesCarAsset)throw Error('Tutorial car or track failed to load');
+  await prepareLiveGraphics(null,false);
+  trackBuffers=silverstoneTrackBuffers;
+  setWeather('sunny');
+  assist.settings.enabled=false;
+  tyreWearEnabled=true;tyreCompound='medium';
+  practiceConfigured=true;timingActive=false;
+  document.getElementById('modeScreen').classList.add('hidden');
+  resetTutorialCar(tutorial.start);
+  chase();gameStarted=true;tutorial.ready();
+  if(window.parent!==window)window.focus();
+ })().catch(error=>{console.error(error);tutorial.fail();});
+}
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
@@ -6030,7 +6110,7 @@ startGame({engineAudio:assets["assets/engine-source.mp3"]});
 
 story.remove();
 const download=document.getElementById('downloadOffline');
-if(download && !labRequested && !globalThis.raceArchive && location.protocol!=='file:'){
+if(download && !tutorialMode && !labRequested && !globalThis.raceArchive && location.protocol!=='file:'){
  download.hidden=false;
  download.onclick=async()=>{
   const label=download.querySelector('span');
@@ -6051,4 +6131,4 @@ if(download && !labRequested && !globalThis.raceArchive && location.protocol!=='
   }
  };
 }
-} catch(error) { if(labRequested)window.labError=error.message; status.textContent='Unable to load Silverstone: '+error.message; console.error(error); }
+} catch(error) { tutorial?.fail(); if(labRequested)window.labError=error.message; status.textContent='Unable to load Silverstone: '+error.message; console.error(error); }

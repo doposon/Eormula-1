@@ -1,0 +1,15 @@
+body.tutorial-mode :is(.topbar,#modeScreen,#helpToggle,#gameInfo,#telemetry,#drivingHud,#speedFx,#raceMinimap,#gpNotice,#touchControls,#touchExit,#touchCamera){display:none!important}
+body.tutorial-mode #tyreHud{top:76px;left:clamp(10px,2vw,28px)}
+#drivingTutorial{position:fixed;inset:0;z-index:8000;pointer-events:none;color:#f4fbfc;font-family:system-ui,sans-serif}
+#drivingTutorial [hidden]{display:none!important}
+.tutorial-top{display:flex;align-items:center;justify-content:space-between;padding:clamp(12px,2.5vw,32px);background:linear-gradient(#071017de,transparent)}
+.tutorial-top h1,.tutorial-finish h2{margin:0;font-size:clamp(24px,4vw,56px);line-height:1.05}
+#drivingTutorial button{pointer-events:auto;cursor:pointer;border:1px solid #7d9baa;border-radius:6px;background:#0e202aea;color:inherit;font:inherit;font-weight:700;padding:.65em 1.05em}
+#drivingTutorial button:focus-visible{outline:3px solid #75f4de;outline-offset:3px}
+.tutorial-cue{position:absolute;top:16%;left:50%;transform:translateX(-50%);max-width:60vw;padding:.5em .9em;background:#0b1b25eb;border-bottom:3px solid #75f4de;font-size:clamp(14px,2.3vw,27px);font-weight:700;text-align:center}
+.tutorial-dialogue{position:absolute;inset:auto 0 0;pointer-events:auto;background:#091924f5;border-top:1px solid #466371;padding:clamp(14px,3vw,32px);padding-bottom:max(14px,env(safe-area-inset-bottom));font-size:clamp(15px,2.3vw,24px)}
+.tutorial-dialogue p{margin:0 0 .65em;max-width:68ch;line-height:1.55}
+.tutorial-dialogue ul{margin:.35em 0 .6em;padding-left:1.25em;font-size:.78em;line-height:1.55}
+.tutorial-actions{display:flex;justify-content:flex-end}
+.tutorial-finish{position:absolute;inset:0;pointer-events:auto;background:linear-gradient(110deg,#071019ed,#07101949 70%);display:flex;flex-direction:column;justify-content:space-between;padding:clamp(20px,5vw,68px)}
+.tutorial-finish .tutorial-actions{justify-content:flex-end}
