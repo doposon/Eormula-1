@@ -4828,7 +4828,7 @@ guideOpacity.oninput=()=>{
  updateGuideOpacity();
  try{localStorage.setItem('silverstone.guideOpacity',guideOpacity.value);}catch{}
 };
-const importedGuideLines={singapore:[...singaporeCenterline].reverse()};
+const importedGuideLines={singapore:[...singaporeCenterline].reverse(),spa:spaCenterline};
 function drawRacingGuide(vp){
  let guide=racingGuides.get(selectedTrack);
  const silverstone=selectedTrack==='silverstone';
