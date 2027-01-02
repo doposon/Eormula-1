@@ -1665,13 +1665,14 @@ function gpStep(dt, frameMs) {
  }
 }
 
-let labOptions, labLight, carShadows, labMirror, drawMirror, blurTrack;
+let labOptions, labLight, openSkyLight, carShadows, labMirror, drawMirror, blurTrack;
+const importedMirrors=new Map();
 let distantCars = new Map();
 const playerReceiver={player:true},ghostReceiver={player:false};
 const assist=setupAssists(gpElement('settingsAssistsSlot'));
 const preferences=graphicsSettings(gpElement('settingsVideoGraphicsSlot'),sceneTarget.available);
 const liveOptions={...preferences,field:true,sun:1};
-const roadAt=(x,z)=>venueContactAt('silverstone','road',x,z)??trackGroundY(x,z);
+const roadAt=(x,z)=>venueContactAt(selectedTrack,'road',x,z,selectedTrack==='singapore'?47.54:0)??trackGroundY(x,z);
 function modelRoadHeight(team,x,z){
  return roadAt(x,z)-carShadows.bottom(team)*raceCarScale(team);
 }
@@ -1695,7 +1696,8 @@ function liveRenderField(){
  return field;
 }
 function drawLiveShadows(vp,field){
- carShadows.draw(vp,field,true,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,liveOptions.shadow);
+ carShadows.draw(vp,field,true,sunDirection,WEATHER[weatherKey].cloud,activeCarCameraPosition,
+  liveOptions.shadow&&cachedStencilBits>=2,selectedTrack==='silverstone');
  gl.useProgram(prog);
 }
 function gpDrawField(viewProj) {
@@ -2943,6 +2945,10 @@ if(!gl.getProgramParameter(importedProg,gl.LINK_STATUS))throw new Error('Importe
 const impLoc={p:gl.getAttribLocation(importedProg,'aImportPos'),n:gl.getAttribLocation(importedProg,'aImportNormal'),uv:gl.getAttribLocation(importedProg,'aImportUV'),vp:gl.getUniformLocation(importedProg,'uImportVP'),obj:gl.getUniformLocation(importedProg,'uImportObject'),sun:gl.getUniformLocation(importedProg,'uImportSun'),tex:gl.getUniformLocation(importedProg,'uImportTex'),color:gl.getUniformLocation(importedProg,'uImportColor'),has:gl.getUniformLocation(importedProg,'uImportHasTex'),cut:gl.getUniformLocation(importedProg,'uImportCutoff'),opacity:gl.getUniformLocation(importedProg,'uImportOpacity'),opaque:gl.getUniformLocation(importedProg,'uImportOpaque')};
 const IMP_SPA_MODEL=new Float32Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]); // exported Spa root: x,y,z -> x,-z,y
 const IMP_SG_MODEL=new Float32Array([2.1,0,0,0, 0,0,2.1,0, 0,-2.1,0,0, 0,0,0,1]);
+const importedLighting={
+ spa:{scale:1,facadeHeight:-Infinity,tarmac:new Set([45,58,59,60,63,65,72,81]),kerb:new Set([3,66])},
+ singapore:{scale:2.1,facadeHeight:49,tarmac:new Set([29,182]),roadPaint:new Set([183,184]),kerb:new Set([185,186])},
+};
 let importedTracks={spa:null,singapore:null},importedLoading={};
 async function loadImportedCircuit(key){
  if(importedTracks[key])return importedTracks[key];
@@ -2979,6 +2985,14 @@ async function loadImportedCircuit(key){
    }catch(e){console.warn(key,'source image',i,'could not load',e);}
    if(i%12===0)await new Promise(resolve=>requestAnimationFrame(resolve));
   }
+  const profile=importedLighting[key];
+  let mirror;
+  if(profile){
+   try{
+    const {makeMirror}=await import('./lab-mirror.mjs?v=venue1');
+    mirror=makeMirror(gl,shader,sceneTarget,profile);
+   }catch(e){console.warn(key,'mirror unavailable',e);}
+  }
   const draws=[];
   for(let meshIndex=0;meshIndex<doc.meshes.length;meshIndex++){
    const mesh=doc.meshes[meshIndex];
@@ -2998,15 +3012,18 @@ async function loadImportedCircuit(key){
    if(inds&&inds.componentType===5125&&!uintIndices)throw new Error(key+' requires OES_element_index_uint');
    const mat=doc.materials[prim.material]||{},pbr=mat.pbrMetallicRoughness||{},ti=pbr.baseColorTexture;
    const texEntry=ti?doc.textures[ti.index]:null;
-   const tarmac=key==='singapore'&&[29,182].includes(prim.material);
+   const tarmac=profile.tarmac.has(prim.material);
+   const receivesShadow=tarmac||profile.kerb.has(prim.material)||!!profile.roadPaint?.has(prim.material);
    const forceOpaque=(key==='singapore'&&[29,178,182,183,184,185,186].includes(prim.material))||(!mat.alphaMode||mat.alphaMode==='OPAQUE');
-   draws.push({bounds:authoredBounds(doc.accessors[a.POSITION],key==='singapore'?2.1:1),pb:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),nb:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,ub:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,ib:inds?silverstoneBuffer(inds.array,gl.ELEMENT_ARRAY_BUFFER):null,count:inds?inds.count:p.count,indexType:inds?(inds.componentType===5125?gl.UNSIGNED_INT:inds.componentType===5123?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE):null,tex:texEntry?imageTex[texEntry.source]:white,useTex:!!texEntry,color:tarmac?[.55,.57,.60,1]:(pbr.baseColorFactor||[1,1,1,1]),material:prim.material,forceOpaque,cut:forceOpaque?0:(mat.alphaMode==='MASK'?(mat.alphaCutoff??.5):.001),blended:!forceOpaque&&mat.alphaMode==='BLEND',twoSided:!!mat.doubleSided});
+   if(mirror&&inds&&forceOpaque&&!receivesShadow&&!/grass|sand|dirt/i.test(mat.name||''))mirror.collect(prim.material,p.array,inds.array);
+   const surfaceClass=tarmac?1:key==='spa'&&/^grass/i.test(mat.name||'')?2:0;
+   draws.push({bounds:authoredBounds(doc.accessors[a.POSITION],profile.scale),pb:silverstoneBuffer(p.array,gl.ARRAY_BUFFER),nb:normal?silverstoneBuffer(normal.array,gl.ARRAY_BUFFER):null,ub:uv?silverstoneBuffer(uv.array,gl.ARRAY_BUFFER):null,ib:inds?silverstoneBuffer(inds.array,gl.ELEMENT_ARRAY_BUFFER):null,count:inds?inds.count:p.count,indexType:inds?(inds.componentType===5125?gl.UNSIGNED_INT:inds.componentType===5123?gl.UNSIGNED_SHORT:gl.UNSIGNED_BYTE):null,tex:texEntry?imageTex[texEntry.source]:white,useTex:!!texEntry,color:key==='singapore'&&tarmac?[.55,.57,.60,1]:(pbr.baseColorFactor||[1,1,1,1]),forceOpaque,cut:forceOpaque?0:(mat.alphaMode==='MASK'?(mat.alphaCutoff??.5):.001),blended:!forceOpaque&&mat.alphaMode==='BLEND',surfaceClass,receivesShadow});
    }
    if(meshIndex%4===0)await new Promise(resolve=>requestAnimationFrame(resolve));
   }
   if(key==='spa'){await prepareSpaField();await preparePreciseSpaTerrain();}
   await prepareVenueWallCollision(key);
-  importedTracks[key]={draws,transform:key==='spa'?IMP_SPA_MODEL:IMP_SG_MODEL};
+  importedTracks[key]={draws,transform:key==='spa'?IMP_SPA_MODEL:IMP_SG_MODEL,mirror};
   console.info(key,'original GLB loaded, primitives',draws.length,'grid count',key==='spa'?SPA_SEMANTIC_META.grid.length:SINGAPORE_SEMANTIC_META.grid.length);
   action.innerHTML='SELECT '+key.toUpperCase()+' PREVIEW <b>→</b>';
   card.disabled=false;return importedTracks[key];
@@ -3034,20 +3051,38 @@ function authoredBounds(acc,scale=1){
 
 function renderImportedCircuit(key,vp){
  const asset=importedTracks[key];if(!asset)return;
- gl.useProgram(importedProg);gl.uniformMatrix4fv(impLoc.vp,false,vp);gl.uniformMatrix4fv(impLoc.obj,false,asset.transform);gl.uniform3fv(impLoc.sun,sunDirection);gl.uniform1i(impLoc.tex,0);gl.activeTexture(gl.TEXTURE0);
+ const enhanced=openSkyLight&&labOptions?.lighting;
+ const loc=enhanced?silverstoneLoc:impLoc;
+ gl.useProgram(enhanced?silverstoneProg:importedProg);
+ gl.uniformMatrix4fv(loc.vp,false,vp);gl.uniform3fv(loc.sun,sunDirection);gl.uniform1i(loc.tex,0);gl.activeTexture(gl.TEXTURE0);
+ if(enhanced){
+  gl.uniform1f(loc.scale,asset.transform[0]);gl.uniform1i(loc.imported,1);
+  gl.uniform1f(loc.grassOn,0);gl.uniform1f(velocityDepth,0);
+  gl.disableVertexAttribArray(loc.lane);gl.vertexAttrib1f(loc.lane,32);
+ }else gl.uniformMatrix4fv(loc.obj,false,asset.transform);
+ gl.disable(gl.CULL_FACE); // preserve authored winding under axis changes
+ const roadStencil=enhanced&&cachedStencilBits>=2;
  const drawPart=d=>{
-  if(d.twoSided)gl.disable(gl.CULL_FACE);else gl.disable(gl.CULL_FACE); // preserve authored winding under axis changes
-  gl.uniform4fv(impLoc.color,d.color);gl.uniform1f(impLoc.cut,d.cut);gl.uniform1f(impLoc.opacity,1.);gl.uniform1f(impLoc.opaque,d.forceOpaque?1.:0.);
-  gl.uniform1f(impLoc.has,d.useTex?1.:0.);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(d.tex));
-  gl.bindBuffer(gl.ARRAY_BUFFER,d.pb);gl.enableVertexAttribArray(impLoc.p);gl.vertexAttribPointer(impLoc.p,3,gl.FLOAT,false,0,0);
-  if(d.ub){gl.bindBuffer(gl.ARRAY_BUFFER,d.ub);gl.enableVertexAttribArray(impLoc.uv);gl.vertexAttribPointer(impLoc.uv,2,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(impLoc.uv);gl.vertexAttrib2f(impLoc.uv,0,0);}
-  if(d.nb){gl.bindBuffer(gl.ARRAY_BUFFER,d.nb);gl.enableVertexAttribArray(impLoc.n);gl.vertexAttribPointer(impLoc.n,3,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(impLoc.n);gl.vertexAttrib3f(impLoc.n,0,0,1);}
+  if(roadStencil)gl.stencilFunc(gl.ALWAYS,d.receivesShadow?1:0,255);
+  gl.uniform4fv(loc.color,d.color);gl.uniform1f(loc.opaque,d.forceOpaque?1.:0.);
+  if(enhanced){
+   gl.uniform1f(loc.cutoff,d.cut);gl.uniform1f(loc.surfaceClass,d.surfaceClass);
+   gl.uniform1f(loc.useTex,d.useTex?1:0);
+  }else{
+   gl.uniform1f(loc.cut,d.cut);gl.uniform1f(loc.opacity,1.);gl.uniform1f(loc.has,d.useTex?1:0);
+  }
+  gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(d.tex));
+  gl.bindBuffer(gl.ARRAY_BUFFER,d.pb);gl.enableVertexAttribArray(loc.p);gl.vertexAttribPointer(loc.p,3,gl.FLOAT,false,0,0);
+  if(d.ub){gl.bindBuffer(gl.ARRAY_BUFFER,d.ub);gl.enableVertexAttribArray(loc.uv);gl.vertexAttribPointer(loc.uv,2,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(loc.uv);gl.vertexAttrib2f(loc.uv,0,0);}
+  if(d.nb){gl.bindBuffer(gl.ARRAY_BUFFER,d.nb);gl.enableVertexAttribArray(loc.n);gl.vertexAttribPointer(loc.n,3,gl.FLOAT,false,0,0);}else{gl.disableVertexAttribArray(loc.n);gl.vertexAttrib3f(loc.n,0,0,1);}
   if(d.ib){gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,d.ib);gl.drawElements(gl.TRIANGLES,d.count,d.indexType,0);}else gl.drawArrays(gl.TRIANGLES,0,d.count);
  };
  gl.disable(gl.BLEND);gl.depthMask(true);
  for(const d of asset.draws)if(!d.blended&&visibleImportedBounds(vp,d.bounds))drawPart(d);
+ if(roadStencil)gl.stencilMask(0);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
  for(const d of asset.draws)if(d.blended&&visibleImportedBounds(vp,d.bounds))drawPart(d);
+ if(roadStencil)gl.stencilMask(255);
  gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(prog);
 }
 function markedTrackGrid(track,index){
@@ -3095,13 +3130,15 @@ const silverstoneVs=`attribute float aLane;varying float vLane;
 attribute vec3 aP;attribute vec2 aUV;attribute vec3 aN;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
-uniform mat4 uVP;uniform vec3 uSun;varying vec2 vUV;varying float vLit;varying float vRoadUp;
-void main(){vec3 p=vec3(aP.x,-aP.z,aP.y);vec3 n=normalize(vec3(aN.x,-aN.z,aN.y));
+uniform mat4 uVP;uniform vec3 uSun;uniform float uTrackScale;varying vec2 vUV;varying float vLit;varying float vRoadUp;
+void main(){vec3 p=vec3(aP.x,-aP.z,aP.y)*uTrackScale;vec3 n=normalize(vec3(aN.x,-aN.z,aN.y));
  vTrackPosition=p;vLane=aLane;
  vTrackNormal=n;
  vRoadUp=abs(n.y);gl_Position=uVP*vec4(p,1.0);vUV=aUV;vLit=0.67+0.33*max(dot(n,normalize(uSun)),0.0);}`;
 const silverstoneFs=`precision highp float;
 uniform float uVelocityDepth;
+uniform bool uImportedAlpha;
+uniform float uForceOpaque;
 varying highp vec3 vTrackPosition;
 varying vec3 vTrackNormal;
 varying float vLane;
@@ -3123,6 +3160,7 @@ vec4 groundSample(vec2 uv,vec2 a,vec2 b,vec2 c,vec3 w){
  return texture2D(uGrass,uv+a)*w.x+texture2D(uGrass,uv+b)*w.y+texture2D(uGrass,uv+c)*w.z;
 }
 void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
+ if(uImportedAlpha&&uForceOpaque>.5)c.a=1.;
  if(c.a<uCutoff)discard;
  vec3 rgb=c.rgb*vLit;
  if(uHDR)rgb=c.rgb*(uSkyRGB+uSunRGB*max(0.,(vLit-.67)/.33));
@@ -3274,7 +3312,7 @@ void main(){vec4 c=uColor*(uUseTex>0.5?texture2D(uTex,vUV):vec4(1.0));
   rgb=air(rgb,p);
  }
  float alpha=uVelocityDepth>.5?1./(1.+uVelocityDepth*gl_FragCoord.w):1.;
- gl_FragColor=vec4(rgb,uSurfaceClass>2.5?c.a*0.30:alpha);}`;
+ gl_FragColor=vec4(rgb,uImportedAlpha?c.a:(uSurfaceClass>2.5?c.a*0.30:alpha));}`;
 const silverstoneProg=gl.createProgram();
 gl.attachShader(silverstoneProg,shader(gl.VERTEX_SHADER,silverstoneVs));
 gl.attachShader(silverstoneProg,shader(gl.FRAGMENT_SHADER,weatherFragment(silverstoneFs)));
@@ -3282,6 +3320,9 @@ gl.linkProgram(silverstoneProg);
 if(!gl.getProgramParameter(silverstoneProg,gl.LINK_STATUS))throw new Error('Silverstone shader: '+gl.getProgramInfoLog(silverstoneProg));
 const velocityDepth=gl.getUniformLocation(silverstoneProg,'uVelocityDepth');
 const silverstoneLoc={lane:gl.getAttribLocation(silverstoneProg,'aLane'),p:gl.getAttribLocation(silverstoneProg,'aP'),uv:gl.getAttribLocation(silverstoneProg,'aUV'),n:gl.getAttribLocation(silverstoneProg,'aN'),vp:gl.getUniformLocation(silverstoneProg,'uVP'),sun:gl.getUniformLocation(silverstoneProg,'uSun'),tex:gl.getUniformLocation(silverstoneProg,'uTex'),color:gl.getUniformLocation(silverstoneProg,'uColor'),cutoff:gl.getUniformLocation(silverstoneProg,'uCutoff'),useTex:gl.getUniformLocation(silverstoneProg,'uUseTex'),surfaceClass:gl.getUniformLocation(silverstoneProg,'uSurfaceClass'),grass:gl.getUniformLocation(silverstoneProg,'uGrass'),grassOn:gl.getUniformLocation(silverstoneProg,'uGrassOn')};
+Object.assign(silverstoneLoc,{scale:gl.getUniformLocation(silverstoneProg,'uTrackScale'),
+ imported:gl.getUniformLocation(silverstoneProg,'uImportedAlpha'),opaque:gl.getUniformLocation(silverstoneProg,'uForceOpaque'),
+ mirrorActive:gl.getUniformLocation(silverstoneProg,'uMirrorActive')});
 const GRASS_UNIT=8;
 let grassTexture=null;
 if(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>GRASS_UNIT){
@@ -3397,6 +3438,7 @@ async function loadSilverstoneTrack(){
 function renderOriginalSilverstone(vp){
  if(!silverstoneOriginalDraws.length)return;
  gl.useProgram(silverstoneProg);gl.uniformMatrix4fv(silverstoneLoc.vp,false,vp);
+ gl.uniform1f(silverstoneLoc.scale,1);gl.uniform1i(silverstoneLoc.imported,0);
  gl.uniform3fv(silverstoneLoc.sun,sunDirection);gl.uniform1i(silverstoneLoc.tex,0);gl.activeTexture(gl.TEXTURE0);
  gl.uniform1f(silverstoneLoc.grassOn,grassTexture?1:0);
  if(grassTexture){gl.uniform1i(silverstoneLoc.grass,GRASS_UNIT);gl.activeTexture(gl.TEXTURE0+GRASS_UNIT);gl.bindTexture(gl.TEXTURE_2D,sceneTarget.albedo(grassTexture));gl.activeTexture(gl.TEXTURE0);}
@@ -3782,7 +3824,7 @@ function updateRideHeights(dt){
 }
 function modelGroundY(team,y){return y-(['spa','singapore'].includes(selectedTrack)&&team==='redbull'?.075:0);}
 function playerBodyFrame(){
- const gy=!labMode&&labOptions?.lighting?modelRoadHeight(selectedPlayerTeam,carX,carZ)+playerVisualSuspension.heave:
+ const gy=!labMode&&selectedTrack==='silverstone'&&labOptions?.lighting?modelRoadHeight(selectedPlayerTeam,carX,carZ)+playerVisualSuspension.heave:
    (['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?playerRideY+playerVisualSuspension.heave:trackGroundY(carX,carZ);
  return carBodyFrame(selectedPlayerTeam,carX,modelGroundY(selectedPlayerTeam,gy),carZ,carHeading,playerVisualSuspension,raceCarScale(selectedPlayerTeam));
 }
@@ -3892,7 +3934,7 @@ async function ensureTeamModelReady(team){
 function drawNpcCar(viewProj){
  if(!npcGhostActive)return false;
  activeCarSuspension=npcKerbSusp;
- const gy=labOptions?.lighting?modelRoadHeight(selectedNpcTeam,npcX,npcZ)+npcKerbSusp.heave:
+ const gy=selectedTrack==='silverstone'&&labOptions?.lighting?modelRoadHeight(selectedNpcTeam,npcX,npcZ)+npcKerbSusp.heave:
    (['shanghai','silverstone','spa','singapore'].includes(selectedTrack))?modelGroundY(selectedNpcTeam,npcRideY+npcKerbSusp.heave):trackGroundY(npcX,npcZ);
  const p=carBodyFrame(selectedNpcTeam,npcX,gy,npcZ,npcHeading,npcKerbSusp,raceCarScale(selectedNpcTeam));
  return drawSingleCarAt(viewProj,raceCarAsset(selectedNpcTeam),p.x,p.y,p.z,p.heading,npcWheelSpin,npcFrontWheelSteer,ghostReceiver);
@@ -4725,23 +4767,31 @@ function draw(now,dt){
  }
  const view=lookAt(eye,center,cameraUp),proj=perspective(fovDegrees*rad,aspect,nearPlane,(['silverstone','shanghai','spa','singapore'].includes(selectedTrack))?12000:650),mvp=multiply(proj,view);
  activeCarCameraPosition=eye;
- if(labLight&&(labMode||selectedTrack==='silverstone'||liveOptions.lighting)){
+ const importedVenue=Object.hasOwn(importedLighting,selectedTrack);
+ const venueLight=importedVenue?openSkyLight:selectedTrack==='silverstone'?labLight:null;
+ const activeLight=venueLight??labLight??openSkyLight;
+ if(activeLight){
    if(!labMode){
     liveOptions.sun=sunPresetIndex;
     Object.assign(liveOptions,preferences);
-    liveOptions.lighting=preferences.lighting && selectedTrack==='silverstone';
-    liveOptions.lod=preferences.lod && liveOptions.lighting;
+    liveOptions.lighting=preferences.lighting && !!venueLight;
+    liveOptions.lod=preferences.lod && liveOptions.lighting && selectedTrack==='silverstone';
     labOptions=liveOptions;
    }
-   labLight(labOptions,sunDirection,eye,carX,carZ);
+   activeLight(labOptions,sunDirection,eye,carX,carZ);
    gl.useProgram(carProg);gl.uniform1f(useAoLoc,+labOptions.occlusion);
  }
- const liveField=!labMode&&labLight&&selectedTrack==='silverstone' ? liveRenderField() : null;
- if(drawMirror&&selectedTrack==='silverstone'){
+ const liveField=!labMode&&venueLight ? liveRenderField() : null;
+ if(selectedTrack==='silverstone'||importedVenue){
+   const mirror=importedVenue?importedMirrors.get(selectedTrack):drawMirror;
+   if(mirror){
    const wet=labOptions.lighting && labOptions.reflections && WEATHER[weatherKey].rain>0;
-   const contact=(x,z)=>venueContactAt('silverstone','road',x,z,playerRideY,true);
-   drawMirror(mvp,eye,carX,carZ,wet?contact(carX,carZ):null,
+   const contact=(x,z)=>venueContactAt(selectedTrack,'road',x,z,playerRideY,true);
+   mirror(mvp,eye,carX,carZ,wet?contact(carX,carZ):null,
      liveField||grandPrix?.field,labOptions.field,carShadows,contact,visibleImportedBounds);
+   }else{
+    gl.useProgram(silverstoneProg);gl.uniform1f(silverstoneLoc.mirrorActive,0);
+   }
  }
  // Reuse the track's packed depth for soft spray, including car silhouettes.
  const tyreFrame=!labMode&&gameStarted&&gpCanDrive()&&!replayView?
@@ -4802,7 +4852,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
- if(liveField && labOptions.lighting)drawLiveShadows(mvp,liveField);
+ if(liveField && labOptions.lighting && carShadows)drawLiveShadows(mvp,liveField);
  else if(!liveField || labOptions.shadow)renderRealCarShadows(mvp);
  if(spraying){
    gl.colorMask(true,true,true,true);
@@ -4823,7 +4873,7 @@ function draw(now,dt){
    wakeWater=sprayPass.draw();
    gl.useProgram(prog);
  }
- if(labMode||selectedTrack!=='silverstone'||preferences.rain)renderWeather(mvp,eye,dt);
+ if(labMode||(!importedVenue&&selectedTrack!=='silverstone')||preferences.rain)renderWeather(mvp,eye,dt);
  gl.colorMask(true,true,true,true);
  sceneTarget.present(daylight.exposure);
  if(!labMode)requestAnimationFrame(loop);
@@ -5195,7 +5245,7 @@ coreModelLoadPromise=labMode?null:Promise.all([loadCustomCar(),loadNpcCar(),load
 const silverstoneSelectButton=document.getElementById('selectSilverstoneTrack');if(silverstoneSelectButton){silverstoneSelectButton.disabled=true;const action=silverstoneSelectButton.querySelector('.mode-action');if(action)action.textContent='LOADING TRACK MODEL…';}
 const silverstoneReady=labMode?null:(async()=>{
  try{
-  const {makeMirror}=await import('./lab-mirror.mjs?v=p2');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=venue1');
   labMirror=makeMirror(gl,shader,sceneTarget);
  }catch(e){console.warn('Mirror unavailable',e);}
  await loadSilverstoneTrack();
@@ -5524,6 +5574,7 @@ document.getElementById('confirmTeamSelection').addEventListener('click',async f
    if(status)status.textContent='LOADING '+teamDisplayName(playerTeam)+' + '+teamDisplayName(npcTeam)+'…';
    await Promise.all([ensureTeamModelReady(playerTeam),ensureTeamModelReady(npcTeam)]);
    if(selectedTrack==='silverstone')await prepareLiveGraphics(status,false);
+   if(Object.hasOwn(importedLighting,selectedTrack))await prepareImportedGraphics(selectedTrack,status);
    if(status)status.textContent='CARS READY · START LIGHTS NEXT';
    beginPracticeStart(selectedNpcDifficulty);
   }
@@ -5555,8 +5606,26 @@ document.getElementById('backFromGrandPrixSession').addEventListener('click',()=
  document.getElementById('modeScreen').classList.remove('hidden');
 });
 let attachCarSurfaces;
+function lightingTeamAssets(){
+ return [userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),ferrariCarAsset,npcCarAsset];
+}
+async function prepareImportedGraphics(track,status){
+ if(status)status.textContent=track.toUpperCase()+' · PREPARING LIGHTING…';
+ try{
+  const lighting=await import('./lab-lighting.mjs?v=venue1');
+  attachCarSurfaces??=await lighting.loadCarSurfaces(gl);
+  attachCarSurfaces(lightingTeamAssets());
+  carShadows??=await lighting.createCarShadows(renderer,roadAt,visibleImportedBounds,sunVisibilityGLSL,carProg,raceCarScale);
+  openSkyLight??=lighting.prepareOpenSkyLighting(gl,[carProg,skyProg,silverstoneProg]);
+ }catch(e){console.warn(track,'lighting unavailable',e);}
+ const mirror=importedTracks[track]?.mirror;
+ if(openSkyLight&&mirror&&!importedMirrors.has(track)){
+  try{importedMirrors.set(track,mirror.upload(silverstoneProg));}
+  catch(e){console.warn(track,'mirror unavailable',e);}
+ }
+}
 async function prepareSilverstoneGraphics(fullGrid){
- const lighting=await import('./lab-lighting.mjs?v=shadow-fit');
+ const lighting=await import('./lab-lighting.mjs?v=venue1');
  if(!sprayPass&&gl.getContextAttributes().alpha){
   try{
    const {createSpray}=await import('./lab-spray.mjs?v=p2');
@@ -5572,10 +5641,7 @@ async function prepareSilverstoneGraphics(fullGrid){
    blurTrack=gl.getContextAttributes().alpha?createTrackBlur(gl,shader,sceneTarget):null;
   }catch(e){blurTrack=null;console.warn('Motion blur unavailable',e);}
  }
- const teamAssets=[
-  userCarAsset,mercedesCarAsset,...['alpine','astonmartin','audi','haas','cadillac','racingbulls','williams'].map(team=>additionalTeamAssets[team]),
-  ferrariCarAsset,npcCarAsset
- ];
+ const teamAssets=lightingTeamAssets();
  attachCarSurfaces??=await lighting.loadCarSurfaces(gl);
  attachCarSurfaces(teamAssets);
  if(fullGrid&&!distantCars.size)distantCars=await lighting.loadDistanceModels(gl,teamAssets);
@@ -5597,7 +5663,7 @@ async function prepareLiveGraphics(status,fullGrid){
 if(labMode){
  window.labBoot=(async()=>{
   window.labProgress='正在解压银石模型与纹理…';
-  const {makeMirror}=await import('./lab-mirror.mjs?v=p2');
+  const {makeMirror}=await import('./lab-mirror.mjs?v=venue1');
   labMirror=makeMirror(gl,shader,sceneTarget);
   await loadSilverstoneTrack();
   drawMirror=labMirror.upload(silverstoneProg);

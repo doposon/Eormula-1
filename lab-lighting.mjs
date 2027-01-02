@@ -123,6 +123,41 @@ function makeGrain(gl) {
   return texture;
 }
 
+// Venues without baked probes or a solar map still share the material lighting.
+export function prepareOpenSkyLighting(gl, programs) {
+  gl.activeTexture(gl.TEXTURE0);
+  const grain=makeGrain(gl);
+  const neutral=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,neutral);
+  const empty=new Uint8Array(4);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,empty);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  const cube=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP,cube);
+  for(let side=0;side<6;side++)gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X+side,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,empty);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  const uniforms=programs.map(program=>{
+    const loc=name=>gl.getUniformLocation(program,name);
+    return {program,map:loc('uMap'),probe:loc('uProbe'),next:loc('uNextProbe'),
+      blend:loc('uProbeMix'),grain:loc('uGrain'),tune:loc('uFinish'),mode:loc('uLighting'),sun:loc('uLightDir'),eye:loc('uLightEye'),tone:loc('uEvening')};
+  });
+  return (options,sun,eye)=>{
+    for(const [unit,target,texture] of [[1,gl.TEXTURE_2D,neutral],[2,gl.TEXTURE_CUBE_MAP,cube],
+      [3,gl.TEXTURE_2D,grain],[7,gl.TEXTURE_CUBE_MAP,cube]]){
+      gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(target,texture);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    for(const u of uniforms){
+      gl.useProgram(u.program);
+      gl.uniform1i(u.map,1);
+      gl.uniform1i(u.probe,2);gl.uniform1i(u.next,7);gl.uniform1i(u.grain,3);
+      gl.uniform1f(u.blend,0);gl.uniform2f(u.tune,options.paintReflection??1,options.lightContrast??1);
+      gl.uniform3fv(u.sun,sun);gl.uniform3fv(u.eye,eye);gl.uniform1f(u.tone,options.sun===2?1:0);
+      gl.uniform3f(u.mode,+options.lighting,0,+options.reflections);
+    }
+  };
+}
+
 export async function prepareLighting(gl, programs, trackTextures, circuit) {
   const bytes = await inflate('lab-track-probes');
   const count = new Uint32Array(bytes,0,1)[0];
@@ -321,6 +356,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     uniform highp sampler2D uShapes;
     uniform sampler2D uUnderbody;
     uniform bool uHDR;
+    uniform bool uBakedSun;
     uniform float uCloud;
     varying highp vec3 world;
     varying highp vec3 mask;
@@ -351,14 +387,14 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
       float ambient=texture2D(uUnderbody,vec2(patchUV.x,(contact.z+patchUV.y)/16.)).r;
       float strength=mix(.59,.68,smoothstep(.45,.92,uLightDir.y));
       if(uHDR)strength=mix(.70,.82,smoothstep(.45,.92,uLightDir.y));
-      float shadow=coverage*sunVisibility(world)*mix(strength,.075,uCloud);
+      float shadow=coverage*(uBakedSun?sunVisibility(world):1.)*mix(strength,.075,uCloud);
       float alpha=1.-(1.-shadow)*(1.-.79*ambient);
       gl_FragColor=uHDR?vec4(.002,.003,.005,alpha):vec4(.018,.024,.036,alpha);
     }`);
   const loc=name=>gl.getUniformLocation(composite,name);
   gl.useProgram(composite);
   gl.uniform1i(loc('uMap'),1);
-  const hdrLoc=loc('uHDR');
+  const hdrLoc=loc('uHDR'),bakedSunLoc=loc('uBakedSun');
   gl.uniform1i(loc('uShapes'),5);
   gl.uniform1i(loc('uUnderbody'),6);
   const vpLoc=loc('uVP'),sunLoc=loc('uLightDir'),cloudLoc=loc('uCloud'),stepLoc=loc('uMapStep');
@@ -370,7 +406,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
   const mapWidth=mapSmall?2048:4096;
   const cache=[];
   const points=Array.from({length:20},()=>new Float32Array(9));
-  function draw(vp,field,showField,sun,cloud,eye,ground=true){
+  function draw(vp,field,showField,sun,cloud,eye,ground=true,bakedSun=true){
     receivers.clear();
     const jobs=[];
     let next=0,dirty=false;
@@ -449,6 +485,7 @@ export async function createCarShadows(renderer, roadAt, visible, visibilityGLSL
     }
     gl.useProgram(composite);
     gl.uniform1i(hdrLoc,+renderer.scene.active);
+    gl.uniform1i(bakedSunLoc,+bakedSun);
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(sunLoc,sun);
     gl.uniform2f(stepLoc,1/mapWidth,1/(mapWidth*1.5));
