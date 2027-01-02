@@ -20,12 +20,14 @@ body.tutorial-mode #drivingHud{left:50%;transform:translateX(-50%)}
 body.tutorial-mode:has(#settingsPanel:not([hidden])) #drivingTutorial{visibility:hidden}
 body.tutorial-mode #story{display:none}
 body.tutorial-return #story{display:grid;place-content:center}
-body.tutorial-return #modeScreen .menu-art{background:linear-gradient(0deg,#031018ce,transparent 54%),url('./assets/menu-track.webp') center/cover}
-body.tutorial-return #modeScreen :is(#menuArtwork,#menuEnglish,#menuChinese){visibility:hidden}
-.returned-lobby-title{position:absolute;top:9%;right:5%;margin:0;color:#f4fbfc;font-size:clamp(24px,6vw,96px)}
-body.tutorial-return #modeScreen .menu-hit:not([data-lang]){color:#f4fbfc;background:#061722ed;border:1px solid #68f0f0;border-radius:.5rem;font-size:clamp(12px,2.3vw,34px);font-weight:700}
 body.tutorial-mode #gpNotice{top:calc(16% + 7rem)}
 .tutorial-dialogue .tutorial-actions{min-height:80px;align-items:flex-end}
 @media(max-width:560px){.tutorial-dialogue .tutorial-actions{align-items:flex-start;padding-bottom:64px;min-height:0}}
 body.tutorial-mode #drivingHud{z-index:8001;pointer-events:none}
 body.tutorial-mode:has(#settingsPanel:not([hidden])) #drivingHud{visibility:hidden}
+html:lang(zh) .menu-art .menu-hit[data-label-zh]::before{
+ content:attr(data-label-zh);position:absolute;inset:3% 4%;display:grid;place-items:center;
+ border:1px solid #68f0f0;border-radius:.45em;background:#07191f;
+ color:#f4fbfc;transform:skewX(-25deg);font-size:clamp(12px,min(3vw,5vh),56px);font-weight:800
+}
+html:lang(zh) .menu-art .menu-hit[data-label-zh][aria-pressed=true]::before{background:#103945}

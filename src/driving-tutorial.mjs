@@ -5,7 +5,7 @@ const copyByLanguage={
  zh:{
   title:'新手教程',skip:'跳过',settings:'设置',dialogue:'教学提示',route:'正在读取银石赛道路线…',progress:'资源下载进度',
   download:'正在下载赛车和赛道资源…',unpack:'下载完成，正在解压赛道和奔驰模型…',graphics:'模型已就绪，正在准备光影和辅助线…',
-  intro:'你可以用 W、A、S、D 或方向键来控制。',practice:'按住 W、A、S、D 或方向键试一试。',
+  intro:'你可以用 W、A、S、D 或方向键来控制。点击右上角的「跳过」可以退出教程。',practice:'按住 W、A、S、D 或方向键试一试。',
   followLine:'跟着辅助线往前开一段吧。',turn:'请右转（D 或 →）',brakeCue:'长按刹车（S 或 ↓）',
   controls:['<b>V</b> 切换追尾、座舱、防滚架摄像机、前翼和车尾视角',
    '<b>R</b> 重置车辆，回到当前路段的检查点','<b>Esc / 空格</b> 暂停或继续，<b>Enter</b> 继续教学提示',
@@ -21,7 +21,7 @@ const copyByLanguage={
  en:{
   title:'Driving Tutorial',skip:'Skip',settings:'Settings',dialogue:'Tutorial instructions',route:'Loading the Silverstone circuit layout…',progress:'Asset download progress',
   download:'Downloading car and track assets…',unpack:'Download complete. Unpacking Silverstone and the Mercedes…',graphics:'Models ready. Setting up the lighting and racing line…',
-  intro:'Use W, A, S, D or the arrow keys to drive.',practice:'Try holding W, A, S, D or the arrow keys to see how the car responds.',
+  intro:'Use W, A, S, D or the arrow keys to drive. Select Skip in the top-right corner to exit.',practice:'Try holding W, A, S, D or the arrow keys to see how the car responds.',
   followLine:'Follow the racing line for a little while.',turn:'Turn right (D or →)',brakeCue:'Hold the brake (S or ↓)',
   controls:['<b>V</b> Cycle through chase, cockpit, T-cam, front-wing and rear-facing views',
    '<b>R</b> Reset the car to the current checkpoint','<b>Esc / Space</b> Pause or resume. <b>Enter</b> advances the lesson',
@@ -128,6 +128,7 @@ export function createDrivingTutorial(language,exit){
  }
  return {
   start:lesson.start,
+  finishDistance:lesson.finish,
   settingsButton,
   setSettingsOpen(open){
    settingsOpen=open;
@@ -151,10 +152,16 @@ export function createDrivingTutorial(language,exit){
   fail(){stage='error';say(strings.error,{timed:false});},
   togglePause,
   resetPoint(){hold=0;offTrack=0;return recovery;},
-  tick(dt,progress,{right,brake,off,canBrake},checkpoints){
+  tick(dt,progress,{right,brake,off,canBrake,crossedFinish},checkpoints){
    const latest=Math.max(lesson.start,Math.min(lesson.finish,progress));
    const min=stage==='brake'?lesson.brake-95:stage==='finish-drive'?lesson.straight-60:lesson.start;
    recovery=checkpoints.reduce((best,s)=>s>=min&&s<=latest&&s>best?s:best,min);
+   if(stage==='finish-drive'&&(crossedFinish||(!off&&progress>=lesson.finish))){
+    stage='finished';hideDialogue();prompt('');finish.hidden=false;
+    finishTimer=setTimeout(end,popupDuration);
+    finish.querySelector('h2').focus();
+    return {};
+   }
    offTrack=off?offTrack+dt:0;
    if(offTrack>.3){
     this.resetNotice();
@@ -180,11 +187,6 @@ export function createDrivingTutorial(language,exit){
     }
    }
    if(stage==='after-brake'&&progress>=lesson.straight)showPage(2);
-   else if(stage==='finish-drive'&&progress>=lesson.finish){
-    stage='finished';hideDialogue();prompt('');finish.hidden=false;
-    finishTimer=setTimeout(end,popupDuration);
-    finish.querySelector('h2').focus();
-   }
    return {};
   },
   locked(){showPage(0);}

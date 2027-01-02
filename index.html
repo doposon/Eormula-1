@@ -360,7 +360,7 @@ body:has(#quickLapPanel:not(.hidden),#practiceTiming:not(.hidden)) #raceMinimap{
  #raceMinimap{width:clamp(110px,24vw,190px);max-height:32vh}
 }
 body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#practiceTiming:not(.hidden)) #raceMinimap{right:12px;bottom:calc(var(--tc)*1.8 + 24px);width:clamp(100px,22vw,165px)}
-</style><link rel="stylesheet" href="./race-options.css?v=1"><link rel="stylesheet" href="./race-selection.css?v=5"><link rel="stylesheet" href="./race-tutorial.css?v=4"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
+</style><link rel="stylesheet" href="./race-options.css?v=1"><link rel="stylesheet" href="./race-selection.css?v=5"><link rel="stylesheet" href="./race-tutorial.css?v=5"></head><body><div id="story" class="loading-story" data-no-i18n></div><div id="gpNotice" role="status"></div><div hidden id="gpEndActions"><button id="gpReturn">EXIT</button><button id="gpReplayMatch">REPLAY MATCH</button></div>
 
 <canvas id="glcanvas" aria-label="Interactive car and camera test on a fixed oval circuit"></canvas>
 <canvas id="raceMinimap" width="240" height="180" role="img" aria-label="Track minimap" hidden></canvas>
@@ -479,9 +479,9 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
       <span aria-live="polite"></span>
     </button>
-    <button type="button" id="practiceMode" class="menu-hit" aria-label="Practice" aria-pressed="false" style="--x:7.6555%;--y:76.4081%;--w:27.7512%;--h:10.5207%"></button>
-    <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
-    <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
+    <button type="button" id="practiceMode" class="menu-hit" aria-label="Practice" data-label-en="Practice" data-label-zh="练习" aria-pressed="false" style="--x:7.6555%;--y:76.4081%;--w:27.7512%;--h:10.5207%"></button>
+    <button type="button" id="grandPrixMode" class="menu-hit" aria-label="Grand Prix" data-label-en="Grand Prix" data-label-zh="大奖赛" aria-pressed="true" style="--x:36.4234%;--y:76.4081%;--w:27.6914%;--h:10.5207%"></button>
+    <button type="button" id="menuSettings" class="menu-hit" aria-label="Settings" data-label-en="Settings" data-label-zh="设置" aria-pressed="false" style="--x:64.8325%;--y:76.4081%;--w:27.8110%;--h:10.5207%"></button>
   </div>
 </div>
 <div id="trackScreen" class="mode-screen selection-tracks hidden" role="dialog" aria-modal="true" aria-labelledby="trackTitle">
@@ -667,4 +667,4 @@ body.touch-mode #raceMinimap,body.touch-mode:has(#quickLapPanel:not(.hidden),#pr
   <span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span><span class="light-lamp"></span>
 </div>
 <div id="error"><div class="errbox"><h2>WebGL unavailable</h2><p>This test needs WebGL enabled in the browser. Try a current version of Chrome or Edge with hardware acceleration enabled.</p></div></div>
-<script type="module" src="./silverstone-race.mjs?v=tutorial4"></script></body></html>
+<script type="module" src="./silverstone-race.mjs?v=tutorial5"></script></body></html>

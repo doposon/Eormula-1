@@ -1,6 +1,6 @@
 import {spaCenterline} from './src/spa-minimap.mjs';
 import {createRouteCheckpoints,routeCheckpointPositions} from './src/route-checkpoints.mjs?v=2';
-import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=4';
+import {createDrivingTutorial} from './src/driving-tutorial.mjs?v=5';
 import {createGuide,createImportedGuide} from './src/silverstone-guide.mjs?v=venues2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
@@ -25,18 +25,28 @@ const tutorialMode=entryParams.get('tutorial')==='1';
 const chosenLanguage=entryParams.get('lang');
 const tutorialLanguage=chosenLanguage==='zh'?'zh':'en';
 const tutorialReturn=!tutorialMode&&(chosenLanguage==='zh'||chosenLanguage==='en');
+const tutorialVisitKey='formula.tutorialSeen';
+function needsFirstTutorial(){
+ if(window.parent!==window||tutorialMode||tutorialReturn||globalThis.raceArchive||
+    !['http:','https:'].includes(location.protocol))return false;
+ try{return !localStorage.getItem(tutorialVisitKey);}catch{return false;}
+}
+const firstTutorial=needsFirstTutorial();
+if(firstTutorial)location.replace(new URL('./tutorial.html',document.baseURI));
 const tutorial=tutorialMode?createDrivingTutorial(tutorialLanguage,()=>{
+ try{localStorage.setItem(tutorialVisitKey,'1');}catch{}
  const lobby=new URL('./index.html',document.baseURI);
  lobby.searchParams.set('lang',tutorialLanguage);
  const host=window.parent!==window?window.parent:window;
  host.location.replace(lobby.href);
 }):null;
 const status = document.getElementById('story');
-const story = labRequested||tutorialMode ? {update(){},remove(){status.remove();}}
+const story = firstTutorial||labRequested||tutorialMode ? {update(){},remove(){status.remove();}}
  : tutorialReturn ? createTutorialReturnLoader()
  : await createLoadingScreen(status,new URL('./assets/loading/',import.meta.url));
 function createTutorialReturnLoader(){
  const chinese=chosenLanguage==='zh';
+ try{localStorage.setItem(tutorialVisitKey,'1');}catch{}
  document.documentElement.lang=chinese?'zh-CN':'en';
  document.body.classList.add('tutorial-return');
  status.setAttribute('role','status');
@@ -49,6 +59,7 @@ function createTutorialReturnLoader(){
 }
 const assets = Object.create(null);
 try {
+ if(!firstTutorial){
   const trackResponse = await fetch(new URL('./assets/silverstone-gp.json?v=gp22', import.meta.url));
   if (!trackResponse.ok) throw new Error('Silverstone geometry: ' + trackResponse.status);
   const trackGeometry = await trackResponse.json();
@@ -745,6 +756,9 @@ const i18n = (() => {
       walk(document.documentElement, restoreTextNode, restoreAttributes);
     }
     updateSwitches();
+    for(const button of document.querySelectorAll('[data-label-zh]')){
+      button.setAttribute('aria-label',next==='zh'?button.dataset.labelZh:button.dataset.labelEn);
+    }
     return language;
   }
 
@@ -5841,22 +5855,9 @@ if(!labMode)requestAnimationFrame(loop);
  }
  gpElement('menuSettings').addEventListener('click',e=>openSettings(e.currentTarget));
  settingsToggle.addEventListener('click',()=>settingsPanel.hidden?openSettings(settingsToggle):finishSettings());
- if(tutorialReturn){
-  const chinese=chosenLanguage==='zh';
-  const title=document.createElement('h1');
-  title.className='returned-lobby-title';
-  title.textContent=chinese?'方程式赛车':'Formula Racing';
-  gpElement('menuArtwork').after(title);
-  gpElement('modeScreen').setAttribute('aria-label',title.textContent);
-  for(const [id,zh,en] of [['practiceMode','练习','Practice'],['grandPrixMode','大奖赛','Grand Prix'],['menuSettings','设置','Settings']]){
-   const button=gpElement(id);
-   button.textContent=chinese?zh:en;
-   button.setAttribute('aria-label',button.textContent);
-  }
- }
  const tutorialButton=gpElement('launchTutorial');
  tutorialButton.hidden=!!globalThis.raceArchive||!!tutorial;
- if(tutorial||tutorialReturn){
+ if(tutorial){
   const languageLabel=document.createElement('p');
   languageLabel.textContent=tutorialLanguage==='zh'?'当前语言：中文':'Current language: English';
   gpElement('settings-gameplay').replaceChildren(languageLabel);
@@ -6119,7 +6120,8 @@ async function prepareLiveGraphics(status,fullGrid){
   console.warn(selectedTrack+' lighting unavailable',e);
  }
 }
-let tutorialProgress;
+let tutorialProgress,tutorialPreviousPosition,tutorialProjectionAllowance=0;
+const tutorialFinishPose=tutorial?circuit.poseAt(tutorial.finishDistance):null;
 const tutorialGates=tutorial?routeCheckpointPositions(circuit,silverstoneCornerGates):null;
 function resetTutorialCar(progress){
  const wear=[...tyreHealth];
@@ -6127,18 +6129,37 @@ function resetTutorialCar(progress){
  gpPlacePlayer(pose);
  tyreHealth.splice(0,4,...wear);
  tutorialProgress=progress;
+ tutorialPreviousPosition={x:carX,z:carZ};
+ tutorialProjectionAllowance=0;
  clearDriveKeys();updateRideHeights(0);updateTyreHud();
 }
 function stepTutorial(dt){
- // Use a local projection while driving. Adjacent hairpin legs must not
- // advance the lesson or move the recovery point forward on a shortcut.
- const pose=circuit.project(carX,carZ,tutorialProgress);
- const reachable=Math.abs(pose.progress-tutorialProgress)<=Math.max(6,dt*125);
+ const previous=tutorialPreviousPosition;
+ tutorialPreviousPosition={x:carX,z:carZ};
+ const moved=Math.hypot(carX-previous.x,carZ-previous.z);
  const off=gpOutsideLimits(silverstoneTyreTouchesTrack,carX,carZ,carHeading,frontWheelSteer);
- if(reachable&&!off)tutorialProgress=pose.progress;
+ // A brief excursion must not leave the progress cursor stuck behind the car.
+ tutorialProjectionAllowance=Math.min(32,tutorialProjectionAllowance+moved*1.5);
+ const pose=circuit.project(carX,carZ,tutorialProgress);
+ if(!off&&Math.abs(pose.progress-tutorialProgress)<=6+tutorialProjectionAllowance){
+  tutorialProgress=pose.progress;
+  tutorialProjectionAllowance=0;
+ }
+ // Test the actual forward crossing, even if the centreline cursor is behind.
+ const {x,z,heading}=tutorialFinishPose;
+ const fx=Math.cos(heading),fz=Math.sin(heading);
+ const before=(previous.x-x)*fx+(previous.z-z)*fz;
+ const after=(carX-x)*fx+(carZ-z)*fz;
+ let crossedFinish=false;
+ if(before<0&&after>=0&&moved<=25){
+  const t=-before/(after-before);
+  const crossX=previous.x+(carX-previous.x)*t;
+  const crossZ=previous.z+(carZ-previous.z)*t;
+  crossedFinish=Math.abs((crossZ-z)*fx-(crossX-x)*fz)<=12;
+ }
  const result=tutorial.tick(dt,tutorialProgress,{
   brake:keys.s||keys.arrowdown,right:keys.d||keys.arrowright,
-  canBrake:carSpeed>.25,off
+  canBrake:carSpeed>.25,off,crossedFinish
  },tutorialGates);
  if(result.reset!==undefined)resetTutorialCar(result.reset);
  if(result.lock){
@@ -6282,4 +6303,5 @@ if(download && !tutorialMode && !labRequested && !globalThis.raceArchive && loca
   }
  };
 }
+ }
 } catch(error) { tutorial?.fail(); if(labRequested)window.labError=error.message; status.textContent='Unable to load Silverstone: '+error.message; console.error(error); }
