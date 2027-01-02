@@ -726,7 +726,7 @@ export function createSpray(gl,shader,roadAt,grain,circuit,groundSpeed,sceneTarg
       gl.uniform3f(spray.light,.85*lit,.886*lit,.92*lit);
     }
     gl.uniform1f(spray.clock,now);
-    gl.uniform1f(spray.shadows,+(options.lighting&&options.shadow));
+    gl.uniform1f(spray.shadows,+(frame.bakedSun!==false&&options.lighting&&options.shadow));
     gl.bindBuffer(gl.ARRAY_BUFFER,spray.buffer);
     gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,cursor),gl.STREAM_DRAW);
     bind(spray,'center',4,vertexStride,0);bind(spray,'axes',4,vertexStride,4);bind(spray,'corner',4,vertexStride,8);
