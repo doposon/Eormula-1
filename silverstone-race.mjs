@@ -1,4 +1,4 @@
-import {createGuide} from './src/silverstone-guide.mjs';
+import {createGuide} from './src/silverstone-guide.mjs?v=2';
 import {singaporeCenterline} from './src/singapore-minimap.mjs?v=1';
 import {createSkidSparksLayer, SPARK_LIFETIME_MS} from './src/skid-sparks.mjs?v=4';
 import {createSceneTarget} from './src/hdr.mjs?v=perf1';
@@ -4676,14 +4676,28 @@ function minimapGeometry(track){
  return {triangles:venueContacts[track]?.road?.triangles??[]};
 }
 let silverstoneGuide,guideBuffer;
-const guideControl=document.createElement('label');
+const guideControl=document.createElement('div');
 guideControl.className='assist-controls';
-guideControl.innerHTML='<input type="checkbox"> <span lang="en">Silverstone racing line</span><span lang="zh">银石赛车线</span>';
+guideControl.dataset.noI18n='';
+guideControl.innerHTML=`
+ <label><input type="checkbox"> <span lang="en">Silverstone racing line</span><span lang="zh">银石赛车线</span></label>
+ <div class="assist-sliders"><label><span lang="en">Line opacity</span><span lang="zh">赛车线不透明度</span>
+ <input type="range" min="0" max="100" step="1" value="50" aria-label="Racing line opacity"><output></output></label></div>`;
 gpElement('settingsAssistsSlot').append(guideControl);
-const guideToggle=guideControl.firstElementChild;
+const [guideToggle,guideOpacity]=guideControl.querySelectorAll('input');
+const guideOutput=guideControl.querySelector('output');
 guideToggle.checked=true;
-try{guideToggle.checked=localStorage.getItem('silverstone.guide')!=='off';}catch{}
+try{
+ guideToggle.checked=localStorage.getItem('silverstone.guide')!=='off';
+ guideOpacity.value=localStorage.getItem('silverstone.guideOpacity')??'50';
+}catch{}
 guideToggle.onchange=()=>{try{localStorage.setItem('silverstone.guide',guideToggle.checked?'on':'off');}catch{}};
+function updateGuideOpacity(){guideOutput.value=guideOpacity.value+'%';}
+updateGuideOpacity();
+guideOpacity.oninput=()=>{
+ updateGuideOpacity();
+ try{localStorage.setItem('silverstone.guideOpacity',guideOpacity.value);}catch{}
+};
 function drawSilverstoneGuide(vp){
  if(!silverstoneGuide){
   silverstoneGuide=createGuide(circuit,{lock:steeringLock,wheelbase,decel:fullBrakeDecel,pedal:pedalResponse});
@@ -4693,12 +4707,15 @@ function drawSilverstoneGuide(vp){
  const first=Math.floor(circuit.project(carX,carZ).progress/step);
  const kmh=Math.abs(carSpeed)*MAX_DASH_SPEED/MAX_WORLD_SPEED;
  const vertices=[];
+ const grip=tyreGripAt(0),weather=WEATHER[weatherKey].grip;
+ const lead=silverstoneGroundSpeed(kmh)*.30/step;
+ const leadIndex=Math.floor(lead),leadFraction=lead-leadIndex;
  for(let ahead=0;ahead<48;ahead++){
   const i=(first+ahead)%count,p=points[i],next=points[(i+1)%count];
   const dx=next.x-p.x,dz=next.z-p.z,len=Math.hypot(dx,dz);
   // Look ahead by the equivalent lost distance during pedal-pressure buildup.
-  const lead=Math.round(silverstoneGroundSpeed(kmh)*.30/step);
-  const safe=Math.min(limit(i,tyreGripAt(0),WEATHER[weatherKey].grip),limit(i+lead,tyreGripAt(0),WEATHER[weatherKey].grip));
+  const current=limit(i,grip,weather),aheadLimit=limit(i+leadIndex,grip,weather);
+  const safe=Math.min(current,aheadLimit+(limit(i+leadIndex+1,grip,weather)-aheadLimit)*leadFraction);
   const red=kmh>safe;
   if(!p.arrow)p.arrow=[[1.05,0],[-.85,.62],[-.24,0],[1.05,0],[-.24,0],[-.85,-.62]].map(([along,side])=>{
    const x=p.x+(along*dx-side*dz)/len,z=p.z+(along*dz+side*dx)/len;
@@ -4706,7 +4723,7 @@ function drawSilverstoneGuide(vp){
   });
   for(const [x,y,z] of p.arrow)vertices.push(x,y,z,red?1:.08,red?.035:.95,.055);
  }
- gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,.86);
+ gl.useProgram(prog);gl.uniformMatrix4fv(locMvp,false,vp);gl.uniformMatrix4fv(locModel,false,IDENTITY);gl.uniform1f(locOpacity,Number(guideOpacity.value)/100);
  gl.bindBuffer(gl.ARRAY_BUFFER,guideBuffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STREAM_DRAW);
  gl.enableVertexAttribArray(locPos);gl.vertexAttribPointer(locPos,3,gl.FLOAT,false,24,0);
  gl.enableVertexAttribArray(locCol);gl.vertexAttribPointer(locCol,3,gl.FLOAT,false,24,12);
@@ -4893,7 +4910,7 @@ function draw(now,dt){
    gl.colorMask(true,true,true,false);
    gl.useProgram(prog);
  }
- if(!labMode&&selectedTrack==='silverstone'&&guideToggle.checked&&(gameStarted||countdownActive||replayView))drawSilverstoneGuide(mvp);
+ if(!labMode&&selectedTrack==='silverstone'&&guideToggle.checked&&Number(guideOpacity.value)>0&&(gameStarted||countdownActive||replayView))drawSilverstoneGuide(mvp);
  if(liveField && labOptions.lighting)drawLiveShadows(mvp,liveField);
  else if(!liveField || labOptions.shadow)renderRealCarShadows(mvp);
  if(spraying){

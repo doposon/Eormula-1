@@ -3,7 +3,7 @@ import {silverstoneGroundSpeed as ground, engineAcceleration} from './silverston
 
 export function createGuide(circuit,physics){
  const count=Math.round(circuit.length/5),step=circuit.length/count;
- const wrap=i=>(i+count)%count;
+ const wrap=i=>((i%count)+count)%count;
  const speeds=Array.from({length:341},(_,v)=>ground(v));
  const yaw=speeds.map((_,v)=>Math.tan(physics.lock(v))/physics.wheelbase);
  const brakeDistance=[0],accelDistance=[0];
@@ -15,8 +15,18 @@ export function createGuide(circuit,physics){
  }
  function profile(points,grip,weather){
   const limits=[],distance=[];
+  // Average the path before estimating bend radius. The source mesh and its
+  // lane offsets can contain metre-scale heading changes that a car never follows.
+  const smoothed=points.map((_,i)=>{
+   let x=0,z=0;
+   for(let j=-3;j<=3;j++){
+    const p=points[wrap(i+j)],weight=4-Math.abs(j);
+    x+=p.x*weight;z+=p.z*weight;
+   }
+   return {x:x/16,z:z/16};
+  });
   for(let i=0;i<count;i++){
-   const a=points[wrap(i-2)],b=points[i],c=points[wrap(i+2)];
+   const a=smoothed[wrap(i-3)],b=smoothed[i],c=smoothed[wrap(i+3)];
    const ux=b.x-a.x,uz=b.z-a.z,vx=c.x-b.x,vz=c.z-b.z;
    const k=2*Math.abs(ux*vz-uz*vx)/Math.max(.001,Math.hypot(ux,uz)*Math.hypot(vx,vz)*Math.hypot(c.x-a.x,c.z-a.z));
    let low=0,high=341;
@@ -24,9 +34,14 @@ export function createGuide(circuit,physics){
     const mid=(high+low)>>1;
     if(speeds[mid]**2*k<=45*grip && k<=yaw[mid]*grip)low=mid;else high=mid;
    }
-   limits.push(low);
+   // Abbey and Farm are flat-out on good dry tyres in this game.
+   // Village still sets its own braking distance through the backwards pass.
+   const progress=i*step;
+   const flatOutSection=progress>=185&&progress<=530;
+   const calibrated=340*Math.sqrt(Math.min(1,grip/.98));
+   limits.push(flatOutSection?Math.max(low,Math.floor(calibrated)):low);
    const next=points[wrap(i+1)];
-   distance.push(Math.hypot(next.x-b.x,next.z-b.z));
+   distance.push(Math.hypot(next.x-points[i].x,next.z-points[i].z));
   }
   // Propagate braking limits backwards through linked turns, including the timing line.
   const braking=limits.map(v=>brakeDistance[v]);
